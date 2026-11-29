@@ -802,12 +802,12 @@
                 if (st && st.data && !st.shared) {
                     label = 'Tarifas en tiempo real'; tone = 'emerald';
                     tip = 'Datos en directo de tu sesión de CapaSuite';
-                } else if (st && st.data && ageH <= 3) {
+                } else if (st && st.data && ageH <= 12) {
                     label = 'Tarifas al día'; tone = 'emerald';
                     tip = 'Se actualizan solas cada hora desde CapaSuite';
                 } else if (st && st.data) {
                     label = 'Tarifas sin actualizar'; tone = 'amber';
-                    tip = 'La actualización automática lleva más de 3 horas sin datos nuevos';
+                    tip = 'La actualización automática lleva más de 12 horas sin datos nuevos';
                 } else if (when) {
                     label = 'Copia guardada'; tone = 'amber';
                     tip = 'Mostrando la última copia guardada en este navegador';
