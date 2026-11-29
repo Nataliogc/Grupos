@@ -20,6 +20,13 @@ if (String(process.env.MAIL_IMAP_ENABLED || '').toLowerCase() === 'true') {
   exports.syncGroupMail = require('./mail-imap').syncGroupMail;
 }
 
+// Calendario de CapaSuite compartido para todo el personal (sin iniciar sesión en CapaSuite).
+// Se registra solo con CAPASUITE_SYNC_ENABLED=true, para que los despliegues sin los
+// secretos CAPASUITE_EMAIL / CAPASUITE_PASSWORD no fallen.
+if (String(process.env.CAPASUITE_SYNC_ENABLED || '').toLowerCase() === 'true') {
+  exports.syncCapaSuiteCalendar = require('./capasuite-calendar').syncCapaSuiteCalendar;
+}
+
 // Pasarela de Pagos Redsys PayGold (Cumbria Spa & Hotel y servicios autorizados)
 exports.createPayGold = redsysFunctions.createPayGold;
 exports.redsysWebhook = redsysFunctions.redsysWebhook;

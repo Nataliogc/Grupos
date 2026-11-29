@@ -1,0 +1,93 @@
+/**
+ * Sincronización del calendario de CapaSuite en el servidor.
+ *
+ * Cada hora entra (coste mínimo: ~720 ejecuciones/mes, dentro de la capa gratuita) en CapaSuite con una cuenta de servicio (secretos
+ * CAPASUITE_EMAIL y CAPASUITE_PASSWORD), lee users/<uid> de su Realtime Database
+ * y publica la copia en Firestore (settings/capasuite_calendar*) con el mismo
+ * formato que js/services/capaSuiteCalendarSync.js. Así ningún usuario de
+ * Nexus necesita iniciar sesión en CapaSuite para ver el calendario.
+ */
+const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { defineSecret } = require('firebase-functions/params');
+const logger = require('firebase-functions/logger');
+const admin = require('firebase-admin');
+
+if (!admin.apps.length) admin.initializeApp();
+
+const CAPASUITE = {
+  apiKey: 'AIzaSyCBa1EEt-9wK7zHoz6c_ZSrB9ZsbX0qCtM',
+  databaseURL: 'https://capasuite-default-rtdb.europe-west1.firebasedatabase.app'
+};
+const SHARED_DOC = 'capasuite_calendar';
+const SHARED_PART = 'capasuite_calendar_part_';
+const SHARED_CHUNK = 300000;
+const STORES = { compData: 'revenue_data_v2', hotelData: 'hotel_manager_db_v2', customEvents: 'custom_events', manualCupos: 'manual_cupos_v1' };
+
+const emailSecret = defineSecret('CAPASUITE_EMAIL');
+const passwordSecret = defineSecret('CAPASUITE_PASSWORD');
+
+// Mismo hash que el navegador, para que ambos escritores se reconozcan.
+function hashText(text) {
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
+  return text.length + ':' + (h >>> 0).toString(36);
+}
+
+function toValues(raw) {
+  if (!raw || raw.compData == null) throw new Error('CapaSuite no devolvió calendario');
+  const values = {};
+  for (const [field, key] of Object.entries(STORES)) {
+    const value = raw[field];
+    values[key] = value == null ? (field === 'customEvents' ? [] : {}) : typeof value === 'string' ? JSON.parse(value) : value;
+  }
+  if (!values.revenue_data_v2 || typeof values.revenue_data_v2 !== 'object') throw new Error('Formato de calendario no válido');
+  return values;
+}
+
+async function readCapaSuite(email, password, fetchImpl = fetch) {
+  const auth = await fetchImpl(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${CAPASUITE.apiKey}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, returnSecureToken: true })
+  });
+  const session = await auth.json();
+  if (!auth.ok || !session.idToken) throw new Error('Inicio de sesión en CapaSuite rechazado: ' + (session.error && session.error.message || auth.status));
+  const res = await fetchImpl(`${CAPASUITE.databaseURL}/users/${encodeURIComponent(session.localId)}.json?auth=${encodeURIComponent(session.idToken)}`);
+  if (!res.ok) throw new Error('Lectura de CapaSuite rechazada: HTTP ' + res.status);
+  return toValues(await res.json());
+}
+
+async function publish(db, values, now = new Date()) {
+  const text = JSON.stringify(values);
+  const hash = hashText(text);
+  const settings = db.collection('settings');
+  const current = await settings.doc(SHARED_DOC).get();
+  if (current.exists && current.data().hash === hash) return { changed: false, hash };
+  const parts = Math.max(1, Math.ceil(text.length / SHARED_CHUNK));
+  const batch = db.batch();
+  for (let i = 0; i < parts; i++) {
+    batch.set(settings.doc(SHARED_PART + i), { hash, index: i, chunk: text.slice(i * SHARED_CHUNK, (i + 1) * SHARED_CHUNK) });
+  }
+  batch.set(settings.doc(SHARED_DOC), { hash, parts, updatedAt: now.toISOString(), updatedBy: 'servidor (sincronización automática)' });
+  await batch.commit();
+  return { changed: true, hash, parts };
+}
+
+async function syncOnce({ db, email, password, fetchImpl }) {
+  const values = await readCapaSuite(email, password, fetchImpl);
+  return publish(db, values);
+}
+
+const syncCapaSuiteCalendar = onSchedule({
+  schedule: 'every 60 minutes', region: 'us-central1', timeoutSeconds: 60,
+  memory: '256MiB', maxInstances: 1, secrets: [emailSecret, passwordSecret], retryCount: 0
+}, async () => {
+  try {
+    const result = await syncOnce({ db: admin.firestore(), email: emailSecret.value(), password: passwordSecret.value() });
+    logger.info('[CapaSuite] Calendario sincronizado', result);
+  } catch (error) {
+    logger.error('[CapaSuite] No se pudo sincronizar el calendario', { message: error.message });
+  }
+});
+
+module.exports = { syncCapaSuiteCalendar, syncOnce, publish, toValues, hashText };
