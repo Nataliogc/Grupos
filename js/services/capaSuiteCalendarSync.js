@@ -3,7 +3,7 @@
     if (window.CapaSuiteCalendarSync) return;
     var session, ready, stopData, stopAuth, stopConnection, refreshPending;
     var generation = 0, revision = 0, retryTimer, retryDelay = 5000, sourceError = '';
-    var state = { status: 'Conectando con CapaSuite...', connected: false, authenticated: false, data: null, updatedAt: null };
+    var state = { status: 'Conectando con CapaSuite...', connected: false, authenticated: false, shared: false, data: null, updatedAt: null };
     var stores = { compData: 'revenue_data_v2', hotelData: 'hotel_manager_db_v2', customEvents: 'custom_events', manualCupos: 'manual_cupos_v1' };
 
     function notify() {
@@ -57,8 +57,10 @@
             retryDelay = 5000;
             revision++;
             state.data = values;
+            state.shared = false;
             state.updatedAt = new Date();
             state.status = state.connected ? 'CapaSuite actualizado' : 'CapaSuite: datos guardados, sin conexión';
+            publishShared(values);
             // Memory is authoritative; storage is an optional offline copy.
             Object.keys(values).forEach(function (key) {
                 try { localStorage.setItem('v3_' + key, JSON.stringify(values[key])); } catch (error) {}
@@ -79,7 +81,7 @@
                 state.connected = connected;
                 if (state.authenticated) {
                     state.status = connected ? (sourceError || (state.data ? 'CapaSuite actualizado' : 'Recibiendo calendario de CapaSuite...')) : 'CapaSuite sin conexión';
-                } else if (!connected) {
+                } else if (!connected && !sharedValues) {
                     state.status = 'CapaSuite sin conexión';
                 }
                 notify();
@@ -92,10 +94,11 @@
                     cancelRetry();
                     sourceError = '';
                     state.authenticated = !!user;
-                    state.data = null;
-                    state.updatedAt = null;
+                    state.data = user ? null : sharedValues;
+                    state.shared = !user && !!sharedValues;
+                    state.updatedAt = user ? null : sharedUpdatedAt;
                     state.uid = user ? user.uid : null;
-                    state.status = user ? 'Recibiendo calendario de CapaSuite...' : 'CapaSuite: inicia sesión para sincronizar';
+                    state.status = user ? 'Recibiendo calendario de CapaSuite...' : (sharedValues ? SHARED_STATUS : 'CapaSuite: inicia sesión para sincronizar');
                     notify();
                     if (user) {
                         listen(generation);
@@ -129,6 +132,104 @@
         });
         return ready;
     }
+    // ── Calendario compartido para todo el personal ──
+    // CapaSuite guarda el calendario en users/<uid> de cada cuenta CapaSuite, así que
+    // solo quien tenía esa cuenta podía verlo. Cuando Dirección/Admin sincroniza, se
+    // publica una copia en Firestore (settings/capasuite_calendar*), que cualquier
+    // miembro activo de Nexus puede leer según firestore.rules.
+    var SHARED_DOC = 'capasuite_calendar', SHARED_PART = 'capasuite_calendar_part_', SHARED_CHUNK = 300000;
+    var SHARED_STATUS = 'Calendario compartido de CapaSuite';
+    var sharedValues = null, sharedUpdatedAt = null, sharedHash = '', lastPublished = '';
+    var sharedStop = null, sharedLoad = 0, publishTimer = null;
+    function nexusMember() { return window.nexusVerifiedMember || null; }
+    function nexusDb() {
+        var d = window.db;
+        return d && typeof d.collection === 'function' && typeof d.batch === 'function' ? d : null;
+    }
+    function hashText(text) {
+        var h = 5381;
+        for (var i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
+        return text.length + ':' + (h >>> 0).toString(36);
+    }
+    function canPublish() {
+        var m = nexusMember();
+        return !!(m && (m.roleKey === 'admin' || m.roleKey === 'direction'));
+    }
+    function publishShared(values) {
+        if (!canPublish() || !nexusDb()) return;
+        var text;
+        try { text = JSON.stringify(values); } catch (e) { return; }
+        var hash = hashText(text);
+        if (hash === lastPublished || hash === sharedHash) return;
+        if (publishTimer) clearTimeout(publishTimer);
+        publishTimer = setTimeout(function () {
+            publishTimer = null;
+            var d = nexusDb();
+            if (!d) return;
+            var parts = Math.max(1, Math.ceil(text.length / SHARED_CHUNK));
+            var col = d.collection('settings'), batch = d.batch();
+            for (var i = 0; i < parts; i++) {
+                batch.set(col.doc(SHARED_PART + i), { hash: hash, index: i, chunk: text.slice(i * SHARED_CHUNK, (i + 1) * SHARED_CHUNK) });
+            }
+            // El documento índice va en el mismo lote: los lectores nunca ven una copia a medias.
+            batch.set(col.doc(SHARED_DOC), { hash: hash, parts: parts, updatedAt: new Date().toISOString(), updatedBy: (nexusMember() || {}).email || '' });
+            batch.commit().then(function () {
+                lastPublished = hash;
+                sharedHash = hash;
+            }).catch(function (error) {
+                console.warn('[CapaSuite] No se pudo compartir el calendario:', error && (error.code || error.message));
+            });
+        }, 3000);
+    }
+    function loadShared(meta) {
+        if (!meta || !meta.hash || !(meta.parts > 0) || meta.hash === sharedHash) return;
+        var d = nexusDb();
+        if (!d) return;
+        var load = ++sharedLoad, col = d.collection('settings'), reads = [];
+        for (var i = 0; i < meta.parts; i++) reads.push(col.doc(SHARED_PART + i).get());
+        Promise.all(reads).then(function (snaps) {
+            if (load !== sharedLoad) return;
+            var text = '';
+            for (var j = 0; j < snaps.length; j++) {
+                var part = snaps[j] && snaps[j].exists ? snaps[j].data() : null;
+                if (!part || part.hash !== meta.hash || typeof part.chunk !== 'string') return;
+                text += part.chunk;
+            }
+            var values = JSON.parse(text);
+            if (!values || typeof values !== 'object' || !values.revenue_data_v2) return;
+            sharedHash = meta.hash;
+            sharedValues = values;
+            sharedUpdatedAt = meta.updatedAt ? new Date(meta.updatedAt) : new Date();
+            // Una sesión propia de CapaSuite con datos en vivo tiene prioridad.
+            if (state.authenticated && state.data && !state.shared) return;
+            state.data = values;
+            state.shared = true;
+            state.updatedAt = sharedUpdatedAt;
+            state.status = SHARED_STATUS;
+            Object.keys(values).forEach(function (key) {
+                try { localStorage.setItem('v3_' + key, JSON.stringify(values[key])); } catch (error) {}
+            });
+            try { localStorage.setItem('v3_capasuite_last_sync', sharedUpdatedAt.toISOString()); } catch (error) {}
+            notify();
+        }).catch(function (error) {
+            console.warn('[CapaSuite] No se pudo leer el calendario compartido:', error && (error.code || error.message));
+        });
+    }
+    function startShared() {
+        if (sharedStop || !nexusDb() || !nexusMember()) return;
+        var ref = nexusDb().collection('settings').doc(SHARED_DOC);
+        var onSnap = function (snap) { loadShared(snap && snap.exists ? snap.data() : null); };
+        var onError = function (error) {
+            sharedStop = null;
+            console.warn('[CapaSuite] Sin acceso al calendario compartido:', error && (error.code || error.message));
+        };
+        sharedStop = typeof window.nexusListen === 'function' ? window.nexusListen(ref, onSnap, onError) : ref.onSnapshot(onSnap, onError);
+    }
+    if (typeof window !== 'undefined') {
+        window.addEventListener('nexus-auth-verified', startShared);
+        if (window.nexusVerifiedMember) startShared();
+    }
+
     window.CapaSuiteCalendarSync = {
         state: state,
         start: start,

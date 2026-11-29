@@ -660,8 +660,8 @@
   <style>html:not(.nexus-auth-verified) body { visibility: hidden }</style>
   <script src="js/nexus-auth-guard.staging.js"></script>
 
-    <script src="js/services/capaSuiteCalendarSync.js?v=2-guarded-sync"></script>
-    <script src="js/services/capaSuitePricingService.js?v=4-shared-pvp"></script>
+    <script src="js/services/capaSuiteCalendarSync.js?v=3-shared-calendar"></script>
+    <script src="js/services/capaSuitePricingService.js?v=5-shared-calendar"></script>
     <dialog id="capasuite-login" class="rounded-xl p-6 shadow-xl" style="max-width:420px;width:90%">
         <form id="capasuite-login-form" class="flex flex-col gap-3">
             <h2 class="font-bold text-lg">Sesión de CapaSuite</h2>
@@ -692,7 +692,7 @@
 
             function getStorageItem(key) {
                 var sync = window.CapaSuiteCalendarSync;
-                if (sync && sync.state.authenticated) {
+                if (sync && (sync.state.authenticated || sync.state.data)) {
                     if (sync.state.data) {
                         var value = sync.state.data[key];
                         return value === undefined ? null : JSON.stringify(value);
@@ -1049,10 +1049,10 @@
                     <div class="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-xs flex flex-col justify-between hover:border-indigo-300 transition-all">
                         <div class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">ESTADO DE DATOS (${yearStr})</div>
                         <div class="text-2xl font-black font-outfit text-slate-900 mt-1">
-                            ${(sync && sync.state && sync.state.authenticated && sync.state.data) ? 'Actualizado' : (Object.keys(revenueData).length > 0 ? 'Copia Local' : 'Sin Datos')}
+                            ${(sync && sync.state && sync.state.data) ? (sync.state.shared ? 'Compartido' : 'Actualizado') : (Object.keys(revenueData).length > 0 ? 'Copia Local' : 'Sin Datos')}
                         </div>
                         <div class="text-[11px] text-slate-500 font-medium mt-1">
-                            ${(sync && sync.state && sync.state.authenticated && sync.state.data) ? 'Sincronización en tiempo real' : (Object.keys(revenueData).length > 0 ? 'Datos guardados en navegador' : 'Pendiente de sincronizar')}
+                            ${(sync && sync.state && sync.state.data) ? (sync.state.shared ? 'Copia compartida de CapaSuite' : 'Sincronización en tiempo real') : (Object.keys(revenueData).length > 0 ? 'Datos guardados en navegador' : 'Pendiente de sincronizar')}
                         </div>
                     </div>
                 `;
