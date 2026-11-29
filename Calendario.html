@@ -1574,6 +1574,27 @@
                 });
             }
 
+            // Abre el diálogo de inicio de sesión de CapaSuite (antes solo existía en Presupuestos).
+            window.openCapaSuiteLogin = function () {
+                var modal = document.getElementById('capasuite-login');
+                var form = document.getElementById('capasuite-login-form');
+                if (form && form.elements && form.elements.email && !form.elements.email.value) {
+                    var defaultEmail = '';
+                    try {
+                        var savedAuth = localStorage.getItem('nexus_capasuite_auth');
+                        if (savedAuth) defaultEmail = JSON.parse(savedAuth).email || '';
+                    } catch (e) {}
+                    if (!defaultEmail && window.getNexusCurrentUser) {
+                        var u = window.getNexusCurrentUser();
+                        if (u && u.email) defaultEmail = u.email;
+                    }
+                    if (!defaultEmail) defaultEmail = 'comunicaciones@hotelguadiana.es';
+                    form.elements.email.value = defaultEmail;
+                }
+                if (modal && typeof modal.showModal === 'function') modal.showModal();
+                else if (modal) modal.setAttribute('open', '');
+            };
+
             document.getElementById('capasuite-login-form').addEventListener('submit', async function (event) {
                 event.preventDefault();
                 var form = event.currentTarget;
