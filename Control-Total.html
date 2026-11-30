@@ -27,7 +27,13 @@ th{background:#eff5f3;font-size:12px;color:#40575c}
 #notice.err{background:#fde8e8;color:#8a1f1f}
 .count{background:#c0392b;color:#fff;border-radius:999px;padding:0 7px;margin-left:5px;font-size:11px}
 .filter{width:min(100%,300px);padding:8px 10px;border:1px solid #aab9c2;border-radius:8px;font:inherit;font-size:13px;margin-bottom:10px}
+form.invite{display:grid;grid-template-columns:2fr 2fr 1.4fr auto;gap:10px;align-items:end;margin:8px 0 16px}
+form.invite label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:#40575c}
+form.invite input,form.invite select{padding:8px 10px;border:1px solid #aab9c2;border-radius:8px;font:inherit;font-size:13px;font-weight:400}
+@media(max-width:860px){form.invite{grid-template-columns:1fr}}
 #mfa{max-width:440px;margin:0 auto;text-align:left}#mfa h2{margin-bottom:6px}
+#mfa .qr{display:flex;justify-content:center;margin:12px 0}#mfa .qr svg{border:1px solid #dce5e9;border-radius:10px}
+#mfa details{margin:6px 0 10px;font-size:13px;color:#52636b}#mfa details summary{cursor:pointer}
 #mfa .key{font:600 17px ui-monospace,Consolas,monospace;letter-spacing:2px;background:#f1f5f4;border:1px dashed #9db5ae;border-radius:8px;padding:12px;text-align:center;margin:10px 0;word-break:break-all}
 #mfa input{width:100%;font:600 24px ui-monospace,monospace;letter-spacing:8px;text-align:center;padding:10px;border:1px solid #aab9c2;border-radius:10px;margin:8px 0}
 #mfa ol{padding-left:20px;font-size:14px;color:#334}#mfa .err{color:#a32d2d;min-height:18px;font-size:13px}
@@ -50,7 +56,7 @@ th{background:#eff5f3;font-size:12px;color:#40575c}
 
   <div class="tabs" role="tablist">
     <button role="tab" data-tab="pending" aria-selected="true">Solicitudes<span class="count" id="pendingCount" hidden></span></button>
-    <button role="tab" data-tab="external">Usuarios Spa / MesaChef</button>
+    <button role="tab" data-tab="external">Usuarios Cumbria Bienestar / MesaChef</button>
     <button role="tab" data-tab="nexus">Usuarios Nexus</button>
     <button role="tab" data-tab="links">Enlaces generados</button>
     <button role="tab" data-tab="audit">Registro de cambios</button>
@@ -60,7 +66,18 @@ th{background:#eff5f3;font-size:12px;color:#40575c}
     <p class="muted">Personas que se han registrado para enviar enlaces de pago. Registrarse no les da permiso hasta que tú lo autorices.</p>
     <table><thead><tr><th>Persona</th><th>App</th><th>Solicitado</th><th></th></tr></thead><tbody id="pendingRows"></tbody></table></section>
 
-  <section class="card" data-panel="external" hidden><h2>Usuarios de Spa y MesaChef</h2>
+  <section class="card" data-panel="external" hidden><h2>Crear usuario de cobro</h2>
+    <p class="muted">Para personal de Cumbria Bienestar o MesaChef que solo debe enviar enlaces de pago (no entra en Nexus).
+    Después, esa persona pulsa «Generar enlace Redsys» en su app → <b>Registrarme</b> con este mismo email y confirma el correo que le llega: queda autorizada sola.</p>
+    <form id="inviteForm" class="invite">
+      <label>Nombre<input id="invName" required minlength="2" maxlength="100" placeholder="Recepción Cumbria Bienestar"></label>
+      <label>Email<input id="invEmail" type="email" required maxlength="254" placeholder="cumbriaspa@gmail.com"></label>
+      <label>Aplicación<select id="invApp"><option value="spa">Cumbria Bienestar</option><option value="mesachef">MesaChef · Cumbria</option></select></label>
+      <button class="primary" type="submit">Crear usuario</button>
+    </form>
+    <table><thead><tr><th>Invitado</th><th>App</th><th>Creado</th><th></th></tr></thead><tbody id="inviteRows"></tbody></table>
+  </section>
+  <section class="card" data-panel="external" hidden><h2>Usuarios de Cumbria Bienestar y MesaChef</h2>
     <table><thead><tr><th>Persona</th><th>App</th><th>Estado</th><th>Decidido</th><th></th></tr></thead><tbody id="externalRows"></tbody></table></section>
 
   <section class="card" data-panel="nexus" hidden><h2>Usuarios de Nexus — permisos de cobro</h2>
@@ -83,12 +100,15 @@ th{background:#eff5f3;font-size:12px;color:#40575c}
 <script src="js/firebase-config.js"></script>
 <script src="js/firebase-init.js"></script>
 <script src="js/nexus-auth-guard.staging.js"></script>
+<script src="js/vendor/nexus-qr.js"></script>
 <script>
 (function(){
 'use strict';
 const $=id=>document.getElementById(id);
-const APP={grupos:'Nexus',mesachef:'MesaChef',spa:'Spa'}, HOTEL={cumbria:'Cumbria',guadiana:'Guadiana'};
-const ACTION={external_user:'Autorización externa',payment_scopes:'Permisos de cobro',switch:'Interruptor PayGold'};
+const APP={grupos:'Nexus',mesachef:'MesaChef',spa:'Cumbria Bienestar'}, HOTEL={cumbria:'Cumbria',guadiana:'Guadiana'};
+// Cumbria Bienestar ya lleva el hotel en el nombre
+const scopeLabel=(h,a)=>a==='spa'?APP.spa:`${APP[a]||a} · ${HOTEL[h]||h}`;
+const ACTION={external_user:'Autorización externa',payment_scopes:'Permisos de cobro',switch:'Interruptor PayGold',invite:'Usuario creado',invite_cancel:'Usuario anulado',mfa_enabled:'Verificación activada',mfa_login:'Entrada con código',mfa_failed:'Código fallido'};
 let data=null;
 const fmtDate=v=>v?new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'}):'—';
 const eur=n=>Number(n||0).toLocaleString('es-ES',{style:'currency',currency:'EUR'});
@@ -117,14 +137,17 @@ async function askCode(){
     const m=mfaBox(`<h2>Activar segunda verificación</h2>
       <p class="muted">Control Total pide un código del móvil además de tu contraseña. Solo hay que configurarlo una vez.</p>
       <ol><li>Abre <b>Google Authenticator</b> o <b>Microsoft Authenticator</b> en tu móvil.</li>
-      <li>Pulsa <b>+</b> → <b>Introducir clave de configuración</b>. Nombre: <i>Nexus Control Total</i>, tipo <i>basada en tiempo</i>.</li>
-      <li>Escribe esta clave:</li></ol>
-      <div class="key">${esc(en.secret.match(/.{1,4}/g).join(' '))}</div>
-      <p class="muted">Si estás en el móvil: <a href="${esc(en.otpauth)}">añadir directamente a la app</a>.</p>
-      <p><b>4.</b> Escribe el código de 6 dígitos que muestra la app:</p>
+      <li>Pulsa <b>+</b> → <b>Escanear código QR</b> y apunta a este código:</li></ol>
+      <div class="qr">${window.NexusQR?NexusQR.svg(en.otpauth,{size:230}):''}</div>
+      <details><summary>¿No puedes escanearlo? Escribe la clave a mano</summary>
+        <p>En la app: <b>+</b> → <b>Introducir clave de configuración</b>. Nombre: <i>Nexus Control Total</i>, tipo <i>basada en tiempo</i>.</p>
+        <div class="key">${esc(en.secret.match(/.{1,4}/g).join(' '))}</div>
+        <p>Si estás en el móvil: <a href="${esc(en.otpauth)}">añadir directamente a la app</a>.</p>
+      </details>
+      <p><b>3.</b> Escribe el código de 6 dígitos que muestra la app:</p>
       <input inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
       <div class="err"></div><button class="primary" type="button">Activar y entrar</button>
-      <p class="muted">Guarda la clave en un lugar seguro. Si pierdes el móvil, habrá que reiniciarla desde la consola de Firebase.</p>`);
+      <p class="muted">No compartas este QR ni la clave con nadie. Si pierdes el móvil, habrá que reiniciarla desde la consola de Firebase.</p>`);
     codeForm(m,enter);
   }else{
     const m=mfaBox(`<h2>Verificación en dos pasos</h2><p class="muted">Escribe el código de 6 dígitos de tu app de autenticación (Nexus Control Total).</p>
@@ -146,9 +169,9 @@ function render(){
   const sw=$('switches');sw.replaceChildren();
   data.scopes.forEach(s=>{const [h,a]=s.split('/');const on=data.switches[s];
     sw.append(el('div',{className:'sw'+(on?'':' off')},[
-      el('div',{},[el('strong',{textContent:`${APP[a]} · ${HOTEL[h]}`}),el('div',{className:'muted',textContent:on?'Enlaces permitidos':'PAUSADO'})]),
+      el('div',{},[el('strong',{textContent:scopeLabel(h,a)}),el('div',{className:'muted',textContent:on?'Enlaces permitidos':'PAUSADO'})]),
       btn(on?'Pausar':'Reanudar',on?'danger':'primary',async()=>{
-        if(on&&!confirm(`¿Pausar los enlaces de pago de ${APP[a]} en ${HOTEL[h]}?`))return;
+        if(on&&!confirm(`¿Pausar los enlaces de pago de ${scopeLabel(h,a)}?`))return;
         await api('controlSetSwitch',{scope:s,enabled:!on});note(on?'PayGold pausado.':'PayGold reanudado.');await load();})
     ]));});
   // Externos
@@ -156,14 +179,18 @@ function render(){
   $('pendingCount').textContent=pending.length;$('pendingCount').hidden=!pending.length;
   const pr=$('pendingRows');pr.replaceChildren();
   if(!pending.length)pr.append(el('tr',{},[el('td',{colSpan:4,className:'muted',textContent:'No hay solicitudes pendientes.'})]));
-  pending.forEach(u=>pr.append(el('tr',{},[td(who(u)),td(`${APP[u.app]||u.app} · ${HOTEL[u.hotel]||u.hotel}`),td(fmtDate(u.requestedAt)),
+  pending.forEach(u=>pr.append(el('tr',{},[td(who(u)),td(scopeLabel(u.hotel,u.app)),td(fmtDate(u.requestedAt)),
     td(btn('Autorizar','primary',()=>setExternal(u,true)),' ',btn('Rechazar','danger',()=>setExternal(u,false)))])));
   const er=$('externalRows');er.replaceChildren();
   const others=data.externalUsers.filter(u=>u.status!=='PENDIENTE');
   if(!others.length)er.append(el('tr',{},[el('td',{colSpan:5,className:'muted',textContent:'Todavía no hay usuarios decididos.'})]));
   others.forEach(u=>{const ok=u.active&&u.canPayGold;
-    er.append(el('tr',{},[td(who(u)),td(`${APP[u.app]||u.app} · ${HOTEL[u.hotel]||u.hotel}`),td(pill(ok?'Autorizado':(u.status==='RECHAZADO'?'Rechazado':'Revocado'),ok?'ok':'bad')),
+    er.append(el('tr',{},[td(who(u)),td(scopeLabel(u.hotel,u.app)),td(pill(ok?'Autorizado':(u.status==='RECHAZADO'?'Rechazado':'Revocado'),ok?'ok':'bad')),
       td(fmtDate(u.decidedAt)),td(ok?btn('Revocar','danger',()=>setExternal(u,false)):btn('Autorizar','primary',()=>setExternal(u,true)))]));});
+  const ir=$('inviteRows');ir.replaceChildren();
+  if(!data.invites.length)ir.append(el('tr',{},[el('td',{colSpan:4,className:'muted',textContent:'No hay usuarios pendientes de registrarse.'})]));
+  data.invites.forEach(i=>ir.append(el('tr',{},[td(who(i),' ',pill('Pendiente de registrarse','warn')),td(scopeLabel(i.hotel,i.app)),td(fmtDate(i.createdAt)),
+    td(btn('Anular','danger',async()=>{if(!confirm(`¿Anular el usuario ${i.email}?`))return;await api('controlCancelInvite',{id:i.id});note('Usuario anulado.');await load();}))])));
   renderMembers();renderLinks();
   // Auditoría
   const ar=$('auditRows');ar.replaceChildren();
@@ -176,7 +203,7 @@ function renderMembers(){
   data.nexusMembers.filter(m=>!q||(m.name+' '+m.email).toLowerCase().includes(q)).forEach(m=>{
     const box=el('div',{className:'scopes'});
     data.scopes.forEach(s=>{const [h,a]=s.split('/');const cb=el('input',{type:'checkbox',checked:m.paymentScopes.includes(s),value:s});
-      box.append(el('label',{},[cb,`${APP[a]} ${HOTEL[h]}`]));});
+      box.append(el('label',{},[cb,scopeLabel(h,a)]));});
     nr.append(el('tr',{},[td(who(m)),td(pill((m.role||'—')+(m.active?'':' · inactivo'),m.active?'':'bad')),td(box),
       td(btn('Guardar','primary',async()=>{const scopes=[...box.querySelectorAll('input:checked')].map(i=>i.value);
         await api('controlSetPaymentScopes',{uid:m.uid,scopes});note('Permisos guardados para '+(m.name||m.email)+'.');await load();}))]));});
@@ -188,8 +215,8 @@ function renderLinks(){
   if(!rows.length)lr.append(el('tr',{},[el('td',{colSpan:7,className:'muted',textContent:'Sin enlaces.'})]));
   rows.forEach(l=>{const st=String(l.status||'').toUpperCase();
     const cls=/PAGAD|AUTORIZ|COBRAD/.test(st)?'ok':(/RECHAZ|DENEG|ERROR|FALL/.test(st)?'bad':'warn');
-    lr.append(el('tr',{},[td(fmtDate(l.createdAt)),td(`${HOTEL[l.hotel]||l.hotel} · ${APP[l.app]||l.app}`),td(l.referenceId),td(l.orderId),td(eur(l.amount)),
-      td(pill(st||'PENDIENTE',cls)),td(l.requestedBy?`${l.requestedBy}${l.requestedSource==='gest-spa'?' (Spa)':''}`:'—')]));});
+    lr.append(el('tr',{},[td(fmtDate(l.createdAt)),td(scopeLabel(l.hotel,l.app)),td(l.referenceId),td(l.orderId),td(eur(l.amount)),
+      td(pill(st||'PENDIENTE',cls)),td(l.requestedBy?`${l.requestedBy}${l.requestedSource==='gest-spa'?' (Cumbria Bienestar)':''}`:'—')]));});
 }
 async function setExternal(u,allow){
   if(!allow&&!confirm(`¿Quitar a ${u.name||u.email} el permiso para enviar enlaces de pago?`))return;
@@ -200,6 +227,10 @@ async function load(){data=await api('controlOverview');render();}
 document.querySelectorAll('[role=tab]').forEach(t=>t.onclick=()=>{
   document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',x===t));
   document.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==t.dataset.tab);});
+$('inviteForm').onsubmit=async ev=>{ev.preventDefault();const b=ev.target.querySelector('button');b.disabled=true;
+  try{await api('controlInviteExternalUser',{name:$('invName').value,email:$('invEmail').value,app:$('invApp').value});
+    note(`Usuario creado. Dile que pulse «Generar enlace Redsys» → Registrarme con ${$('invEmail').value} y confirme su correo.`);ev.target.reset();await load();}
+  catch(e){note('No se pudo crear: '+(e.message||e),true);}finally{b.disabled=false;}};
 $('findMember').oninput=()=>data&&renderMembers();$('findLink').oninput=()=>data&&renderLinks();
 $('reload').onclick=()=>load().then(()=>note('Datos actualizados.')).catch(e=>note(e.message,true));
 if(!window.firebase||!firebase.apps.length||typeof firebase.functions!=='function'){ $('gate').textContent='No se han cargado los servicios de Firebase.';return; }

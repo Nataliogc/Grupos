@@ -157,7 +157,8 @@ function openEditor(user){
     const heading=document.createElement('strong');
     heading.textContent=title;
     row.append(heading,document.createElement('br'));
-    for(const [app,label] of [['grupos','Grupos'],['mesachef','MesaChef'],['spa','Spa']]){
+    for(const [app,label] of [['grupos','Grupos'],['mesachef','MesaChef'],['spa','Cumbria Bienestar']]){
+      if(app==='spa'&&hotel!=='cumbria')continue; // Cumbria Bienestar solo existe en Cumbria
       const choice=document.createElement('label');
       choice.className='choice';
       const box=document.createElement('input');

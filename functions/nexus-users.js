@@ -189,7 +189,7 @@ exports.nexusUpdateUser = onCall(options, async request => {
   if (request.data.canEditGroups !== undefined) changes.canEditGroups = editGroupsPermission(request.data.canEditGroups);
   if (request.data.paymentScopes !== undefined) {
     const scopes = request.data.paymentScopes;
-    if (!Array.isArray(scopes) || scopes.some(s => !/^(cumbria|guadiana)\/(grupos|mesachef|spa)$/.test(s)))
+    if (!Array.isArray(scopes) || scopes.some(s => !/^(cumbria\/(grupos|mesachef|spa)|guadiana\/(grupos|mesachef))$/.test(s)))
       throw new HttpsError('invalid-argument', 'Permiso de cobro desconocido.');
     changes.paymentScopes = [...new Set(scopes)];
   }

@@ -160,9 +160,12 @@ test('missing bank and internal keys stop payment processing', async t => {
 test('Spa y MesaChef: registrarse no autoriza; solo Control Total concede cobro y solo de su app en Cumbria', async () => {
   const {authorizeExternalRequest, permitsPayment} = require('../functions/authorize-request');
   const store = new Map();
-  const db = {collection: name => { assert.equal(name,'paygold_external_users'); return {doc: id => ({
-    get: async () => ({data: () => store.get(id)}),
-    create: async data => { if (store.has(id)) throw new Error('exists'); store.set(id, data); }
+  const db = {collection: name => { assert.ok(['paygold_external_users','paygold_invites'].includes(name));
+    const key = id => name === 'paygold_external_users' ? id : `inv/${id}`;
+    return {doc: id => ({
+    get: async () => ({data: () => store.get(key(id))}),
+    create: async data => { if (store.has(key(id))) throw new Error('exists'); store.set(key(id), data); },
+    update: async data => store.set(key(id), {...store.get(key(id)), ...data})
   })}; }};
   for (const [source, app] of [['gest-spa','spa'], ['mesa-chef-prod','mesachef']]) {
     let claims = {aud:source, uid:'u1', email:'persona@example.test', name:'Ana', firebase:{sign_in_provider:'password'}};
@@ -192,4 +195,31 @@ test('Spa y MesaChef: registrarse no autoriza; solo Control Total concede cobro 
   // Un token de Spa no sirve para el registro de MesaChef
   const spaClaims = {aud:'gest-spa', uid:'u1', email:'x@e.t', firebase:{sign_in_provider:'password'}};
   assert.equal((await authorizeExternalRequest('Bearer tok','mesa-chef-prod',{verifyIdToken:async()=>spaClaims},db)).status, 401);
+});
+
+test('Usuario creado desde Control Total: queda autorizado al registrarse solo si confirma su email', async () => {
+  const {authorizeExternalRequest, permitsPayment, inviteId} = require('../functions/authorize-request');
+  const store = new Map();
+  const db = {collection: name => ({doc: id => ({
+    get: async () => ({data: () => store.get(`${name}/${id}`)}),
+    create: async data => { if (store.has(`${name}/${id}`)) throw new Error('exists'); store.set(`${name}/${id}`, data); },
+    update: async data => store.set(`${name}/${id}`, {...store.get(`${name}/${id}`), ...data})
+  })})};
+  store.set(`paygold_invites/${inviteId('gest-spa','CumbriaSpa@Gmail.com')}`, {status:'INVITADO', source:'gest-spa', name:'Cumbria Bienestar'});
+  let claims = {aud:'gest-spa', uid:'s1', email:'cumbriaspa@gmail.com', email_verified:false, firebase:{sign_in_provider:'password'}};
+  const auth = {verifyIdToken: async () => claims};
+  const access = () => authorizeExternalRequest('Bearer t', 'gest-spa', auth, db, () => 'T');
+  const first = await access();
+  assert.equal(first.status, 403);
+  assert.equal(first.reason, 'EMAIL_NOT_VERIFIED');
+  assert.equal(store.get('paygold_external_users/gest-spa__s1'), undefined);
+  claims = {...claims, email_verified:true};
+  const ok = await access();
+  assert.equal(ok.status, 200);
+  assert.equal(permitsPayment(ok.member,'cumbria','spa'), true);
+  assert.equal(store.get(`paygold_invites/${inviteId('gest-spa','cumbriaspa@gmail.com')}`).status, 'USADO');
+  // La invitación de Spa no sirve para MesaChef
+  const mc = await authorizeExternalRequest('Bearer t', 'mesa-chef-prod', {verifyIdToken: async () => ({...claims, aud:'mesa-chef-prod', uid:'m1'})}, db, () => 'T');
+  assert.equal(mc.status, 403);
+  assert.equal(store.get('paygold_external_users/mesa-chef-prod__m1').status, 'PENDIENTE');
 });

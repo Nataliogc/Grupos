@@ -90,7 +90,15 @@ test('autorizar una solicitud de Spa y pausar PayGold quedan auditados', async (
     assert.equal(await isPayGoldEnabled(db, 'cumbria', 'grupos'), true);
     await assert.rejects(h.controlSetSwitch(reqS('owner1', { scope: 'cumbria/otra', enabled: false })), /desconocido/);
     await assert.rejects(h.controlSetPaymentScopes(reqS('owner1', { uid: 'owner1', scopes: ['cumbria/banco'] })), /desconocido/);
+    await assert.rejects(h.controlInviteExternalUser(reqS('owner1', { name: 'Ana', email: 'no-es-email', app: 'spa' })), /Email no válido/);
+    await assert.rejects(h.controlInviteExternalUser(reqS('owner1', { name: 'Ana', email: 'ana@e.es', app: 'grupos' })), /Aplicación/);
+    await assert.rejects(h.controlInviteExternalUser(req('owner1', fresh, { name: 'Ana', email: 'ana@e.es', app: 'spa' })), /MFA_REQUIRED/);
+    const { id } = await h.controlInviteExternalUser(reqS('owner1', { name: 'Ana', email: 'Ana@E.es', app: 'spa' }));
+    assert.equal(db.store.get(`paygold_invites/${id}`).email, 'ana@e.es');
+    assert.equal((await h.controlOverview(reqS('owner1', {}))).invites.length, 1);
+    await h.controlCancelInvite(reqS('owner1', { id }));
+    assert.equal((await h.controlOverview(reqS('owner1', {}))).invites.length, 0);
     const audits = [...db.store.keys()].filter(k => k.startsWith('control_audit/'));
-    assert.equal(audits.length, 4); // alta MFA + 3 cambios
+    assert.equal(audits.length, 6); // alta MFA + 3 cambios + invitación + anulación
   } finally { Date.now = realNow; }
 });

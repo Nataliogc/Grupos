@@ -12,6 +12,12 @@ async function authorizeRequest(header, auth, db) {
   return {status: 200, member};
 }
 
+const crypto = require('node:crypto');
+// Id de invitación: proyecto + hash del email (no se guarda el email en el id)
+function inviteId(source, email) {
+  return `${source}__${crypto.createHash('sha256').update(String(email || '').trim().toLowerCase()).digest('hex').slice(0, 40)}`;
+}
+
 // Sesiones externas (Gest-Spa y MesaChef). Registrarse en esas apps NO da permiso:
 // la autorización vive en gest-grupos-hotel -> paygold_external_users/{source}__{uid}
 // (active:true y canPayGold:true) y solo la concede el propietario en Control Total.
@@ -32,7 +38,22 @@ async function authorizeExternalRequest(header, source, sourceAuth, db, now = ()
   catch { return {status: 401}; }
   if (user.aud !== source || !user.email || user.firebase?.sign_in_provider !== 'password') return {status: 401};
   const ref = db.collection('paygold_external_users').doc(`${source}__${user.uid}`);
-  const grant = (await ref.get()).data();
+  let grant = (await ref.get()).data();
+  if (!grant) {
+    // Usuario creado desde Control Total (invitación): se autoriza solo si ha confirmado su email
+    const inviteRef = db.collection('paygold_invites').doc(inviteId(source, user.email));
+    const invite = (await inviteRef.get()).data();
+    if (invite && invite.status === 'INVITADO' && invite.source === source) {
+      if (user.email_verified !== true) return {status: 403, reason: 'EMAIL_NOT_VERIFIED'};
+      grant = {
+        uid: user.uid, email: user.email, name: invite.name || user.name || user.email, source,
+        app: conf.app, hotel: 'cumbria', active: true, canPayGold: true,
+        status: 'AUTORIZADO', requestedAt: now(), decidedAt: now(), decidedBy: invite.createdBy || 'invitación'
+      };
+      try { await ref.create(grant); } catch (_) { grant = (await ref.get()).data(); }
+      await inviteRef.update({ status: 'USADO', usedBy: user.uid, usedAt: now() });
+    }
+  }
   if (!grant) {
     try {
       await ref.create({
@@ -52,7 +73,8 @@ async function authorizeExternalRequest(header, source, sourceAuth, db, now = ()
 }
 
 function permitsPayment(member, hotel, app) {
+  if (app === 'spa' && hotel !== 'cumbria') return false; // Cumbria Bienestar solo existe en Cumbria
   return ['cumbria','guadiana'].includes(hotel) && ['grupos','mesachef','spa'].includes(app) &&
     Array.isArray(member.paymentScopes) && member.paymentScopes.includes(hotel + '/' + app);
 }
-module.exports = {authorizeRequest, authorizeExternalRequest, EXTERNAL_SOURCES, permitsPayment};
+module.exports = {authorizeRequest, authorizeExternalRequest, EXTERNAL_SOURCES, permitsPayment, inviteId};

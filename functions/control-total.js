@@ -9,12 +9,14 @@
 // ═════════════════════════════════════════════════════════════════════════════
 const admin = require('firebase-admin');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { inviteId } = require('./authorize-request');
 if (!admin.apps.length) admin.initializeApp();
 
 const options = { region: 'us-central1' };
 const HOTELS = ['cumbria', 'guadiana'];
 const APPS = ['grupos', 'mesachef', 'spa'];
-const SCOPES = HOTELS.flatMap(h => APPS.map(a => `${h}/${a}`));
+// Cumbria Bienestar (Spa) solo existe en Cumbria: no hay Spa en Guadiana.
+const SCOPES = HOTELS.flatMap(h => APPS.map(a => `${h}/${a}`)).filter(s => s !== 'guadiana/spa');
 const MAX_SESSION_AGE_MS = 12 * 60 * 60 * 1000;
 
 function ownerUids(env = process.env) {
@@ -132,13 +134,18 @@ function audit(db, actor, action, target, before, after) {
 }
 
 async function overview(db) {
-  const [ext, members, sw, tx, aud] = await Promise.all([
+  const [ext, members, sw, tx, aud, inv] = await Promise.all([
     db.collection('paygold_external_users').get(),
     db.collection('access_members').get(),
     db.collection('paygold_control').doc('switches').get(),
     db.collection('paygold_transactions').orderBy('createdAt', 'desc').limit(120).get(),
-    db.collection('control_audit').orderBy('at', 'desc').limit(40).get()
+    db.collection('control_audit').orderBy('at', 'desc').limit(40).get(),
+    db.collection('paygold_invites').get()
   ]);
+  const invites = inv.docs.map(d => { const x = d.data();
+    return { id: d.id, name: x.name || '', email: x.email || '', app: x.app || '', hotel: x.hotel || 'cumbria',
+      status: x.status || '', createdAt: iso(x.createdAt), usedAt: iso(x.usedAt) }; })
+    .filter(x => x.status === 'INVITADO');
   const externalUsers = ext.docs.map(d => {
     const x = d.data();
     return { uid: d.id, name: x.name || '', email: x.email || '', source: x.source || '', app: x.app || '',
@@ -167,7 +174,7 @@ async function overview(db) {
     const a = d.data();
     return { at: iso(a.at), actorEmail: a.actorEmail || '', action: a.action || '', target: a.target || '', after: a.after ?? null };
   });
-  return { scopes: SCOPES, externalUsers, nexusMembers, switches, links, auditLog };
+  return { scopes: SCOPES, externalUsers, invites, nexusMembers, switches, links, auditLog };
 }
 
 function buildHandlers({ db, auth, env } = {}) {
@@ -277,6 +284,38 @@ function buildHandlers({ db, auth, env } = {}) {
       return { ok: true };
     },
 
+    // Crear usuario de cobro (Cumbria Bienestar o MesaChef Cumbria) por invitación
+    controlInviteExternalUser: async request => {
+      const d = deps();
+      const actor = await requireOwnerMfa(request, d);
+      const data = input(request.data);
+      const name = String(data.name || '').trim();
+      const email = String(data.email || '').trim().toLowerCase();
+      const source = { spa: 'gest-spa', mesachef: 'mesa-chef-prod' }[data.app];
+      if (!source) throw new HttpsError('invalid-argument', 'Aplicación no válida.');
+      if (name.length < 2 || name.length > 100) throw new HttpsError('invalid-argument', 'Nombre no válido.');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) throw new HttpsError('invalid-argument', 'Email no válido.');
+      const id = inviteId(source, email);
+      await d.db.collection('paygold_invites').doc(id).set({
+        name, email, app: data.app, source, hotel: 'cumbria', status: 'INVITADO',
+        createdAt: admin.firestore.FieldValue.serverTimestamp(), createdBy: actor.email });
+      await audit(d.db, actor, 'invite', email, null, data.app);
+      return { ok: true, id };
+    },
+
+    controlCancelInvite: async request => {
+      const d = deps();
+      const actor = await requireOwnerMfa(request, d);
+      const id = String(input(request.data).id || '');
+      if (!/^[a-z-]+__[0-9a-f]{40}$/.test(id)) throw new HttpsError('invalid-argument', 'Invitación no válida.');
+      const ref = d.db.collection('paygold_invites').doc(id);
+      const snap = await ref.get();
+      if (!snap.exists) throw new HttpsError('not-found', 'No existe esa invitación.');
+      await ref.update({ status: 'ANULADO' });
+      await audit(d.db, actor, 'invite_cancel', snap.data().email || id, null, 'anulada');
+      return { ok: true };
+    },
+
     // Pausar o reanudar PayGold por hotel y aplicación
     controlSetSwitch: async request => {
       const d = deps();
@@ -307,4 +346,6 @@ exports.controlOverview = onCall(options, handlers.controlOverview);
 exports.controlSetExternalUser = onCall(options, handlers.controlSetExternalUser);
 exports.controlSetPaymentScopes = onCall(options, handlers.controlSetPaymentScopes);
 exports.controlSetSwitch = onCall(options, handlers.controlSetSwitch);
+exports.controlInviteExternalUser = onCall(options, handlers.controlInviteExternalUser);
+exports.controlCancelInvite = onCall(options, handlers.controlCancelInvite);
 exports._test = { requireOwner, buildHandlers, ownerUids, isPayGoldEnabled, SCOPES, totpAt, matchTotp, base32Decode };

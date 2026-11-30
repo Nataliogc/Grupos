@@ -140,3 +140,5 @@ exports.controlOverview = controlTotal.controlOverview;
 exports.controlSetExternalUser = controlTotal.controlSetExternalUser;
 exports.controlSetPaymentScopes = controlTotal.controlSetPaymentScopes;
 exports.controlSetSwitch = controlTotal.controlSetSwitch;
+exports.controlInviteExternalUser = controlTotal.controlInviteExternalUser;
+exports.controlCancelInvite = controlTotal.controlCancelInvite;

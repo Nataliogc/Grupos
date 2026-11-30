@@ -88,7 +88,12 @@ const createPayGold = onRequest(
                 const project = EXTERNAL_PROJECT_BY_APP[app];
                 access = await authorizeExternalRequest(req.get('Authorization'), project, getExternalAuth(project), db);
             }
-            if (access.status !== 200) return res.sendStatus(access.status);
+            if (access.status !== 200) {
+                if (access.reason === 'EMAIL_NOT_VERIFIED')
+                    return res.status(403).json({ success: false, errorCode: 'EMAIL_NOT_VERIFIED',
+                        error: 'Confirma tu email: pulsa el enlace que te hemos enviado (mira también en spam) y vuelve a generar el enlace.' });
+                return res.sendStatus(access.status);
+            }
             if (!permitsPayment(access.member, hotel, app)) return res.sendStatus(403);
             const { _test: { isPayGoldEnabled } } = require("./control-total");
             if (!(await isPayGoldEnabled(db, hotel, app)))
