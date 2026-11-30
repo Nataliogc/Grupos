@@ -85,6 +85,76 @@ function formatUniqueOrderId({
   return combined.slice(0, 12);
 }
 
+
+/**
+ * FORMATO "RESERVA PRIMERO" (activo solo para Cumbria)
+ * [nº de reserva][ETIQUETA APP][nº de cobro]  — máx. 12 caracteres
+ *   Nexus Groups  81407  -> 81407NEXUS01, 81407NEXUS02...
+ *   MesaChef      RES-1234 -> 1234MESACHEF / RES-123456 -> 123456MESA01 (restaurante, salones y grandes eventos)
+ *   Gest-Spa      RS-4821 -> 4821SPA01
+ * Si la reserva no empieza por números (p. ej. Spa RS-AB3K) Redsys obliga a
+ * anteponer 4 dígitos: 0000AB3KSPA1, 0000AB3KSPA2...
+ * Si no cabe, primero el nº de cobro pasa a 1 carácter (1-9, A-Z) y después se acorta la etiqueta.
+ */
+const RESERVATION_FIRST_HOTELS = ['cumbria'];
+
+const TAG_VARIANTS = {
+  NEXUS: ['NEXUS', 'NEX', 'N'],
+  SPA: ['SPA', 'SP', 'S'],
+  MESACHEF: ['MESACHEF', 'MESA', 'MC', 'M'],
+  GEN: ['GEN', 'G']
+};
+
+function resolveAppTag(app, modulo, referenceId) {
+  const a = String(app || '').toLowerCase();
+  const m = String(modulo || '').toLowerCase();
+  const r = String(referenceId || '').toUpperCase();
+  if (a.includes('grupo') || r.startsWith('GRP')) return 'NEXUS';
+  if (a.includes('spa') || m.includes('spa')) return 'SPA';
+  if (a.includes('mesachef') || /^(RES|RST|EVT|BAN|GE)/.test(r)) return 'MESACHEF';
+  return 'GEN';
+}
+
+function cleanReservationCode(referenceId) {
+  return String(referenceId || '')
+    .toUpperCase()
+    .replace(/^[A-Z]+[-_ ]+/, '') // prefijo de letras: GRP-, RES-, EVT-, GE-, RS-, LOC-, TARJ-...
+    .replace(/[^A-Z0-9]/g, '');
+}
+
+function attemptCode(n, width) {
+  if (width >= 2) return String(n).padStart(2, '0').slice(-2);
+  return Number(n).toString(36).toUpperCase().slice(-1);
+}
+
+/**
+ * Devuelve el pedido Redsys para el intento `attempt` (1, 2, 3...) o null si
+ * ese intento no cabe en 12 caracteres.
+ */
+function formatReservationOrderId({ referenceId = '', app = '', modulo = '', attempt = 1 }) {
+  let code = cleanReservationCode(referenceId);
+  if (!code) return null;
+  if (/^\d+$/.test(code) && code.length < 4) code = code.padStart(4, '0');
+  if (!/^\d{4}/.test(code)) code = `0000${code}`;
+  const variants = TAG_VARIANTS[resolveAppTag(app, modulo, referenceId)];
+
+  for (const tag of variants) {
+    for (const width of [2, 1]) {
+      if (width === 2 && attempt > 99) continue;
+      if (width === 1 && attempt > 35) continue;
+      const id = `${code}${tag}${attemptCode(attempt, width)}`;
+      if (id.length <= 12) return id;
+    }
+  }
+  // Reserva demasiado larga: se conservan los últimos dígitos (mínimo 4 iniciales numéricos)
+  const tag = variants[variants.length - 1];
+  const suffix = attemptCode(attempt, attempt > 99 ? 1 : 2);
+  const room = 12 - tag.length - suffix.length;
+  const trimmed = code.slice(-room);
+  if (!/^\d{4}/.test(trimmed)) return null;
+  return `${trimmed}${tag}${suffix}`;
+}
+
 /**
  * Genera y registra de forma atómica un identificador único Redsys en Firestore,
  * garantizando que reservas con múltiples anticipos tengan pedidos distintos.
@@ -110,16 +180,22 @@ async function createUniqueAtomicRedsysOrder({
   amountEuros = 0,
   concept = '',
   customerEmail = '',
-  customerMobile = ''
+  customerMobile = '',
+  orderRef = ''
 }) {
   const hotelKey = String(hotel || 'cumbria').toLowerCase();
   const appKey = String(app || 'mesachef').toLowerCase();
   const refId = String(referenceId || '').trim();
+  // Nº de reserva visible que irá delante en el pedido (Spa: RS-XXXX; resto: la propia referencia)
+  const visibleRef = String(orderRef || refId).trim().slice(0, 40);
+  const reservationFirst = RESERVATION_FIRST_HOTELS.includes(hotelKey) && !!cleanReservationCode(visibleRef);
 
   // Si no hay DB (ej. test unitario sin mock), generar determinista seguro
   if (!db || !db.collection) {
     const fallbackSeq = Math.floor(1000 + (Date.now() % 9000));
-    const orderId = formatUniqueOrderId({
+    const orderId = reservationFirst
+      ? formatReservationOrderId({ referenceId: visibleRef, app: appKey, modulo, attempt: 1 })
+      : formatUniqueOrderId({
       sequenceNum: fallbackSeq,
       referenceId: refId,
       app: appKey,
@@ -152,13 +228,16 @@ async function createUniqueAtomicRedsysOrder({
     let attempts = 0;
 
     while (attempts < 50) {
-      candidateOrderId = formatUniqueOrderId({
-        sequenceNum: nextSeq,
-        referenceId: refId,
-        app: appKey,
-        modulo,
-        installmentIndex
-      });
+      candidateOrderId = reservationFirst
+        ? formatReservationOrderId({ referenceId: visibleRef, app: appKey, modulo, attempt: attempts + 1 })
+        : formatUniqueOrderId({
+            sequenceNum: nextSeq,
+            referenceId: refId,
+            app: appKey,
+            modulo,
+            installmentIndex
+          });
+      if (!candidateOrderId || !validateRedsysOrderId(candidateOrderId).valid) break;
 
       const existingSnap = await transaction.get(db.collection('paygold_orders').doc(candidateOrderId));
       if (!existingSnap.exists) {
@@ -177,7 +256,7 @@ async function createUniqueAtomicRedsysOrder({
       throw new Error(`[Order ID Generator] No se pudo encontrar un número de pedido libre tras 50 intentos para ${hotelKey}`);
     }
 
-    transaction.set(counterRef, {
+    if (!reservationFirst) transaction.set(counterRef, {
       hotel: hotelKey,
       current: nextSeq,
       updatedAt: new Date().toISOString()
@@ -197,6 +276,7 @@ async function createUniqueAtomicRedsysOrder({
       app: appKey,
       modulo: modulo || '',
       referenceId: refId,
+      orderRef: visibleRef,
       installmentIndex: parseInt(installmentIndex, 10) || 1,
       amountRequested: parseFloat(amountEuros) || 0,
       concept,
@@ -282,6 +362,7 @@ function generateRedsysOrderId(localizadorInterno, app = 'mesachef', modulo = ''
 module.exports = {
   validateRedsysOrderId,
   formatUniqueOrderId,
+  formatReservationOrderId,
   createUniqueAtomicRedsysOrder,
   generateRedsysOrderId
 };

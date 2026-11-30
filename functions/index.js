@@ -130,3 +130,10 @@ exports.nexusCreateUser = nexusUsers.nexusCreateUser;
 exports.nexusLinkUser = nexusUsers.nexusLinkUser;
 exports.nexusUpdateUser = nexusUsers.nexusUpdateUser;
 exports.nexusResetUser = nexusUsers.nexusResetUser;
+
+// Control Total (panel exclusivo del propietario)
+const controlTotal = require('./control-total');
+exports.controlOverview = controlTotal.controlOverview;
+exports.controlSetExternalUser = controlTotal.controlSetExternalUser;
+exports.controlSetPaymentScopes = controlTotal.controlSetPaymentScopes;
+exports.controlSetSwitch = controlTotal.controlSetSwitch;

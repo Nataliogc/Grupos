@@ -99,7 +99,7 @@ function resolveRoute({ orderId = '', referenceId = '', metadata = null, fallbac
     if (candidate.startsWith('GE-') || candidate.includes('0000GE')) return { ...MODULE_REGISTRY['GE-'], referenceId: candidate };
     if (candidate.startsWith('RES-') || candidate.startsWith('RST-') || candidate.includes('0000RES')) return { ...MODULE_REGISTRY['RES-'], referenceId: candidate };
     if (candidate.startsWith('EVT-') || candidate.includes('0000EVT')) return { ...MODULE_REGISTRY['EVT-'], referenceId: candidate };
-    if (candidate.startsWith('GRP-') || candidate.includes('GRUPO')) return { ...MODULE_REGISTRY['GRP-'], referenceId: candidate };
+    if (candidate.startsWith('GRP-') || candidate.includes('GRUPO') || /^\d{4,}NEX/.test(candidate)) return { ...MODULE_REGISTRY['GRP-'], referenceId: candidate };
     if (candidate.startsWith('SPA-') || candidate.includes('0000SPA') || candidate.includes('CIRCUITO')) return { ...MODULE_REGISTRY['SPA-'], referenceId: candidate };
   }
 
@@ -145,6 +145,14 @@ function buildSearchCandidates(orderId, referenceId) {
     // Quitar prefijo alfabético (ej. RES-123456 -> 123456)
     const withoutPrefix = str.replace(/^[A-Z]+-?/i, '');
     if (withoutPrefix) set.add(withoutPrefix);
+
+    // Formato "reserva primero" (81407NEXUS01, 123456MESA01, 4821SPA01, 0000AB3KSPA1)
+    const reservationFirst = str.toUpperCase().match(/^(\d{4,}|0000[A-Z0-9]{4})(NEX|MES|MC|SP)/);
+    if (reservationFirst) {
+      const code = reservationFirst[1].startsWith('0000') && /[A-Z]/.test(reservationFirst[1]) ? reservationFirst[1].slice(4) : reservationFirst[1];
+      set.add(code);
+      set.add(code.replace(/^0+/, ''));
+    }
 
     // Solo dígitos numéricos
     const onlyDigits = str.replace(/\D/g, '');

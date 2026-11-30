@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Control Total — Nexus</title>
+<style>
+:root{font:15px system-ui,Arial;color:#172c30;background:#f4f6f8}*{box-sizing:border-box}body{margin:0}
+header{background:#0b1f1b;color:#fff;padding:16px max(20px,4vw);display:flex;gap:16px;align-items:center;justify-content:space-between}
+header .who{font-size:13px;color:#bfe0d6}
+main{max-width:1340px;margin:22px auto;padding:0 18px}
+h1{margin:0;font-size:22px}h2{margin:0 0 14px;font-size:18px}
+.card{background:#fff;border:1px solid #dce5e9;border-radius:14px;padding:20px;margin:16px 0;box-shadow:0 4px 16px #142f350d}
+.muted{color:#617780;font-size:13px}
+button,.link{font:inherit;cursor:pointer;border-radius:8px;border:1px solid #a7bcc3;padding:7px 11px;background:#fff;color:#123f38;font-size:13px;text-decoration:none}
+.primary{background:#08765f;color:#fff;border-color:#08765f}.danger{color:#a32d2d;border-color:#db9a9a}
+button:disabled{opacity:.45;cursor:not-allowed}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid #e6ecee;font-size:13px;vertical-align:top}
+th{background:#eff5f3;font-size:12px;color:#40575c}
+.pill{display:inline-block;border-radius:20px;padding:3px 9px;font-size:12px;font-weight:700;background:#edf0f2;color:#475562;white-space:nowrap}
+.ok{background:#dcf3e9;color:#14583e}.warn{background:#fff1cc;color:#7a5600}.bad{background:#fde2e2;color:#922}
+.switches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.sw{display:flex;justify-content:space-between;align-items:center;border:1px solid #dce5e9;border-radius:10px;padding:10px 12px}
+.sw.off{background:#fff5f5;border-color:#f1c4c4}
+.scopes label{display:inline-flex;gap:5px;align-items:center;margin:2px 10px 2px 0;font-size:12px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;background:#e8efed;padding:4px;border-radius:12px;width:max-content;max-width:100%}
+.tabs button{border:0;background:transparent;font-weight:600}.tabs button[aria-selected=true]{background:#0b3d31;color:#fff}
+#gate{padding:40px;text-align:center}#notice{display:none;padding:10px 12px;border-radius:9px;background:#e8f4ee;margin:10px 0;white-space:pre-wrap}
+#notice.err{background:#fde8e8;color:#8a1f1f}
+.count{background:#c0392b;color:#fff;border-radius:999px;padding:0 7px;margin-left:5px;font-size:11px}
+.filter{width:min(100%,300px);padding:8px 10px;border:1px solid #aab9c2;border-radius:8px;font:inherit;font-size:13px;margin-bottom:10px}
+@media(max-width:860px){.switches{grid-template-columns:1fr}table{display:block;overflow-x:auto}}
+</style></head><body>
+<header><div><strong>NEXUS · CONTROL TOTAL</strong><div class="who" id="who">Comprobando acceso…</div></div>
+<div><button id="reload" type="button">Actualizar</button> <a class="link" href="Admin.html#inicio">Volver</a></div></header>
+<style>html:not(.nexus-auth-verified) body { visibility: hidden }</style>
+<main>
+<div id="gate" class="card">Comprobando acceso…</div>
+<div id="panel" hidden>
+  <div id="notice"></div>
+
+  <section class="card">
+    <h2>Interruptores PayGold</h2>
+    <p class="muted">Si pausas una aplicación, nadie puede generar enlaces de pago en ella hasta que la reanudes. Los enlaces ya enviados siguen funcionando.</p>
+    <div class="switches" id="switches"></div>
+  </section>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="pending" aria-selected="true">Solicitudes<span class="count" id="pendingCount" hidden></span></button>
+    <button role="tab" data-tab="external">Usuarios Spa / MesaChef</button>
+    <button role="tab" data-tab="nexus">Usuarios Nexus</button>
+    <button role="tab" data-tab="links">Enlaces generados</button>
+    <button role="tab" data-tab="audit">Registro de cambios</button>
+  </div>
+
+  <section class="card" data-panel="pending"><h2>Solicitudes pendientes</h2>
+    <p class="muted">Personas que se han registrado para enviar enlaces de pago. Registrarse no les da permiso hasta que tú lo autorices.</p>
+    <table><thead><tr><th>Persona</th><th>App</th><th>Solicitado</th><th></th></tr></thead><tbody id="pendingRows"></tbody></table></section>
+
+  <section class="card" data-panel="external" hidden><h2>Usuarios de Spa y MesaChef</h2>
+    <table><thead><tr><th>Persona</th><th>App</th><th>Estado</th><th>Decidido</th><th></th></tr></thead><tbody id="externalRows"></tbody></table></section>
+
+  <section class="card" data-panel="nexus" hidden><h2>Usuarios de Nexus — permisos de cobro</h2>
+    <p class="muted">Marca en qué hotel y aplicación puede generar enlaces cada persona. Para altas, bajas y contraseñas usa <a href="Usuarios.html">Usuarios y accesos</a>.</p>
+    <input class="filter" id="findMember" placeholder="Buscar por nombre o email">
+    <table><thead><tr><th>Persona</th><th>Perfil</th><th>Permisos de cobro</th><th></th></tr></thead><tbody id="nexusRows"></tbody></table></section>
+
+  <section class="card" data-panel="links" hidden><h2>Últimos enlaces generados</h2>
+    <input class="filter" id="findLink" placeholder="Buscar por referencia, pedido o usuario">
+    <table><thead><tr><th>Fecha</th><th>Hotel / App</th><th>Referencia</th><th>Pedido Redsys</th><th>Importe</th><th>Estado</th><th>Generado por</th></tr></thead><tbody id="linkRows"></tbody></table></section>
+
+  <section class="card" data-panel="audit" hidden><h2>Registro de cambios del panel</h2>
+    <table><thead><tr><th>Fecha</th><th>Quién</th><th>Acción</th><th>Sobre</th><th>Resultado</th></tr></thead><tbody id="auditRows"></tbody></table></section>
+</div>
+</main>
+<script src="js/vendor/firebase-app-compat.js"></script>
+<script src="js/vendor/firebase-auth-9.22.1-compat.js"></script>
+<script src="js/vendor/firebase-firestore-compat.js"></script>
+<script src="js/vendor/firebase-functions-9.22.1-compat.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/firebase-init.js"></script>
+<script src="js/nexus-auth-guard.staging.js"></script>
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const APP={grupos:'Nexus',mesachef:'MesaChef',spa:'Spa'}, HOTEL={cumbria:'Cumbria',guadiana:'Guadiana'};
+const ACTION={external_user:'Autorización externa',payment_scopes:'Permisos de cobro',switch:'Interruptor PayGold'};
+let data=null;
+const fmtDate=v=>v?new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'}):'—';
+const eur=n=>Number(n||0).toLocaleString('es-ES',{style:'currency',currency:'EUR'});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function note(t,err){const n=$('notice');n.textContent=t;n.className=err?'err':'';n.style.display=t?'block':'none';if(t&&!err)setTimeout(()=>{if(n.textContent===t)n.style.display='none'},4000);}
+async function api(name,payload){return (await firebase.app().functions('us-central1').httpsCallable(name)(payload||{})).data;}
+function el(tag,attrs,children){const e=document.createElement(tag);Object.assign(e,attrs||{});(children||[]).forEach(c=>e.append(c));return e;}
+function btn(text,cls,fn){return el('button',{type:'button',className:cls||'',textContent:text,onclick:async ev=>{ev.target.disabled=true;try{await fn();}catch(e){note('No se pudo completar: '+(e.message||e),true);}finally{ev.target.disabled=false;}}});}
+function who(u){return el('div',{},[el('strong',{textContent:u.name||u.email||u.uid}),el('div',{className:'muted',textContent:u.email||''})]);}
+function td(...kids){const c=el('td');kids.forEach(k=>c.append(typeof k==='string'?document.createTextNode(k):k));return c;}
+function pill(t,cls){return el('span',{className:'pill '+(cls||''),textContent:t});}
+
+function render(){
+  $('who').textContent='Propietario: '+(data.owner.email||data.owner.uid);
+  // Interruptores
+  const sw=$('switches');sw.replaceChildren();
+  data.scopes.forEach(s=>{const [h,a]=s.split('/');const on=data.switches[s];
+    sw.append(el('div',{className:'sw'+(on?'':' off')},[
+      el('div',{},[el('strong',{textContent:`${APP[a]} · ${HOTEL[h]}`}),el('div',{className:'muted',textContent:on?'Enlaces permitidos':'PAUSADO'})]),
+      btn(on?'Pausar':'Reanudar',on?'danger':'primary',async()=>{
+        if(on&&!confirm(`¿Pausar los enlaces de pago de ${APP[a]} en ${HOTEL[h]}?`))return;
+        await api('controlSetSwitch',{scope:s,enabled:!on});note(on?'PayGold pausado.':'PayGold reanudado.');await load();})
+    ]));});
+  // Externos
+  const pending=data.externalUsers.filter(u=>u.status==='PENDIENTE');
+  $('pendingCount').textContent=pending.length;$('pendingCount').hidden=!pending.length;
+  const pr=$('pendingRows');pr.replaceChildren();
+  if(!pending.length)pr.append(el('tr',{},[el('td',{colSpan:4,className:'muted',textContent:'No hay solicitudes pendientes.'})]));
+  pending.forEach(u=>pr.append(el('tr',{},[td(who(u)),td(`${APP[u.app]||u.app} · ${HOTEL[u.hotel]||u.hotel}`),td(fmtDate(u.requestedAt)),
+    td(btn('Autorizar','primary',()=>setExternal(u,true)),' ',btn('Rechazar','danger',()=>setExternal(u,false)))])));
+  const er=$('externalRows');er.replaceChildren();
+  const others=data.externalUsers.filter(u=>u.status!=='PENDIENTE');
+  if(!others.length)er.append(el('tr',{},[el('td',{colSpan:5,className:'muted',textContent:'Todavía no hay usuarios decididos.'})]));
+  others.forEach(u=>{const ok=u.active&&u.canPayGold;
+    er.append(el('tr',{},[td(who(u)),td(`${APP[u.app]||u.app} · ${HOTEL[u.hotel]||u.hotel}`),td(pill(ok?'Autorizado':(u.status==='RECHAZADO'?'Rechazado':'Revocado'),ok?'ok':'bad')),
+      td(fmtDate(u.decidedAt)),td(ok?btn('Revocar','danger',()=>setExternal(u,false)):btn('Autorizar','primary',()=>setExternal(u,true)))]));});
+  renderMembers();renderLinks();
+  // Auditoría
+  const ar=$('auditRows');ar.replaceChildren();
+  if(!data.auditLog.length)ar.append(el('tr',{},[el('td',{colSpan:5,className:'muted',textContent:'Sin cambios registrados.'})]));
+  data.auditLog.forEach(a=>ar.append(el('tr',{},[td(fmtDate(a.at)),td(a.actorEmail),td(ACTION[a.action]||a.action),td(a.target),td(JSON.stringify(a.after))])));
+}
+function renderMembers(){
+  const q=$('findMember').value.trim().toLowerCase();
+  const nr=$('nexusRows');nr.replaceChildren();
+  data.nexusMembers.filter(m=>!q||(m.name+' '+m.email).toLowerCase().includes(q)).forEach(m=>{
+    const box=el('div',{className:'scopes'});
+    data.scopes.forEach(s=>{const [h,a]=s.split('/');const cb=el('input',{type:'checkbox',checked:m.paymentScopes.includes(s),value:s});
+      box.append(el('label',{},[cb,`${APP[a]} ${HOTEL[h]}`]));});
+    nr.append(el('tr',{},[td(who(m)),td(pill((m.role||'—')+(m.active?'':' · inactivo'),m.active?'':'bad')),td(box),
+      td(btn('Guardar','primary',async()=>{const scopes=[...box.querySelectorAll('input:checked')].map(i=>i.value);
+        await api('controlSetPaymentScopes',{uid:m.uid,scopes});note('Permisos guardados para '+(m.name||m.email)+'.');await load();}))]));});
+}
+function renderLinks(){
+  const q=$('findLink').value.trim().toLowerCase();
+  const lr=$('linkRows');lr.replaceChildren();
+  const rows=data.links.filter(l=>!q||[l.referenceId,l.orderId,l.requestedBy].join(' ').toLowerCase().includes(q));
+  if(!rows.length)lr.append(el('tr',{},[el('td',{colSpan:7,className:'muted',textContent:'Sin enlaces.'})]));
+  rows.forEach(l=>{const st=String(l.status||'').toUpperCase();
+    const cls=/PAGAD|AUTORIZ|COBRAD/.test(st)?'ok':(/RECHAZ|DENEG|ERROR|FALL/.test(st)?'bad':'warn');
+    lr.append(el('tr',{},[td(fmtDate(l.createdAt)),td(`${HOTEL[l.hotel]||l.hotel} · ${APP[l.app]||l.app}`),td(l.referenceId),td(l.orderId),td(eur(l.amount)),
+      td(pill(st||'PENDIENTE',cls)),td(l.requestedBy?`${l.requestedBy}${l.requestedSource==='gest-spa'?' (Spa)':''}`:'—')]));});
+}
+async function setExternal(u,allow){
+  if(!allow&&!confirm(`¿Quitar a ${u.name||u.email} el permiso para enviar enlaces de pago?`))return;
+  await api('controlSetExternalUser',{uid:u.uid,active:allow,canPayGold:allow});
+  note(allow?'Autorizado: ya puede enviar enlaces.':'Permiso retirado.');await load();
+}
+async function load(){data=await api('controlOverview');render();}
+document.querySelectorAll('[role=tab]').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',x===t));
+  document.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==t.dataset.tab);});
+$('findMember').oninput=()=>data&&renderMembers();$('findLink').oninput=()=>data&&renderLinks();
+$('reload').onclick=()=>load().then(()=>note('Datos actualizados.')).catch(e=>note(e.message,true));
+if(!window.firebase||!firebase.apps.length||typeof firebase.functions!=='function'){ $('gate').textContent='No se han cargado los servicios de Firebase.';return; }
+firebase.auth().onAuthStateChanged(async user=>{
+  if(!user){location.replace('index.html');return;}
+  try{await load();$('gate').hidden=true;$('panel').hidden=false;}
+  catch(e){
+    const code=String(e.code||'').replace('functions/','');
+    const msg = location.protocol==='file:' ? 'Este panel no funciona abierto como archivo local. Ábrelo desde la dirección publicada de Nexus.'
+      : code==='unauthenticated' ? 'Por seguridad, cierra sesión y vuelve a entrar para abrir Control Total.'
+      : code==='permission-denied' ? 'Acceso denegado. Este panel es exclusivo del propietario.'
+      : 'El servidor del panel no responde o aún no está desplegado. (código: '+(code||'desconocido')+')';
+    $('gate').textContent=msg;$('who').textContent='';}
+});
+})();
+</script></body></html>

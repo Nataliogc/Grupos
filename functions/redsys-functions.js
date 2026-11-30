@@ -25,7 +25,15 @@ const interServiceSecret = defineSecret("INTER_SERVICE_AUTH_SECRET");
 
 // Carga de módulos del core de integración centralizada
 const { resolvePayGoldAmount, matchesHotel } = require("./paygold-amount");
-const { authorizeRequest, permitsPayment } = require("./authorize-request");
+const { authorizeRequest, authorizeExternalRequest, permitsPayment } = require("./authorize-request");
+
+// Verificadores de sesión de los proyectos externos (solo validan tokens; sin credenciales extra)
+function getExternalAuth(projectId) {
+    const name = projectId + "-auth";
+    const app = admin.apps.find(a => a && a.name === name) || admin.initializeApp({ projectId }, name);
+    return app.auth();
+}
+const EXTERNAL_PROJECT_BY_APP = { spa: "gest-spa", mesachef: "mesa-chef-prod" };
 const redsys = require("./redsys");
 const { processRedsysNotification } = require("./redsys-core/core/webhook-handler");
 const { createUniqueAtomicRedsysOrder } = require("./redsys-core/core/order-id-generator");
@@ -70,13 +78,21 @@ const createPayGold = onRequest(
                 customerName,
                 expiryDate,
                 expiryHours,
-                depositLabel
+                depositLabel,
+                orderRef
             } = req.body || {};
 
             const finalRefId = String(referenceId || groupId || '').trim();
-            const access = await authorizeRequest(req.get('Authorization'), admin.auth(), db);
+            let access = await authorizeRequest(req.get('Authorization'), admin.auth(), db);
+            if (access.status === 401 && EXTERNAL_PROJECT_BY_APP[app]) {
+                const project = EXTERNAL_PROJECT_BY_APP[app];
+                access = await authorizeExternalRequest(req.get('Authorization'), project, getExternalAuth(project), db);
+            }
             if (access.status !== 200) return res.sendStatus(access.status);
             if (!permitsPayment(access.member, hotel, app)) return res.sendStatus(403);
+            const { _test: { isPayGoldEnabled } } = require("./control-total");
+            if (!(await isPayGoldEnabled(db, hotel, app)))
+                return res.status(423).json({ success: false, error: "Los enlaces de pago están pausados para esta aplicación. Contacta con dirección." });
             if (!Number.isSafeInteger(Number(installmentIndex)) || Number(installmentIndex) < 1)
                 return res.sendStatus(400);
             if (!finalRefId || finalRefId.includes('/') || finalRefId.length > 150) return res.sendStatus(400);
@@ -93,7 +109,9 @@ const createPayGold = onRequest(
                 amountEuros,
                 concept: concept || "",
                 customerEmail: customerEmail || "",
-                customerMobile: customerMobile || ""
+                customerMobile: customerMobile || "",
+                // Nº de reserva visible para el pedido Redsys (Spa: RS-XXXX). Solo afecta al formato.
+                orderRef: String(orderRef || "").replace(/[^A-Za-z0-9\- ]/g, "").slice(0, 40)
             });
             const notificationUrl = require("./redsys-core/core/hotels-config").HOTELS[hotel].webhookUrl;
 
@@ -163,6 +181,7 @@ const createPayGold = onRequest(
                 paymentUrl: result.paymentUrl,
                 concept: concept || "",
                 depositLabel: depositLabel || "",
+                requestedBy: { uid: access.member.uid || "", email: access.member.email || "", source: access.member.source || "gest-grupos-hotel" },
                 customerEmail: customerEmail || "",
                 customerMobile: customerMobile || "",
                 expiresAt: result.expiresAt,

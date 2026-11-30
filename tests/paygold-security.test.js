@@ -156,3 +156,40 @@ test('missing bank and internal keys stop payment processing', async t => {
   await handle({method:'POST'}, {status(value){status=value;return this;},json(){}});
   assert.equal(status,503);
 });
+
+test('Spa y MesaChef: registrarse no autoriza; solo Control Total concede cobro y solo de su app en Cumbria', async () => {
+  const {authorizeExternalRequest, permitsPayment} = require('../functions/authorize-request');
+  const store = new Map();
+  const db = {collection: name => { assert.equal(name,'paygold_external_users'); return {doc: id => ({
+    get: async () => ({data: () => store.get(id)}),
+    create: async data => { if (store.has(id)) throw new Error('exists'); store.set(id, data); }
+  })}; }};
+  for (const [source, app] of [['gest-spa','spa'], ['mesa-chef-prod','mesachef']]) {
+    let claims = {aud:source, uid:'u1', email:'persona@example.test', name:'Ana', firebase:{sign_in_provider:'password'}};
+    const auth = {verifyIdToken: async token => { if (token !== 'tok') throw new Error('invalid'); return claims; }};
+    const access = header => authorizeExternalRequest(header, source, auth, db, () => 'T');
+    assert.equal((await access('')).status, 401);
+    assert.equal((await access('Bearer otro')).status, 401);
+    assert.equal((await access('Bearer tok')).status, 403);
+    const key = `${source}__u1`;
+    assert.equal(store.get(key).status, 'PENDIENTE');
+    assert.equal(store.get(key).app, app);
+    store.set(key, {...store.get(key), active:true, canPayGold:true});
+    const ok = await access('Bearer tok');
+    assert.equal(ok.status, 200);
+    assert.equal(permitsPayment(ok.member,'cumbria',app), true);
+    for (const other of ['grupos','mesachef','spa'].filter(x => x !== app))
+      assert.equal(permitsPayment(ok.member,'cumbria',other), false);
+    assert.equal(permitsPayment(ok.member,'guadiana',app), false);
+    claims = {...claims, firebase:{sign_in_provider:'anonymous'}};
+    assert.equal((await access('Bearer tok')).status, 401);
+    claims = {...claims, firebase:{sign_in_provider:'password'}, aud:'otro'};
+    assert.equal((await access('Bearer tok')).status, 401);
+    claims = {...claims, aud:source};
+    store.set(key, {...store.get(key), canPayGold:false});
+    assert.equal((await access('Bearer tok')).status, 403);
+  }
+  // Un token de Spa no sirve para el registro de MesaChef
+  const spaClaims = {aud:'gest-spa', uid:'u1', email:'x@e.t', firebase:{sign_in_provider:'password'}};
+  assert.equal((await authorizeExternalRequest('Bearer tok','mesa-chef-prod',{verifyIdToken:async()=>spaClaims},db)).status, 401);
+});
