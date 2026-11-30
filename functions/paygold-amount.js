@@ -91,9 +91,11 @@ async function resolvePayGoldAmount(db, app, hotel, ref, selection) {
     if (!row || !matchesHotel(row.hotel ?? row.Hotel_Asignado, hotel)) return null;
     if (isCancelled(row)) return CANCELLED;
     const received = cents(row.fianzaPagada ?? row.senalPagada ?? row.totalPagado ?? 0);
-    const balance = cents(row.total ?? row.totalReserva ?? row.precioTotal ?? row.importe) - received;
+    const balance = cents(row.total ?? row.totalReserva ?? row.importeTotal ?? row.precioTotal ?? row.importe) - received;
     const deposit = cents(row.fianzaAcordada ?? row.senalAcordada ?? row.campoPaygoldAmount ?? row.fianza ?? row.senal) - received;
-    return selected <= balance && [balance, deposit].includes(selected) ? selected / 100 : null;
+    // Fianza / señal escrita en la reserva (campo PayGold de MesaChef)
+    const typed = cents(row.paygoldAmount || 0);
+    return selected <= balance && [balance, deposit, typed].includes(selected) ? selected / 100 : null;
   }
   if (app !== 'grupos' || /^PRES-/i.test(ref)) return null;
   const doc = await findGroup(db, hotel, ref);
