@@ -164,7 +164,8 @@ async function overview(db) {
     const m = d.data();
     return { uid: d.id, name: m.name || '', email: m.email || '', role: m.role || '', active: m.active === true,
       hotels: Array.isArray(m.hotels) ? m.hotels : [], paymentScopes: Array.isArray(m.paymentScopes) ? m.paymentScopes : [] };
-  }).sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
+  }).filter(m => m.active) // los usuarios desactivados no cobran: no se muestran
+    .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
   const switchesDoc = sw.exists ? sw.data() : {};
   const switches = Object.fromEntries(SCOPES.map(s => [s, switchesDoc[s] !== false]));
   const links = tx.docs

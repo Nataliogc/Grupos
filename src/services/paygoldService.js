@@ -46,10 +46,9 @@
          */
         isHotelReady: function (hotelKey) {
             const k = this.getHotelKey(hotelKey);
-            if (k === 'cumbria') return true;
-            // Guadiana: TPV nuevo (168381036) en PRUEBAS. Para probar, añadir ?paygoldTest=1 a la dirección
-            // (el servidor solo deja generar al propietario mientras esté en pruebas). Al pasar a real: return true.
-            try { return /[?&]paygoldTest=1\b/.test(window.location.search); } catch (_) { return false; }
+            // Cumbria y Guadiana activos. Mientras Guadiana esté en PRUEBAS de Redsys, el servidor solo deja
+            // generar enlaces al propietario (y a los emails de prueba): es el servidor quien decide.
+            return k === 'cumbria' || k === 'guadiana';
         },
 
         /**

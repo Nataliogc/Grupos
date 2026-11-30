@@ -30595,12 +30595,12 @@ const base =
                     </div>
 
                     {/* Body */}
-                    <div className="p-6 space-y-5 overflow-y-auto max-h-[75vh]">
+                    <div className="p-6 space-y-4 overflow-y-auto max-h-[85vh]">
                       {!isCumbria && (
                         <div className="p-3 bg-amber-50 border border-amber-200 rounded-2xl flex items-start gap-2.5 text-amber-800 text-xs">
                           <span className="text-base">⏳</span>
                           <div>
-                            <strong className="font-bold">Sercotel Guadiana:</strong> Pendiente de activación en Eurocaja Rural. (Hotel Cumbria ya está 100% operativo).
+                            <strong className="font-bold">Sercotel Guadiana · modo pruebas:</strong> el enlace se genera en el entorno de pruebas de Redsys y no cobra de verdad. Úsalo solo con tarjetas de prueba.
                           </div>
                         </div>
                       )}
@@ -30610,8 +30610,8 @@ const base =
                           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Grupo</span>
                           <span className="font-black text-slate-800 truncate block">{selectedGroupFicha.name || 'Sin nombre'}</span>
                           <div className="flex items-center gap-1.5 mt-0.5">
-                            <span className="text-[10px] text-slate-500 font-bold uppercase">Nº Pedido (Localizador):</span>
-                            <span className="text-[10px] text-amber-700 font-mono font-black bg-amber-100/70 px-1.5 py-0.5 rounded">{window.PayGoldService ? window.PayGoldService.formatOrderNumber(selectedGroupFicha.id, "grupos") : (selectedGroupFicha.id + "GRUPO")}</span>
+                            <span className="text-[10px] text-slate-500 font-bold uppercase">Nº Pedido Redsys:</span>
+                            <span className="text-[10px] text-amber-700 font-mono font-black bg-amber-100/70 px-1.5 py-0.5 rounded">{pgPedido ? `Último: ${pgPedido}` : "Se asigna al generar"}</span>
                           </div>
                         </div>
                         <div className="text-right">
@@ -30651,6 +30651,7 @@ const base =
                         </div>
                       )}
 
+                      <div className="grid md:grid-cols-2 gap-6 items-start">
                       <div>
                         <label className="text-[11px] font-black uppercase tracking-wider text-slate-700 block mb-2">
                           Importe a Cobrar
@@ -30704,8 +30705,9 @@ const base =
                         )}
                       </div>
 
+                      <div className="space-y-4">
                       {/* Fecha Límite de Caducidad del Enlace */}
-                      <div className="border-t border-slate-200 pt-4 space-y-2">
+                      <div className="space-y-2">
                         <label className="text-[11px] font-black uppercase tracking-wider text-slate-700 flex items-center justify-between">
                           <span>Fecha Límite del Enlace (Caducidad)</span>
                           <span className="text-[9px] text-slate-400 font-normal">Hasta las 23:59h de esa fecha</span>
@@ -30808,6 +30810,8 @@ const base =
                           💡 Si no marcas ninguna opción, Redsys generará el enlace que quedará registrado en la reserva, habilitará el código QR en la Proforma y podrás copiarlo para enviarlo por WhatsApp o tu gestor habitual.
                         </p>
                       </div>
+                      </div>
+                    </div>
 
                       {payGoldError && (
                         <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs font-semibold">
