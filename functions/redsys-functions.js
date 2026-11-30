@@ -21,6 +21,7 @@ const db = admin.firestore();
 
 // Secret Manager Secrets para Cumbria e Inter-Service Auth
 const redsysSecretCumbria = defineSecret("REDSYS_SECRET_KEY_CUMBRIA");
+const redsysSecretGuadiana = defineSecret("REDSYS_SECRET_KEY_GUADIANA");
 const interServiceSecret = defineSecret("INTER_SERVICE_AUTH_SECRET");
 
 // Carga de módulos del core de integración centralizada
@@ -72,7 +73,7 @@ const createPayGold = onRequest(
         region: "us-central1",
         cors: true,
         invoker: "public",
-        secrets: [redsysSecretCumbria]
+        secrets: [redsysSecretCumbria, redsysSecretGuadiana]
     },
     async (req, res) => {
         res.set("Access-Control-Allow-Origin", "*");
@@ -109,7 +110,7 @@ const createPayGold = onRequest(
             let access = await authorizeRequest(req.get('Authorization'), admin.auth(), db);
             if (access.status === 401 && EXTERNAL_PROJECT_BY_APP[app]) {
                 const project = EXTERNAL_PROJECT_BY_APP[app];
-                access = await authorizeExternalRequest(req.get('Authorization'), project, getExternalAuth(project), db);
+                access = await authorizeExternalRequest(req.get('Authorization'), project, getExternalAuth(project), db, undefined, hotel);
             }
             if (access.status !== 200) {
                 if (access.reason === 'EMAIL_NOT_VERIFIED')
@@ -118,6 +119,17 @@ const createPayGold = onRequest(
                 return res.sendStatus(access.status);
             }
             if (!permitsPayment(access.member, hotel, app)) return res.sendStatus(403);
+            // Hotel en modo PRUEBAS (Redsys TEST): solo el propietario o los emails de prueba pueden generar
+            // enlaces, para que nadie envíe a un cliente real un enlace que no cobra de verdad.
+            if (redsys.REDSYS_CONFIG[hotel] && redsys.REDSYS_CONFIG[hotel].env === 'test') {
+                const owners = String(process.env.CONTROL_OWNER_UIDS || '').split(',').map(x => x.trim()).filter(Boolean);
+                const testers = String(process.env.PAYGOLD_TEST_EMAILS || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+                const isOwner = !access.member.source && owners.includes(access.member.uid || '');
+                const isTester = testers.includes(String(access.member.email || '').toLowerCase());
+                if (!isOwner && !isTester)
+                    return res.status(423).json({ success: false, errorCode: 'HOTEL_IN_TEST',
+                        error: 'Los enlaces de pago de este hotel están en modo pruebas. Todavía no se pueden enviar a clientes.' });
+            }
             const { _test: { isPayGoldEnabled } } = require("./control-total");
             if (!(await isPayGoldEnabled(db, hotel, app)))
                 return res.status(423).json({ success: false, error: "Los enlaces de pago están pausados para esta aplicación. Contacta con dirección." });
@@ -125,6 +137,9 @@ const createPayGold = onRequest(
                 return res.sendStatus(400);
             if (!finalRefId || finalRefId.includes('/') || finalRefId.length > 150) return res.sendStatus(400);
             const amountEuros = await resolvePayGoldAmount(db, app, hotel, finalRefId, req.body?.amountEuros);
+            if (amountEuros === 'CANCELLED')
+                return res.status(409).json({ success: false, errorCode: 'RESERVATION_CANCELLED',
+                    error: 'Esta reserva está anulada: no se pueden generar enlaces de pago. Reactívala primero si el cliente va a pagar.' });
             if (!amountEuros) return res.status(409).json({error:'El importe no coincide con un cobro pendiente autorizado.'});
             // Aviso (no bloqueo): ¿la reserva ya tiene enlaces sin cobrar y sin caducar?
             if (req.body?.acknowledgePending !== true) {
@@ -270,7 +285,7 @@ const redsysWebhook = onRequest(
         region: "us-central1",
         cors: true,
         invoker: "public",
-        secrets: [redsysSecretCumbria, interServiceSecret]
+        secrets: [redsysSecretCumbria, redsysSecretGuadiana, interServiceSecret]
     },
     async (req, res) => {
         try {

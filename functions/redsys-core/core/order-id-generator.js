@@ -87,7 +87,7 @@ function formatUniqueOrderId({
 
 
 /**
- * FORMATO "RESERVA PRIMERO" (activo solo para Cumbria)
+ * FORMATO "RESERVA PRIMERO" (Cumbria y Guadiana)
  * [nº de reserva][ETIQUETA APP][nº de cobro]  — máx. 12 caracteres
  *   Nexus Groups  81407  -> 81407NEXUS01, 81407NEXUS02...
  *   MesaChef      RES-1234 -> 1234MESACHEF / RES-123456 -> 123456MESA01 (restaurante, salones y grandes eventos)
@@ -96,7 +96,7 @@ function formatUniqueOrderId({
  * anteponer 4 dígitos: 0000AB3KSPA1, 0000AB3KSPA2...
  * Si no cabe, primero el nº de cobro pasa a 1 carácter (1-9, A-Z) y después se acorta la etiqueta.
  */
-const RESERVATION_FIRST_HOTELS = ['cumbria'];
+const RESERVATION_FIRST_HOTELS = ['cumbria', 'guadiana'];
 
 const TAG_VARIANTS = {
   NEXUS: ['NEXUS', 'NEX', 'N'],

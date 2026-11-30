@@ -46,7 +46,10 @@
          */
         isHotelReady: function (hotelKey) {
             const k = this.getHotelKey(hotelKey);
-            return k === 'cumbria'; // Cumbria 100% activo; Guadiana pendiente de banco
+            if (k === 'cumbria') return true;
+            // Guadiana: TPV nuevo (168381036) en PRUEBAS. Para probar, añadir ?paygoldTest=1 a la dirección
+            // (el servidor solo deja generar al propietario mientras esté en pruebas). Al pasar a real: return true.
+            try { return /[?&]paygoldTest=1\b/.test(window.location.search); } catch (_) { return false; }
         },
 
         /**
@@ -211,7 +214,7 @@
             }
 
             if (hotelKey === 'guadiana' && !this.isHotelReady('guadiana')) {
-                throw new Error("Sercotel Guadiana está pendiente de activación de PayGold por parte de Eurocaja Rural. Hotel Cumbria sí está 100% operativo.");
+                throw new Error("Los enlaces de pago de Sercotel Guadiana están en modo pruebas. Todavía no se pueden enviar a clientes.");
             }
 
             const refId = String(params.referenceId || params.groupId || params.reservaId || "").trim();

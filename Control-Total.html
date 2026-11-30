@@ -27,7 +27,7 @@ th{background:#eff5f3;font-size:12px;color:#40575c}
 #notice.err{background:#fde8e8;color:#8a1f1f}
 .count{background:#c0392b;color:#fff;border-radius:999px;padding:0 7px;margin-left:5px;font-size:11px}
 .filter{width:min(100%,300px);padding:8px 10px;border:1px solid #aab9c2;border-radius:8px;font:inherit;font-size:13px;margin-bottom:10px}
-form.invite{display:grid;grid-template-columns:2fr 2fr 1.4fr auto;gap:10px;align-items:end;margin:8px 0 16px}
+form.invite{display:grid;grid-template-columns:2fr 2fr 1.2fr 1.2fr auto;gap:10px;align-items:end;margin:8px 0 16px}
 form.invite label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:#40575c}
 form.invite input,form.invite select{padding:8px 10px;border:1px solid #aab9c2;border-radius:8px;font:inherit;font-size:13px;font-weight:400}
 @media(max-width:860px){form.invite{grid-template-columns:1fr}}
@@ -72,7 +72,10 @@ form.invite input,form.invite select{padding:8px 10px;border:1px solid #aab9c2;b
     <form id="inviteForm" class="invite">
       <label>Nombre<input id="invName" required minlength="2" maxlength="100" placeholder="Recepción Cumbria Bienestar"></label>
       <label>Email<input id="invEmail" type="email" required maxlength="254" placeholder="cumbriaspa@gmail.com"></label>
-      <label>Aplicación<select id="invApp"><option value="spa">Cumbria Bienestar</option><option value="mesachef">MesaChef · Cumbria</option></select></label>
+      <label>Aplicación<select id="invApp"><option value="spa">Cumbria Bienestar</option><option value="mesachef">MesaChef</option></select></label>
+      <fieldset id="invHotels" hidden style="border:0;padding:0;margin:0;font-size:12px"><legend style="font-weight:700;color:#40575c">Hoteles</legend>
+        <label style="display:inline-flex;flex-direction:row;gap:4px;font-weight:400"><input type="checkbox" value="cumbria" checked>Cumbria</label>
+        <label style="display:inline-flex;flex-direction:row;gap:4px;font-weight:400"><input type="checkbox" value="guadiana">Guadiana</label></fieldset>
       <button class="primary" type="submit">Crear usuario</button>
     </form>
     <table><thead><tr><th>Invitado</th><th>App</th><th>Creado</th><th></th></tr></thead><tbody id="inviteRows"></tbody></table>
@@ -107,7 +110,10 @@ form.invite input,form.invite select{padding:8px 10px;border:1px solid #aab9c2;b
 const $=id=>document.getElementById(id);
 const APP={grupos:'Nexus',mesachef:'MesaChef',spa:'Cumbria Bienestar'}, HOTEL={cumbria:'Cumbria',guadiana:'Guadiana'};
 // Cumbria Bienestar ya lleva el hotel en el nombre
-const scopeLabel=(h,a)=>a==='spa'?APP.spa:`${APP[a]||a} · ${HOTEL[h]||h}`;
+const scopeLabel=(h,a)=>a==='spa'?APP.spa:`${APP[a]||a} · ${(Array.isArray(h)?h:[h]).map(x=>HOTEL[x]||x).join(', ')}`;
+const userHotels=u=>Array.isArray(u.hotels)&&u.hotels.length?u.hotels:[u.hotel||'cumbria'];
+function hotelBoxes(u){const box=el('span',{className:'scopes'});['cumbria','guadiana'].forEach(h=>{
+  box.append(el('label',{},[el('input',{type:'checkbox',value:h,checked:userHotels(u).includes(h)}),HOTEL[h]]));});return box;}
 const ACTION={external_user:'Autorización externa',payment_scopes:'Permisos de cobro',switch:'Interruptor PayGold',invite:'Usuario creado',invite_cancel:'Usuario anulado',mfa_enabled:'Verificación activada',mfa_login:'Entrada con código',mfa_failed:'Código fallido'};
 let data=null;
 const fmtDate=v=>v?new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'}):'—';
@@ -179,17 +185,20 @@ function render(){
   $('pendingCount').textContent=pending.length;$('pendingCount').hidden=!pending.length;
   const pr=$('pendingRows');pr.replaceChildren();
   if(!pending.length)pr.append(el('tr',{},[el('td',{colSpan:4,className:'muted',textContent:'No hay solicitudes pendientes.'})]));
-  pending.forEach(u=>pr.append(el('tr',{},[td(who(u)),td(scopeLabel(u.hotel,u.app)),td(fmtDate(u.requestedAt)),
+  pending.forEach(u=>pr.append(el('tr',{},[td(who(u)),td(scopeLabel(userHotels(u),u.app)),td(fmtDate(u.requestedAt)),
     td(btn('Autorizar','primary',()=>setExternal(u,true)),' ',btn('Rechazar','danger',()=>setExternal(u,false)))])));
   const er=$('externalRows');er.replaceChildren();
   const others=data.externalUsers.filter(u=>u.status!=='PENDIENTE');
   if(!others.length)er.append(el('tr',{},[el('td',{colSpan:5,className:'muted',textContent:'Todavía no hay usuarios decididos.'})]));
   others.forEach(u=>{const ok=u.active&&u.canPayGold;
-    er.append(el('tr',{},[td(who(u)),td(scopeLabel(u.hotel,u.app)),td(pill(ok?'Autorizado':(u.status==='RECHAZADO'?'Rechazado':'Revocado'),ok?'ok':'bad')),
-      td(fmtDate(u.decidedAt)),td(ok?btn('Revocar','danger',()=>setExternal(u,false)):btn('Autorizar','primary',()=>setExternal(u,true)))]));});
+    const hb=u.app==='mesachef'?hotelBoxes(u):null;
+    const appCell=u.app==='mesachef'?td(APP.mesachef,' ',hb):td(scopeLabel(userHotels(u),u.app));
+    er.append(el('tr',{},[td(who(u)),appCell,td(pill(ok?'Autorizado':(u.status==='RECHAZADO'?'Rechazado':'Revocado'),ok?'ok':'bad')),
+      td(fmtDate(u.decidedAt)),td(ok?btn('Revocar','danger',()=>setExternal(u,false)):btn('Autorizar','primary',()=>setExternal(u,true,hb)),
+        ' ',hb&&ok?btn('Guardar hoteles','',async()=>{await setExternal(u,true,hb,true);}):'')]));});
   const ir=$('inviteRows');ir.replaceChildren();
   if(!data.invites.length)ir.append(el('tr',{},[el('td',{colSpan:4,className:'muted',textContent:'No hay usuarios pendientes de registrarse.'})]));
-  data.invites.forEach(i=>ir.append(el('tr',{},[td(who(i),' ',pill('Pendiente de registrarse','warn')),td(scopeLabel(i.hotel,i.app)),td(fmtDate(i.createdAt)),
+  data.invites.forEach(i=>ir.append(el('tr',{},[td(who(i),' ',pill('Pendiente de registrarse','warn')),td(scopeLabel(userHotels(i),i.app)),td(fmtDate(i.createdAt)),
     td(btn('Anular','danger',async()=>{if(!confirm(`¿Anular el usuario ${i.email}?`))return;await api('controlCancelInvite',{id:i.id});note('Usuario anulado.');await load();}))])));
   renderMembers();renderLinks();
   // Auditoría
@@ -218,19 +227,24 @@ function renderLinks(){
     lr.append(el('tr',{},[td(fmtDate(l.createdAt)),td(scopeLabel(l.hotel,l.app)),td(l.referenceId),td(l.orderId),td(eur(l.amount)),
       td(pill(st||'PENDIENTE',cls)),td(l.requestedBy?`${l.requestedBy}${l.requestedSource==='gest-spa'?' (Cumbria Bienestar)':''}`:'—')]));});
 }
-async function setExternal(u,allow){
+async function setExternal(u,allow,hb,onlyHotels){
   if(!allow&&!confirm(`¿Quitar a ${u.name||u.email} el permiso para enviar enlaces de pago?`))return;
-  await api('controlSetExternalUser',{uid:u.uid,active:allow,canPayGold:allow});
-  note(allow?'Autorizado: ya puede enviar enlaces.':'Permiso retirado.');await load();
+  const payload={uid:u.uid,active:allow,canPayGold:allow};
+  if(hb){const hotels=[...hb.querySelectorAll('input:checked')].map(i=>i.value);if(!hotels.length){note('Marca al menos un hotel.',true);return;}payload.hotels=hotels;}
+  await api('controlSetExternalUser',payload);
+  note(onlyHotels?'Hoteles guardados.':(allow?'Autorizado: ya puede enviar enlaces.':'Permiso retirado.'));await load();
 }
 async function load(){data=await api('controlOverview');render();}
 document.querySelectorAll('[role=tab]').forEach(t=>t.onclick=()=>{
   document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',x===t));
   document.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==t.dataset.tab);});
 $('inviteForm').onsubmit=async ev=>{ev.preventDefault();const b=ev.target.querySelector('button');b.disabled=true;
-  try{await api('controlInviteExternalUser',{name:$('invName').value,email:$('invEmail').value,app:$('invApp').value});
-    note(`Usuario creado. Dile que pulse «Generar enlace Redsys» → Registrarme con ${$('invEmail').value} y confirme su correo.`);ev.target.reset();await load();}
+  const invHotels=$('invApp').value==='mesachef'?[...$('invHotels').querySelectorAll('input:checked')].map(i=>i.value):['cumbria'];
+  if(!invHotels.length){note('Marca al menos un hotel.',true);b.disabled=false;return;}
+  try{await api('controlInviteExternalUser',{name:$('invName').value,email:$('invEmail').value,app:$('invApp').value,hotels:invHotels});
+    note(`Usuario creado. Dile que pulse «Generar enlace Redsys» → Registrarme con ${$('invEmail').value} y confirme su correo.`);ev.target.reset();$('invHotels').hidden=true;await load();}
   catch(e){note('No se pudo crear: '+(e.message||e),true);}finally{b.disabled=false;}};
+$('invApp').onchange=()=>{$('invHotels').hidden=$('invApp').value!=='mesachef';};
 $('findMember').oninput=()=>data&&renderMembers();$('findLink').oninput=()=>data&&renderLinks();
 $('reload').onclick=()=>load().then(()=>note('Datos actualizados.')).catch(e=>note(e.message,true));
 if(!window.firebase||!firebase.apps.length||typeof firebase.functions!=='function'){ $('gate').textContent='No se han cargado los servicios de Firebase.';return; }

@@ -19,10 +19,12 @@ const REDSYS_CONFIG = {
     },
     guadiana: {
         name: "Sercotel Guadiana",
-        merchantCode: "168355840",
-        terminal: "1",
-        get secretKey() { return process.env.REDSYS_SECRET_KEY_GUADIANA; }, // Pendiente de activación por Eurocaja Rural
-        env: "production"
+        // TPV Virtual Eurocaja Rural (SWEETMOON DESARROLLOS SL). El anterior 168355840 queda solo para enlaces antiguos.
+        merchantCode: "168381036",
+        terminal: "001",
+        get secretKey() { return process.env.REDSYS_SECRET_KEY_GUADIANA; },
+        // 'test' mientras Redsys lo tenga en pruebas; cambiar a 'production' en functions/.env al pasar a real
+        get env() { return String(process.env.REDSYS_ENV_GUADIANA || 'test').toLowerCase() === 'production' ? 'production' : 'test'; }
     }
 };
 
@@ -297,11 +299,20 @@ async function createPayGoldRequest(options) {
     };
     merchantParams.DS_MERCHANT_MERCHANTDATA = JSON.stringify(metaDataObj).substring(0, 1024);
 
+    // Lo que ve el cliente (email, SMS, página de pago y panel del banco): nombre del hotel, no de la app
+    const clientBrand = options.app === "spa" ? "Cumbria Bienestar" : (config.name || "Hotel");
+    const plain = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9 .,:\-\/()&]/g, "").replace(/\s+/g, " ").trim();
+    const description = plain(sanitizedConcept) || plain(`${clientBrand} - Reserva ${metaDataObj.referenceId}`);
+    if (description) merchantParams.DS_MERCHANT_PRODUCTDESCRIPTION = description.slice(0, 125);
+    if (options.customerName) {
+        const titular = plain(options.customerName).slice(0, 60);
+        if (titular) merchantParams.DS_MERCHANT_TITULAR = titular;
+    }
+
     // Canales opcionales de envío directo por Redsys
     if (options.customerMobile) {
         merchantParams.DS_MERCHANT_CUSTOMER_MOBILE = String(options.customerMobile).replace(/\D/g, '').slice(-9);
-        const appPrefix = options.app === "spa" ? "Spa Cumbria" : (options.app === "mesachef" ? "MesaChef Cumbria" : "Nexus Groups");
-        merchantParams.DS_MERCHANT_CUSTOMER_SMS_TEXT = `${appPrefix}: Pago seguro. Acceda al enlace para abonar: @URL@`;
+        merchantParams.DS_MERCHANT_CUSTOMER_SMS_TEXT = `${plain(clientBrand)}: Pago seguro. Acceda al enlace para abonar: @URL@`;
     }
 
     if (options.customerEmail) {

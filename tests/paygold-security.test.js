@@ -250,3 +250,53 @@ test('Aviso de enlaces pendientes: solo cuenta los no cobrados, no caducados y d
   const pending = await _findPendingLinks(db, 'cumbria', 'grupos', '81407');
   assert.deepEqual(pending.map(p => p.orderId), ['81407NEXUS02', '81407NEXUS03']);
 });
+
+test('No se generan enlaces de pago para reservas anuladas en ninguna app', async () => {
+  const { isCancelled, CANCELLED, resolvePayGoldAmount } = require('../functions/paygold-amount');
+  for (const row of [{ status: 'anulada' }, { estado: 'Anulado' }, { estado: 'cancelada' }, { Estado: 'ANULADA' }, { anulada: true }])
+    assert.equal(isCancelled(row), true, JSON.stringify(row));
+  for (const row of [{ status: 'confirmada' }, { estado: 'pendiente' }, { Estado: 'Confirmado' }, {}])
+    assert.equal(isCancelled(row), false, JSON.stringify(row));
+  const row = { Hotel_Asignado: 'Cumbria Spa&Hotel', Com_Total: 100, Com_Pagado: 0, Estado: 'ANULADA' };
+  const db = { collection: () => ({ where: () => ({ get: async () => ({ docs: [{ data: () => row }] }) }) }) };
+  assert.equal(await resolvePayGoldAmount(db, 'grupos', 'cumbria', 'R-81407', 100), CANCELLED);
+});
+
+test('Guadiana: MesaChef por hotel; Cumbria Bienestar nunca en Guadiana; TPV nuevo en pruebas', async () => {
+  const { authorizeExternalRequest, permitsPayment, inviteId } = require('../functions/authorize-request');
+  const store = new Map();
+  const db = { collection: name => ({ doc: id => ({
+    get: async () => ({ data: () => store.get(`${name}/${id}`) }),
+    create: async data => { if (store.has(`${name}/${id}`)) throw new Error('exists'); store.set(`${name}/${id}`, data); },
+    update: async data => store.set(`${name}/${id}`, { ...store.get(`${name}/${id}`), ...data })
+  }) }) };
+  const claims = uid => ({ aud: 'mesa-chef-prod', uid, email: uid + '@e.es', email_verified: true, firebase: { sign_in_provider: 'password' } });
+  // Solicitud desde Guadiana -> queda pendiente para Guadiana
+  const r1 = await authorizeExternalRequest('Bearer t', 'mesa-chef-prod', { verifyIdToken: async () => claims('g1') }, db, () => 'T', 'guadiana');
+  assert.equal(r1.status, 403);
+  assert.deepEqual(store.get('paygold_external_users/mesa-chef-prod__g1').hotels, ['guadiana']);
+  // Invitación para los dos hoteles
+  store.set(`paygold_invites/${inviteId('mesa-chef-prod', 'm2@e.es')}`, { status: 'INVITADO', source: 'mesa-chef-prod', hotels: ['cumbria', 'guadiana'] });
+  const r2 = await authorizeExternalRequest('Bearer t', 'mesa-chef-prod', { verifyIdToken: async () => claims('m2') }, db, () => 'T', 'guadiana');
+  assert.equal(r2.status, 200);
+  assert.equal(permitsPayment(r2.member, 'guadiana', 'mesachef'), true);
+  assert.equal(permitsPayment(r2.member, 'cumbria', 'mesachef'), true);
+  assert.equal(permitsPayment(r2.member, 'guadiana', 'grupos'), false);
+  // Invitación antigua solo con hotel Cumbria
+  store.set(`paygold_invites/${inviteId('mesa-chef-prod', 'm3@e.es')}`, { status: 'INVITADO', source: 'mesa-chef-prod', hotel: 'cumbria' });
+  const r3 = await authorizeExternalRequest('Bearer t', 'mesa-chef-prod', { verifyIdToken: async () => claims('m3') }, db, () => 'T', 'cumbria');
+  assert.equal(permitsPayment(r3.member, 'guadiana', 'mesachef'), false);
+  // Spa: aunque pida Guadiana, solo Cumbria
+  const spaClaims = { ...claims('s9'), aud: 'gest-spa' };
+  await authorizeExternalRequest('Bearer t', 'gest-spa', { verifyIdToken: async () => spaClaims }, db, () => 'T', 'guadiana');
+  assert.deepEqual(store.get('paygold_external_users/gest-spa__s9').hotels, ['cumbria']);
+  // TPV de Guadiana: comercio nuevo, entorno de pruebas por defecto
+  const { HOTELS, identifyHotelByMerchantCode } = require('../functions/redsys-core/core/hotels-config');
+  const redsys = require('../functions/redsys');
+  assert.equal(identifyHotelByMerchantCode('168381036'), 'guadiana');
+  assert.equal(redsys.REDSYS_CONFIG.guadiana.merchantCode, '168381036');
+  assert.equal(redsys.REDSYS_CONFIG.guadiana.env, process.env.REDSYS_ENV_GUADIANA === 'production' ? 'production' : 'test');
+  assert.equal(HOTELS.guadiana.webhookUrl, HOTELS.cumbria.webhookUrl);
+  const { formatReservationOrderId } = require('../functions/redsys-core/core/order-id-generator');
+  assert.equal(formatReservationOrderId({ referenceId: 'EVT-123456', app: 'mesachef', modulo: 'mesachef', attempt: 1 }), '123456MESA01');
+});

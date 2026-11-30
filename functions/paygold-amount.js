@@ -10,6 +10,17 @@ function matchesHotel(name, hotel) {
 
 const MAX_BONO_CENTS = 200000; // 2.000 € por enlace de bono
 
+// Reserva anulada o cancelada en cualquiera de las apps (Spa: status 'anulada';
+// MesaChef: estado 'anulado'/'cancelada'; Grupos: Estado 'ANULADA'/'cancelada')
+const CANCELLED_WORDS = ['anulada', 'anulado', 'cancelada', 'cancelado', 'cancelled', 'canceled'];
+function isCancelled(row) {
+  if (!row) return false;
+  if (row.anulada === true || row.anulado === true || row.cancelled === true || row.cancelada === true) return true;
+  return ['status', 'estado', 'Estado', 'estadoReserva', 'estado_reserva', 'Status', 'bookingStatus']
+    .some(k => CANCELLED_WORDS.includes(String(row[k] ?? '').trim().toLowerCase()));
+}
+const CANCELLED = 'CANCELLED';
+
 function cents(value) {
   let text = String(value ?? '').trim();
   if (/^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(text)) text = text.replace(/\./g, '');
@@ -63,6 +74,7 @@ async function resolvePayGoldAmount(db, app, hotel, ref, selection) {
     const result = await findSpaDoc(getSpaFirestore(), '', ref);
     if (!result) return null;
     const row = result.doc.data();
+    if (isCancelled(row)) return CANCELLED;
     const total = cents(row.precio_total ?? row.precio ?? row['Importe(*)']);
     const received = row.payment?.paid ?? row.paid_amount ?? row.pagado ?? 0;
     const balance = total - (received === true ? total : cents(received === false ? 0 : received));
@@ -77,6 +89,7 @@ async function resolvePayGoldAmount(db, app, hotel, ref, selection) {
     const doc = await findMesaChefDoc(getMesaChefFirestore(), collection, '', ref);
     const row = doc?.data();
     if (!row || !matchesHotel(row.hotel ?? row.Hotel_Asignado, hotel)) return null;
+    if (isCancelled(row)) return CANCELLED;
     const received = cents(row.fianzaPagada ?? row.senalPagada ?? row.totalPagado ?? 0);
     const balance = cents(row.total ?? row.totalReserva ?? row.precioTotal ?? row.importe) - received;
     const deposit = cents(row.fianzaAcordada ?? row.senalAcordada ?? row.campoPaygoldAmount ?? row.fianza ?? row.senal) - received;
@@ -86,6 +99,7 @@ async function resolvePayGoldAmount(db, app, hotel, ref, selection) {
   const doc = await findGroup(db, hotel, ref);
   if (!doc) return null;
   const row = doc.data();
+  if (isCancelled(row)) return CANCELLED;
   const {plan, total, received} = groupFinances(row);
   const balance = total - received;
   const instalment = plan.find(p => !paid(p) && cents(p.amount) > 0);
@@ -94,4 +108,4 @@ async function resolvePayGoldAmount(db, app, hotel, ref, selection) {
   const approved = allowed.find(amount => amount === selected && amount <= balance);
   return approved === undefined ? null : approved / 100;
 }
-module.exports = { resolvePayGoldAmount, findGroup, matchesHotel, groupFinances, cents, paid };
+module.exports = { resolvePayGoldAmount, isCancelled, CANCELLED, findGroup, matchesHotel, groupFinances, cents, paid };

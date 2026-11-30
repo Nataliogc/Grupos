@@ -78,7 +78,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
      */
     isHotelReady: function isHotelReady(hotelKey) {
       var k = this.getHotelKey(hotelKey);
-      return k === 'cumbria'; // Cumbria 100% activo; Guadiana pendiente de banco
+      if (k === 'cumbria') return true;
+      // Guadiana: TPV nuevo (168381036) en PRUEBAS. Para probar, añadir ?paygoldTest=1 a la dirección
+      // (el servidor solo deja generar al propietario mientras esté en pruebas). Al pasar a real: return true.
+      try {
+        return /[?&]paygoldTest=1\b/.test(window.location.search);
+      } catch (_) {
+        return false;
+      }
     },
     /**
      * Formatea el código de pedido Redsys (DS_MERCHANT_ORDER):
@@ -238,7 +245,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 _context.n = 2;
                 break;
               }
-              throw new Error("Sercotel Guadiana está pendiente de activación de PayGold por parte de Eurocaja Rural. Hotel Cumbria sí está 100% operativo.");
+              throw new Error("Los enlaces de pago de Sercotel Guadiana están en modo pruebas. Todavía no se pueden enviar a clientes.");
             case 2:
               refId = String(params.referenceId || params.groupId || params.reservaId || "").trim();
               cleanConcept = String(params.concept || "Reserva ".concat(refId, " - ").concat(params.groupName || '')).replace(/%/g, ' pct').replace(/[<>"'\\]/g, '').trim();

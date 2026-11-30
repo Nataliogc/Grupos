@@ -9,7 +9,15 @@
 // ═════════════════════════════════════════════════════════════════════════════
 const admin = require('firebase-admin');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
-const { inviteId } = require('./authorize-request');
+const { inviteId, EXTERNAL_SOURCES } = require('./authorize-request');
+const SOURCE_BY_APP = { spa: 'gest-spa', mesachef: 'mesa-chef-prod' };
+function ensureHotelsFor(app, hotels) {
+  const allowed = EXTERNAL_SOURCES[SOURCE_BY_APP[app]]?.hotels || ['cumbria'];
+  if (hotels === undefined) return [allowed[0]];
+  if (!Array.isArray(hotels) || !hotels.length || hotels.some(h => !allowed.includes(h)))
+    throw new HttpsError('invalid-argument', 'Hoteles no válidos para esa aplicación.');
+  return [...new Set(hotels)];
+}
 if (!admin.apps.length) admin.initializeApp();
 
 const options = { region: 'us-central1' };
@@ -143,13 +151,13 @@ async function overview(db) {
     db.collection('paygold_invites').get()
   ]);
   const invites = inv.docs.map(d => { const x = d.data();
-    return { id: d.id, name: x.name || '', email: x.email || '', app: x.app || '', hotel: x.hotel || 'cumbria',
+    return { id: d.id, name: x.name || '', email: x.email || '', app: x.app || '', hotel: x.hotel || 'cumbria', hotels: Array.isArray(x.hotels) ? x.hotels : [x.hotel || 'cumbria'],
       status: x.status || '', createdAt: iso(x.createdAt), usedAt: iso(x.usedAt) }; })
     .filter(x => x.status === 'INVITADO');
   const externalUsers = ext.docs.map(d => {
     const x = d.data();
     return { uid: d.id, name: x.name || '', email: x.email || '', source: x.source || '', app: x.app || '',
-      hotel: x.hotel || '', active: x.active === true, canPayGold: x.canPayGold === true,
+      hotel: x.hotel || '', hotels: Array.isArray(x.hotels) ? x.hotels : [x.hotel || 'cumbria'], active: x.active === true, canPayGold: x.canPayGold === true,
       status: x.status || '', requestedAt: iso(x.requestedAt), decidedAt: iso(x.decidedAt) };
   });
   const nexusMembers = members.docs.map(d => {
@@ -251,15 +259,17 @@ function buildHandlers({ db, auth, env } = {}) {
       const active = ensureBool(data.active, 'active');
       const canPayGold = ensureBool(data.canPayGold, 'canPayGold');
       const ref = d.db.collection('paygold_external_users').doc(uid);
+      let hotels;
       let before = null;
       await d.db.runTransaction(async tx => {
         const snap = await tx.get(ref);
         if (!snap.exists) throw new HttpsError('not-found', 'No existe esa solicitud.');
-        before = { active: snap.data().active === true, canPayGold: snap.data().canPayGold === true, status: snap.data().status || '' };
+        before = { active: snap.data().active === true, canPayGold: snap.data().canPayGold === true, status: snap.data().status || '', hotels: snap.data().hotels || [snap.data().hotel || 'cumbria'] };
+        hotels = data.hotels === undefined ? before.hotels : ensureHotelsFor(snap.data().app, data.hotels);
         const status = active && canPayGold ? 'AUTORIZADO' : (before.status === 'PENDIENTE' ? 'RECHAZADO' : 'REVOCADO');
-        tx.update(ref, { active, canPayGold, status, decidedAt: admin.firestore.FieldValue.serverTimestamp(), decidedBy: actor.email });
+        tx.update(ref, { active, canPayGold, status, hotels, decidedAt: admin.firestore.FieldValue.serverTimestamp(), decidedBy: actor.email });
       });
-      await audit(d.db, actor, 'external_user', uid, before, { active, canPayGold });
+      await audit(d.db, actor, 'external_user', uid, before, { active, canPayGold, hotels });
       return { ok: true };
     },
 
@@ -295,11 +305,12 @@ function buildHandlers({ db, auth, env } = {}) {
       if (!source) throw new HttpsError('invalid-argument', 'Aplicación no válida.');
       if (name.length < 2 || name.length > 100) throw new HttpsError('invalid-argument', 'Nombre no válido.');
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) throw new HttpsError('invalid-argument', 'Email no válido.');
+      const hotels = ensureHotelsFor(data.app, data.hotels);
       const id = inviteId(source, email);
       await d.db.collection('paygold_invites').doc(id).set({
-        name, email, app: data.app, source, hotel: 'cumbria', status: 'INVITADO',
+        name, email, app: data.app, source, hotels, status: 'INVITADO',
         createdAt: admin.firestore.FieldValue.serverTimestamp(), createdBy: actor.email });
-      await audit(d.db, actor, 'invite', email, null, data.app);
+      await audit(d.db, actor, 'invite', email, null, { app: data.app, hotels });
       return { ok: true, id };
     },
 

@@ -21,10 +21,14 @@ const HOTELS = {
   guadiana: {
     id: 'guadiana',
     name: 'Sercotel Guadiana',
-    merchantCode: '168355840',
+    // TPV Virtual Eurocaja Rural (SWEETMOON DESARROLLOS SL)
+    merchantCode: '168381036',
+    // Comercio anterior: sus avisos los sigue recibiendo el receptor antiguo de MesaChef
+    legacyMerchantCodes: ['168355840'],
     terminal: '001',
-    getSecretKey: () => process.env.REDSYS_SECRET_KEY_GUADIANA,
-    webhookUrl: 'https://europe-west1-mesa-chef-prod.cloudfunctions.net/redsysWebhook',
+    getSecretKey: () => process.env.REDSYS_SECRET_KEY_GUADIANA || null,
+    webhookUrl: 'https://redsyswebhook-nls6pa6unq-uc.a.run.app',
+    env: () => (String(process.env.REDSYS_ENV_GUADIANA || 'test').toLowerCase() === 'production' ? 'production' : 'test'),
     currency: '978',
     emailConciliacion: 'administracion@hotelguadiana.es',
     supportedPrefixes: ['RES-', 'EVT-', 'GE-', 'GRP-']
@@ -37,7 +41,7 @@ const HOTELS = {
 function normalizeHotelKey(raw) {
   if (!raw) return 'cumbria';
   const str = String(raw).trim().toLowerCase();
-  if (str.includes('guad') || str === '168355840') return 'guadiana';
+  if (str.includes('guad') || str === '168355840' || str === '168381036') return 'guadiana';
   return 'cumbria';
 }
 
@@ -47,7 +51,7 @@ function normalizeHotelKey(raw) {
 function identifyHotelByMerchantCode(merchantCode) {
   const cleanCode = String(merchantCode || '').trim();
   if (cleanCode === HOTELS.cumbria.merchantCode) return 'cumbria';
-  if (cleanCode === HOTELS.guadiana.merchantCode) return 'guadiana';
+  if (cleanCode === HOTELS.guadiana.merchantCode || (HOTELS.guadiana.legacyMerchantCodes || []).includes(cleanCode)) return 'guadiana';
   return null;
 }
 
