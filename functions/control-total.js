@@ -43,6 +43,70 @@ async function requireOwner(request, { db, auth, env = process.env, now = Date.n
   return { uid, email: record.email || '' };
 }
 
+// ── Segunda verificación (TOTP, RFC 6238) solo para Control Total ──────────
+// Secreto y clave de sesión guardados en control_owner_mfa/{uid}: colección sin
+// reglas de cliente (solo servidor). 5 fallos seguidos bloquean 15 minutos.
+const crypto = require('node:crypto');
+const MFA_SESSION_MS = 30 * 60 * 1000;
+const MFA_MAX_FAILS = 5;
+const MFA_LOCK_MS = 15 * 60 * 1000;
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+function base32Encode(buf) {
+  let bits = 0, value = 0, out = '';
+  for (const byte of buf) {
+    value = (value << 8) | byte; bits += 8;
+    while (bits >= 5) { out += B32[(value >>> (bits - 5)) & 31]; bits -= 5; }
+  }
+  if (bits > 0) out += B32[(value << (5 - bits)) & 31];
+  return out;
+}
+function base32Decode(str) {
+  let bits = 0, value = 0; const out = [];
+  for (const ch of String(str).replace(/=+$/, '').toUpperCase()) {
+    const i = B32.indexOf(ch); if (i < 0) throw new Error('base32');
+    value = (value << 5) | i; bits += 5;
+    if (bits >= 8) { out.push((value >>> (bits - 8)) & 255); bits -= 8; }
+  }
+  return Buffer.from(out);
+}
+function totpAt(secret, step) {
+  const msg = Buffer.alloc(8); msg.writeBigUInt64BE(BigInt(step));
+  const h = crypto.createHmac('sha1', base32Decode(secret)).update(msg).digest();
+  const o = h[h.length - 1] & 15;
+  const n = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+  return String(n % 1e6).padStart(6, '0');
+}
+function matchTotp(secret, code, nowMs, lastStep = -1) {
+  if (!/^\d{6}$/.test(String(code || ''))) return null;
+  const step = Math.floor(nowMs / 30000);
+  for (const s of [step - 1, step, step + 1]) {
+    if (s <= lastStep) continue; // no se puede reutilizar un código
+    const a = Buffer.from(totpAt(secret, s)), b = Buffer.from(String(code));
+    if (crypto.timingSafeEqual(a, b)) return s;
+  }
+  return null;
+}
+function signSession(key, uid, exp) {
+  const body = `${uid}.${exp}`;
+  return `${body}.${crypto.createHmac('sha256', key).update(body).digest('base64url')}`;
+}
+function checkSession(key, uid, token, nowMs) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3 || parts[0] !== uid || !(Number(parts[1]) > nowMs)) return false;
+  const expected = Buffer.from(signSession(key, uid, parts[1]));
+  const got = Buffer.from(String(token));
+  return expected.length === got.length && crypto.timingSafeEqual(expected, got);
+}
+async function requireOwnerMfa(request, deps) {
+  const actor = await requireOwner(request, deps);
+  const nowMs = (deps.now || Date.now)();
+  const mfa = (await deps.db.collection('control_owner_mfa').doc(actor.uid).get()).data();
+  if (!mfa?.enabled || !mfa.sessionKey || !checkSession(mfa.sessionKey, actor.uid, request.data?.controlSession, nowMs))
+    throw new HttpsError('unauthenticated', 'MFA_REQUIRED');
+  return actor;
+}
+
 function input(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data))
     throw new HttpsError('invalid-argument', 'Solicitud incorrecta.');
@@ -110,16 +174,71 @@ function buildHandlers({ db, auth, env } = {}) {
   const deps = () => ({ db: db || admin.firestore(), auth: auth || admin.auth(), env: env || process.env });
 
   return {
-    controlOverview: async request => {
+    // Estado de la segunda verificación (sin pedir código)
+    controlMfaStatus: async request => {
       const d = deps();
       const actor = await requireOwner(request, d);
+      const mfa = (await d.db.collection('control_owner_mfa').doc(actor.uid).get()).data();
+      return { enrolled: mfa?.enabled === true, email: actor.email };
+    },
+
+    // Alta: genera la clave para la app de autenticación (solo si aún no está activada)
+    controlMfaEnroll: async request => {
+      const d = deps();
+      const actor = await requireOwner(request, d);
+      const ref = d.db.collection('control_owner_mfa').doc(actor.uid);
+      const current = (await ref.get()).data();
+      if (current?.enabled) throw new HttpsError('failed-precondition', 'La verificación ya está activada.');
+      const secret = base32Encode(crypto.randomBytes(20));
+      await ref.set({ secret, enabled: false, sessionKey: crypto.randomBytes(32).toString('base64'),
+        fails: 0, lockUntil: 0, lastStep: -1, createdAt: admin.firestore.FieldValue.serverTimestamp() });
+      const label = encodeURIComponent(`Nexus Control Total:${actor.email || actor.uid}`);
+      return { secret, otpauth: `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent('Nexus Control Total')}&digits=6&period=30` };
+    },
+
+    // Comprobar el código de 6 dígitos -> sesión de panel de 30 minutos
+    controlMfaVerify: async request => {
+      const d = deps();
+      const actor = await requireOwner(request, d);
+      const code = String(input(request.data).code || '').replace(/\s/g, '');
+      const nowMs = (d.now || Date.now)();
+      const ref = d.db.collection('control_owner_mfa').doc(actor.uid);
+      const outcome = await d.db.runTransaction(async tx => {
+        const snap = await tx.get(ref);
+        const m = snap.data();
+        if (!m?.secret) throw new HttpsError('failed-precondition', 'Primero hay que activar la verificación.');
+        if (Number(m.lockUntil || 0) > nowMs) return { locked: true };
+        const step = matchTotp(m.secret, code, nowMs, Number(m.lastStep ?? -1));
+        if (step === null) {
+          const fails = Number(m.fails || 0) + 1;
+          tx.update(ref, fails >= MFA_MAX_FAILS ? { fails: 0, lockUntil: nowMs + MFA_LOCK_MS } : { fails });
+          return { ok: false, lockedNow: fails >= MFA_MAX_FAILS };
+        }
+        const firstTime = m.enabled !== true;
+        tx.update(ref, { enabled: true, fails: 0, lockUntil: 0, lastStep: step });
+        return { ok: true, firstTime, sessionKey: m.sessionKey };
+      });
+      if (outcome.locked) throw new HttpsError('resource-exhausted', 'Demasiados intentos. Espera 15 minutos.');
+      if (!outcome.ok) {
+        await audit(d.db, actor, 'mfa_failed', actor.uid, null, outcome.lockedNow ? 'bloqueado 15 min' : 'código incorrecto');
+        throw new HttpsError(outcome.lockedNow ? 'resource-exhausted' : 'invalid-argument',
+          outcome.lockedNow ? 'Demasiados intentos. Espera 15 minutos.' : 'Código incorrecto.');
+      }
+      await audit(d.db, actor, outcome.firstTime ? 'mfa_enabled' : 'mfa_login', actor.uid, null, 'ok');
+      const exp = nowMs + MFA_SESSION_MS;
+      return { controlSession: signSession(outcome.sessionKey, actor.uid, exp), expiresAt: exp };
+    },
+
+    controlOverview: async request => {
+      const d = deps();
+      const actor = await requireOwnerMfa(request, d);
       return { owner: actor, ...(await overview(d.db)) };
     },
 
     // Autorizar / rechazar / revocar a un usuario externo (Spa, MesaChef)
     controlSetExternalUser: async request => {
       const d = deps();
-      const actor = await requireOwner(request, d);
+      const actor = await requireOwnerMfa(request, d);
       const data = input(request.data);
       const uid = ensureUid(data.uid);
       const active = ensureBool(data.active, 'active');
@@ -140,7 +259,7 @@ function buildHandlers({ db, auth, env } = {}) {
     // Permisos de cobro de un usuario de Nexus
     controlSetPaymentScopes: async request => {
       const d = deps();
-      const actor = await requireOwner(request, d);
+      const actor = await requireOwnerMfa(request, d);
       const data = input(request.data);
       const uid = ensureUid(data.uid);
       if (!Array.isArray(data.scopes) || data.scopes.some(s => !SCOPES.includes(s)))
@@ -161,7 +280,7 @@ function buildHandlers({ db, auth, env } = {}) {
     // Pausar o reanudar PayGold por hotel y aplicación
     controlSetSwitch: async request => {
       const d = deps();
-      const actor = await requireOwner(request, d);
+      const actor = await requireOwnerMfa(request, d);
       const data = input(request.data);
       if (!SCOPES.includes(data.scope)) throw new HttpsError('invalid-argument', 'Interruptor desconocido.');
       const enabled = ensureBool(data.enabled, 'enabled');
@@ -181,8 +300,11 @@ async function isPayGoldEnabled(db, hotel, app) {
 }
 
 const handlers = buildHandlers();
+exports.controlMfaStatus = onCall(options, handlers.controlMfaStatus);
+exports.controlMfaEnroll = onCall(options, handlers.controlMfaEnroll);
+exports.controlMfaVerify = onCall(options, handlers.controlMfaVerify);
 exports.controlOverview = onCall(options, handlers.controlOverview);
 exports.controlSetExternalUser = onCall(options, handlers.controlSetExternalUser);
 exports.controlSetPaymentScopes = onCall(options, handlers.controlSetPaymentScopes);
 exports.controlSetSwitch = onCall(options, handlers.controlSetSwitch);
-exports._test = { requireOwner, buildHandlers, ownerUids, isPayGoldEnabled, SCOPES };
+exports._test = { requireOwner, buildHandlers, ownerUids, isPayGoldEnabled, SCOPES, totpAt, matchTotp, base32Decode };

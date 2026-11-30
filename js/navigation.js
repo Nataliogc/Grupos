@@ -12,8 +12,8 @@
 
     
     // ─── Versión Única Global de Nexus Groups ───────────────────────────────
-    var NEXUS_GLOBAL_VERSION = (window.NEXUS_SYSTEM_INFO && window.NEXUS_SYSTEM_INFO.version) || window.NEXUS_VERSION || "V2.5.140";
-    var NEXUS_GLOBAL_DATE = (window.NEXUS_SYSTEM_INFO && window.NEXUS_SYSTEM_INFO.buildDate) || "30/11/2026 19:30";
+    var NEXUS_GLOBAL_VERSION = (window.NEXUS_SYSTEM_INFO && window.NEXUS_SYSTEM_INFO.version) || window.NEXUS_VERSION || "V2.5.141";
+    var NEXUS_GLOBAL_DATE = (window.NEXUS_SYSTEM_INFO && window.NEXUS_SYSTEM_INFO.buildDate) || "30/11/2026 19:59";
     window.NEXUS_VERSION = NEXUS_GLOBAL_VERSION;
 
 
@@ -312,6 +312,10 @@
             var userInitial = userName.charAt(0).toUpperCase();
             var userEmail = currentUser.email || "";
             var isAdmin = userRole.toLowerCase() === "administrador";
+            // Control Total: solo se muestra al propietario. La seguridad real está en el
+            // servidor (UID fijado en el servidor + verificación en dos pasos).
+            var NEXUS_CONTROL_OWNER_UID = "EqOYlNm6hNUanolOlXBNDdflLRN2";
+            var isControlOwner = isAdmin && (currentUser.uid || currentUser.id) === NEXUS_CONTROL_OWNER_UID;
 
             userWidgetHtml = `
                 <div class="h-4 w-[1px] bg-slate-200 mx-0.5 hidden sm:block"></div>
@@ -333,6 +337,13 @@
                     <!-- Gestión de usuarios (Solo Administrador) -->
                     <a href="Usuarios.html" class="nexus-nav-btn p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-full transition-colors flex items-center justify-center shrink-0" title="Gestión de usuarios y accesos (Admin)">
                         <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                    </a>
+                    ` : ''}
+
+                    ${isControlOwner ? `
+                    <!-- Control Total (solo propietario, con verificación en dos pasos) -->
+                    <a href="Control-Total.html" class="nexus-nav-btn p-1 text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 rounded-full transition-colors flex items-center justify-center shrink-0" title="Control Total (verificación en dos pasos)">
+                        <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
                     </a>
                     ` : ''}
 
@@ -392,8 +403,8 @@
                                 <h1 class="text-xs sm:text-sm font-black text-slate-800 leading-none font-outfit whitespace-nowrap">
                                     Nexus <span class="text-emerald-600">Groups</span>
                                 </h1>
-                                <span class="px-1.5 py-0.5 bg-slate-900 text-white rounded text-[8.5px] font-black uppercase tracking-wider shadow-2xs select-none" title="Versión Nexus Groups: V2.5.140 (30/11/2026 19:30)">
-                                    V2.5.140
+                                <span class="px-1.5 py-0.5 bg-slate-900 text-white rounded text-[8.5px] font-black uppercase tracking-wider shadow-2xs select-none" title="Versión Nexus Groups: V2.5.141 (30/11/2026 19:59)">
+                                    V2.5.141
                                 </span>
                             </div>
                             <div id="nexus-header-import-badge" class="flex items-center gap-1.5 whitespace-nowrap mt-0.5"></div>

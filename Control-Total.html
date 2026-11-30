@@ -27,6 +27,10 @@ th{background:#eff5f3;font-size:12px;color:#40575c}
 #notice.err{background:#fde8e8;color:#8a1f1f}
 .count{background:#c0392b;color:#fff;border-radius:999px;padding:0 7px;margin-left:5px;font-size:11px}
 .filter{width:min(100%,300px);padding:8px 10px;border:1px solid #aab9c2;border-radius:8px;font:inherit;font-size:13px;margin-bottom:10px}
+#mfa{max-width:440px;margin:0 auto;text-align:left}#mfa h2{margin-bottom:6px}
+#mfa .key{font:600 17px ui-monospace,Consolas,monospace;letter-spacing:2px;background:#f1f5f4;border:1px dashed #9db5ae;border-radius:8px;padding:12px;text-align:center;margin:10px 0;word-break:break-all}
+#mfa input{width:100%;font:600 24px ui-monospace,monospace;letter-spacing:8px;text-align:center;padding:10px;border:1px solid #aab9c2;border-radius:10px;margin:8px 0}
+#mfa ol{padding-left:20px;font-size:14px;color:#334}#mfa .err{color:#a32d2d;min-height:18px;font-size:13px}
 @media(max-width:860px){.switches{grid-template-columns:1fr}table{display:block;overflow-x:auto}}
 </style></head><body>
 <header><div><strong>NEXUS · CONTROL TOTAL</strong><div class="who" id="who">Comprobando acceso…</div></div>
@@ -34,6 +38,7 @@ th{background:#eff5f3;font-size:12px;color:#40575c}
 <style>html:not(.nexus-auth-verified) body { visibility: hidden }</style>
 <main>
 <div id="gate" class="card">Comprobando acceso…</div>
+<div id="mfa" class="card" hidden></div>
 <div id="panel" hidden>
   <div id="notice"></div>
 
@@ -89,7 +94,46 @@ const fmtDate=v=>v?new Date(v).toLocaleString('es-ES',{dateStyle:'short',timeSty
 const eur=n=>Number(n||0).toLocaleString('es-ES',{style:'currency',currency:'EUR'});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function note(t,err){const n=$('notice');n.textContent=t;n.className=err?'err':'';n.style.display=t?'block':'none';if(t&&!err)setTimeout(()=>{if(n.textContent===t)n.style.display='none'},4000);}
-async function api(name,payload){return (await firebase.app().functions('us-central1').httpsCallable(name)(payload||{})).data;}
+const SKEY='nexus_control_session';
+function panelSession(){try{const v=JSON.parse(sessionStorage.getItem(SKEY)||'null');return v&&v.expiresAt>Date.now()?v.controlSession:null;}catch(_){return null;}}
+async function call(name,payload){return (await firebase.app().functions('us-central1').httpsCallable(name)(payload||{})).data;}
+async function api(name,payload){
+  try{return await call(name,{...(payload||{}),controlSession:panelSession()});}
+  catch(e){if(String(e.message||'').includes('MFA_REQUIRED')){sessionStorage.removeItem(SKEY);$('panel').hidden=true;await askCode();throw new Error('Sesión del panel caducada: introduce de nuevo el código.');}throw e;}
+}
+function mfaBox(html){const m=$('mfa');m.innerHTML=html;m.hidden=false;$('gate').hidden=true;return m;}
+function codeForm(m,onOk){
+  const inp=m.querySelector('input'),err=m.querySelector('.err'),b=m.querySelector('button.primary');
+  inp.addEventListener('input',()=>{inp.value=inp.value.replace(/\D/g,'').slice(0,6);if(inp.value.length===6)b.click();});
+  b.onclick=async()=>{if(inp.value.length!==6){err.textContent='Escribe los 6 dígitos.';return;}b.disabled=true;err.textContent='';
+    try{const r=await call('controlMfaVerify',{code:inp.value});sessionStorage.setItem(SKEY,JSON.stringify(r));m.hidden=true;await onOk();}
+    catch(e){err.textContent=e.message||'Código incorrecto.';inp.value='';inp.focus();}finally{b.disabled=false;}};
+  inp.focus();
+}
+async function askCode(){
+  const st=await call('controlMfaStatus');
+  if(!st.enrolled){
+    const en=await call('controlMfaEnroll');
+    const m=mfaBox(`<h2>Activar segunda verificación</h2>
+      <p class="muted">Control Total pide un código del móvil además de tu contraseña. Solo hay que configurarlo una vez.</p>
+      <ol><li>Abre <b>Google Authenticator</b> o <b>Microsoft Authenticator</b> en tu móvil.</li>
+      <li>Pulsa <b>+</b> → <b>Introducir clave de configuración</b>. Nombre: <i>Nexus Control Total</i>, tipo <i>basada en tiempo</i>.</li>
+      <li>Escribe esta clave:</li></ol>
+      <div class="key">${esc(en.secret.match(/.{1,4}/g).join(' '))}</div>
+      <p class="muted">Si estás en el móvil: <a href="${esc(en.otpauth)}">añadir directamente a la app</a>.</p>
+      <p><b>4.</b> Escribe el código de 6 dígitos que muestra la app:</p>
+      <input inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
+      <div class="err"></div><button class="primary" type="button">Activar y entrar</button>
+      <p class="muted">Guarda la clave en un lugar seguro. Si pierdes el móvil, habrá que reiniciarla desde la consola de Firebase.</p>`);
+    codeForm(m,enter);
+  }else{
+    const m=mfaBox(`<h2>Verificación en dos pasos</h2><p class="muted">Escribe el código de 6 dígitos de tu app de autenticación (Nexus Control Total).</p>
+      <input inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"><div class="err"></div>
+      <button class="primary" type="button">Entrar</button>`);
+    codeForm(m,enter);
+  }
+}
+async function enter(){await load();$('gate').hidden=true;$('mfa').hidden=true;$('panel').hidden=false;}
 function el(tag,attrs,children){const e=document.createElement(tag);Object.assign(e,attrs||{});(children||[]).forEach(c=>e.append(c));return e;}
 function btn(text,cls,fn){return el('button',{type:'button',className:cls||'',textContent:text,onclick:async ev=>{ev.target.disabled=true;try{await fn();}catch(e){note('No se pudo completar: '+(e.message||e),true);}finally{ev.target.disabled=false;}}});}
 function who(u){return el('div',{},[el('strong',{textContent:u.name||u.email||u.uid}),el('div',{className:'muted',textContent:u.email||''})]);}
@@ -161,8 +205,9 @@ $('reload').onclick=()=>load().then(()=>note('Datos actualizados.')).catch(e=>no
 if(!window.firebase||!firebase.apps.length||typeof firebase.functions!=='function'){ $('gate').textContent='No se han cargado los servicios de Firebase.';return; }
 firebase.auth().onAuthStateChanged(async user=>{
   if(!user){location.replace('index.html');return;}
-  try{await load();$('gate').hidden=true;$('panel').hidden=false;}
+  try{ if(panelSession()) await enter(); else await askCode(); }
   catch(e){
+    if(String(e.message||'').includes('Sesión del panel caducada'))return;
     const code=String(e.code||'').replace('functions/','');
     const msg = location.protocol==='file:' ? 'Este panel no funciona abierto como archivo local. Ábrelo desde la dirección publicada de Nexus.'
       : code==='unauthenticated' ? 'Por seguridad, cierra sesión y vuelve a entrar para abrir Control Total.'

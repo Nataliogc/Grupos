@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { _test: { requireOwner, buildHandlers, isPayGoldEnabled } } = require('../functions/control-total');
+const { _test: { requireOwner, buildHandlers, isPayGoldEnabled, totpAt } } = require('../functions/control-total');
 
 const NOW = Date.parse('2026-11-30T19:00:00Z');
 const fresh = Math.floor((NOW - 60 * 60 * 1000) / 1000);
@@ -15,8 +15,13 @@ function fakeDb(seed = {}) {
   });
   return {
     store,
-    collection: name => ({ doc: id => ref(`${name}/${id}`), add: async data => store.set(`${name}/${Math.random()}`, data) }),
-    runTransaction: async fn => fn({ get: r => r.get(), update: (r, d) => r.update(d) })
+    collection: name => {
+      const list = async () => ({ docs: [...store.entries()].filter(([k]) => k.startsWith(name + '/'))
+        .map(([k, v]) => ({ id: k.slice(name.length + 1), data: () => v })) });
+      return { doc: id => ref(`${name}/${id}`), add: async data => store.set(`${name}/${Math.random()}`, data),
+        get: list, orderBy: () => ({ limit: () => ({ get: list }) }) };
+    },
+    runTransaction: async fn => fn({ get: r => r.get(), update: (r, d) => r.update(d), set: (r, d) => r.set(d) })
   };
 }
 const auth = { getUser: async uid => ({ uid, email: 'natalio@example.test', disabled: false }) };
@@ -36,23 +41,56 @@ test('solo el propietario configurado entra en Control Total', async () => {
   await assert.rejects(requireOwner(req('owner1'), deps), /no está activa/);
 });
 
+test('Control Total exige segunda verificación y bloquea tras 5 fallos', async () => {
+  const db = fakeDb({ ...ownerMember });
+  let t = NOW;
+  const h = buildHandlers({ db, auth, env });
+  const realNow = Date.now; Date.now = () => t;
+  try {
+    assert.equal((await h.controlMfaStatus(req('owner1'))).enrolled, false);
+    await assert.rejects(h.controlOverview(req('owner1')), /MFA_REQUIRED/);
+    const { secret } = await h.controlMfaEnroll(req('owner1'));
+    const code = () => totpAt(secret, Math.floor(t / 30000));
+    await assert.rejects(h.controlMfaVerify(req('owner1', fresh, { code: '000000' === code() ? '111111' : '000000' })), /incorrecto/);
+    const { controlSession } = await h.controlMfaVerify(req('owner1', fresh, { code: code() }));
+    assert.equal((await h.controlMfaStatus(req('owner1'))).enrolled, true);
+    await assert.rejects(h.controlMfaEnroll(req('owner1')), /ya está activada/);
+    // mismo código no se puede reutilizar
+    await assert.rejects(h.controlMfaVerify(req('owner1', fresh, { code: code() })), /incorrecto/);
+    const ov = await h.controlOverview(req('owner1', fresh, { controlSession }));
+    assert.equal(ov.owner.uid, 'owner1');
+    await assert.rejects(h.controlOverview(req('owner1', fresh, { controlSession: controlSession.slice(0, -2) + 'xx' })), /MFA_REQUIRED/);
+    await assert.rejects(h.controlOverview(req('intruso', fresh, { controlSession })), /propietario/);
+    // la sesión de panel caduca a los 30 minutos
+    t += 31 * 60 * 1000;
+    await assert.rejects(h.controlOverview(req('owner1', Math.floor(t / 1000) - 60, { controlSession })), /MFA_REQUIRED/);
+    // 5 fallos -> bloqueo aunque luego el código sea correcto
+    for (let i = 0; i < 5; i++) await assert.rejects(h.controlMfaVerify(req('owner1', Math.floor(t / 1000) - 60, { code: 'abc' })));
+    await assert.rejects(h.controlMfaVerify(req('owner1', Math.floor(t / 1000) - 60, { code: code() })), /15 minutos/);
+  } finally { Date.now = realNow; }
+});
+
 test('autorizar una solicitud de Spa y pausar PayGold quedan auditados', async () => {
   const db = fakeDb({ ...ownerMember, 'paygold_external_users/spa1': { status: 'PENDIENTE', active: false, canPayGold: false } });
   const realNow = Date.now; Date.now = () => NOW;
   try {
     const h = buildHandlers({ db, auth, env });
-    await assert.rejects(h.controlSetExternalUser(req('intruso', fresh, { uid: 'spa1', active: true, canPayGold: true })), /propietario/);
-    await h.controlSetExternalUser(req('owner1', fresh, { uid: 'spa1', active: true, canPayGold: true }));
+    const { secret } = await h.controlMfaEnroll(req('owner1'));
+    const { controlSession: cs } = await h.controlMfaVerify(req('owner1', fresh, { code: totpAt(secret, Math.floor(NOW / 30000)) }));
+    const reqS = (uid, data) => req(uid, fresh, { ...data, controlSession: cs });
+    await assert.rejects(h.controlSetExternalUser(reqS('intruso', { uid: 'spa1', active: true, canPayGold: true })), /propietario/);
+    await assert.rejects(h.controlSetExternalUser(req('owner1', fresh, { uid: 'spa1', active: true, canPayGold: true })), /MFA_REQUIRED/);
+    await h.controlSetExternalUser(reqS('owner1', { uid: 'spa1', active: true, canPayGold: true }));
     assert.equal(db.store.get('paygold_external_users/spa1').status, 'AUTORIZADO');
-    await h.controlSetExternalUser(req('owner1', fresh, { uid: 'spa1', active: true, canPayGold: false }));
+    await h.controlSetExternalUser(reqS('owner1', { uid: 'spa1', active: true, canPayGold: false }));
     assert.equal(db.store.get('paygold_external_users/spa1').status, 'REVOCADO');
     assert.equal(await isPayGoldEnabled(db, 'cumbria', 'spa'), true);
-    await h.controlSetSwitch(req('owner1', fresh, { scope: 'cumbria/spa', enabled: false }));
+    await h.controlSetSwitch(reqS('owner1', { scope: 'cumbria/spa', enabled: false }));
     assert.equal(await isPayGoldEnabled(db, 'cumbria', 'spa'), false);
     assert.equal(await isPayGoldEnabled(db, 'cumbria', 'grupos'), true);
-    await assert.rejects(h.controlSetSwitch(req('owner1', fresh, { scope: 'cumbria/otra', enabled: false })), /desconocido/);
-    await assert.rejects(h.controlSetPaymentScopes(req('owner1', fresh, { uid: 'owner1', scopes: ['cumbria/banco'] })), /desconocido/);
+    await assert.rejects(h.controlSetSwitch(reqS('owner1', { scope: 'cumbria/otra', enabled: false })), /desconocido/);
+    await assert.rejects(h.controlSetPaymentScopes(reqS('owner1', { uid: 'owner1', scopes: ['cumbria/banco'] })), /desconocido/);
     const audits = [...db.store.keys()].filter(k => k.startsWith('control_audit/'));
-    assert.equal(audits.length, 3);
+    assert.equal(audits.length, 4); // alta MFA + 3 cambios
   } finally { Date.now = realNow; }
 });

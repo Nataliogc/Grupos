@@ -133,6 +133,9 @@ exports.nexusResetUser = nexusUsers.nexusResetUser;
 
 // Control Total (panel exclusivo del propietario)
 const controlTotal = require('./control-total');
+exports.controlMfaStatus = controlTotal.controlMfaStatus;
+exports.controlMfaEnroll = controlTotal.controlMfaEnroll;
+exports.controlMfaVerify = controlTotal.controlMfaVerify;
 exports.controlOverview = controlTotal.controlOverview;
 exports.controlSetExternalUser = controlTotal.controlSetExternalUser;
 exports.controlSetPaymentScopes = controlTotal.controlSetPaymentScopes;
