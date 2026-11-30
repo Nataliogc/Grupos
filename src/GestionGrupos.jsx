@@ -9185,7 +9185,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
           PaymentPlan_JSON: recWithPlan.PaymentPlan_JSON || "[]",
 
-          "Nombre del Grupo": group.name,
+          "Nombre del Grupo": group.name || baseRecord["Nombre del Grupo"],
 
           "Empresa/Agencia":
 
@@ -9209,35 +9209,18 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
         // Asegurar campos fiscales explícitos
 
-        const fiscalFields = [
-
-          "Fiscal_RazonSocial",
-
-          "Fiscal_CIF",
-
-          "Fiscal_Direccion",
-
-          "Fiscal_CP",
-
-          "Fiscal_Poblacion",
-
-          "Fiscal_Provincia",
-
-          "Fiscal_Pais",
-
-          "Email",
-
-          "Telefono",
-
-          "Persona_Contacto",
-
+        const clientFields = [
+          "Fiscal_RazonSocial", "Fiscal_CIF", "Fiscal_Direccion", "Fiscal_CP",
+          "Fiscal_Poblacion", "Fiscal_Provincia", "Fiscal_Pais", "Fiscal_Email",
+          "Com_Nombre_Contacto", "Persona_Contacto", "Com_Email_Contacto", "Email",
+          "Com_Telefono_Contacto", "Telefono", "Teléfono", "Empresa/Agencia",
+          "Nombre del Grupo", "Com_Programa", "Entrada", "Salida",
         ];
-
-        fiscalFields.forEach((f) => {
-
-          if (baseRecord[f]) proformaData[f] = baseRecord[f];
-
-        });
+        for (const field of clientFields) {
+          if (String(proformaData[field] ?? "").trim()) continue;
+          const source = records.find(record => String(record[field] ?? "").trim());
+          if (source) proformaData[field] = source[field];
+        }
 
         if (proformaData.ProformaCustomFields) {
           if (String(proformaData.ProformaCustomFields["reserva-personas"] || "").trim() === "240") {
