@@ -147,7 +147,7 @@ function buildSearchCandidates(orderId, referenceId) {
     if (withoutPrefix) set.add(withoutPrefix);
 
     // Formato "reserva primero" (81407NEXUS01, 123456MESA01, 4821SPA01, 0000AB3KSPA1)
-    const reservationFirst = str.toUpperCase().match(/^(\d{4,}|0000[A-Z0-9]{4})(NEX|MES|MC|SP)/);
+    const reservationFirst = str.toUpperCase().match(/^(\d{4,}|0000[A-Z0-9]{4})(NEX|MES|MC|SP|EV)/);
     if (reservationFirst) {
       const code = reservationFirst[1].startsWith('0000') && /[A-Z]/.test(reservationFirst[1]) ? reservationFirst[1].slice(4) : reservationFirst[1];
       set.add(code);

@@ -15,8 +15,16 @@ const { buildSearchCandidates } = require('../core/routing-engine');
 /**
  * Localiza el documento correspondiente en la colección de MesaChef
  */
-async function findMesaChefDoc(db, collectionName, orderId, referenceId) {
+async function findMesaChefDoc(db, collectionName, orderId, referenceId, reservationDocId = '') {
   const colRef = db.collection(collectionName);
+
+  // 0. Ficha exacta guardada al generar el enlace (no depende de que el código sea único ni de que no cambie)
+  if (reservationDocId) {
+    try {
+      const exact = await colRef.doc(String(reservationDocId)).get();
+      if (exact.exists) return exact;
+    } catch (_) {}
+  }
   const candidates = buildSearchCandidates(orderId, referenceId);
 
   // 1. Búsqueda por paygoldRef
@@ -63,19 +71,35 @@ async function applyMesaChefPayment({
     targetCollection = 'participantes_eventos';
   }
 
-  const doc = await findMesaChefDoc(db, targetCollection, orderId, referenceId);
+  const doc = await findMesaChefDoc(db, targetCollection, orderId, referenceId, notification.reservationDocId);
 
   if (!doc) {
     logger.warn(`[MesaChef Adapter] No se encontró documento en ${targetCollection} para orden ${orderId} / ref ${referenceId}`);
     return { success: false, reason: 'Documento no encontrado', targetCollection };
   }
 
+  // Participantes de Grandes Eventos: el hotel y los precios están en el evento
+  let eventInfo = null;
+  if (targetCollection === 'participantes_eventos') {
+    const eventoId = doc.data()?.eventoId;
+    if (eventoId) {
+      const evSnap = await db.collection('grandes_eventos').doc(String(eventoId)).get();
+      eventInfo = evSnap.exists ? evSnap.data() : null;
+    }
+  }
+  const { matchesHotel, participantFinances } = require('../../paygold-amount');
+
   return applyOnce(db, doc.ref, notification, (docData, write) => {
-    if (!require('../../paygold-amount').matchesHotel(docData.hotel ?? docData.Hotel_Asignado, hotel))
+    if (!matchesHotel(docData.hotel ?? docData.Hotel_Asignado ?? eventInfo?.hotel, hotel))
       throw new Error('Hotel incorrecto para la reserva.');
-    const totalExigible = parseFloat(docData.total || docData.totalReserva || docData.precioTotal || docData.importe || 0);
-    const fianzaAcordada = parseFloat(docData.fianzaAcordada || docData.senalAcordada || docData.campoPaygoldAmount || docData.fianza || docData.senal || 0);
-    const cobradoPrevio = parseFloat(docData.fianzaPagada || docData.senalPagada || docData.totalPagado || 0);
+    const isParticipant = targetCollection === 'participantes_eventos';
+    const fin = isParticipant ? participantFinances(docData, eventInfo) : null;
+    const totalExigible = isParticipant ? (fin.total || 0) / 100
+      : parseFloat(docData.total || docData.totalReserva || docData.precioTotal || docData.importe || 0);
+    const fianzaAcordada = isParticipant ? 0
+      : parseFloat(docData.fianzaAcordada || docData.senalAcordada || docData.campoPaygoldAmount || docData.fianza || docData.senal || 0);
+    const cobradoPrevio = isParticipant ? (fin.paid || 0) / 100
+      : parseFloat(docData.fianzaPagada || docData.senalPagada || docData.totalPagado || 0);
 
     // Calcular el nuevo estado y saldos
     const outcome = calculatePaymentOutcome({
@@ -99,6 +123,17 @@ async function applyMesaChefPayment({
       tarjeta: `${cardBrand} •••• ${cardLast4} (${cardExpiry})`,
       saldoRestante: outcome.saldoPendiente
     });
+
+    // La pantalla de Grandes Eventos suma "amount" (y muestra "date"): solo los cobros autorizados suman
+    if (isParticipant) {
+      const last = updatedHistory[updatedHistory.length - 1];
+      if (last && last.orderId === orderId && last.amount === undefined) {
+        last.amount = isAuthorized ? amountEuros : 0;
+        last.date = String(last.fecha || new Date().toISOString()).slice(0, 10);
+        last.method = isAuthorized ? 'PayGold Redsys' : 'PayGold Redsys (denegado)';
+        last.source = 'paygold_redsys';
+      }
+    }
 
     const updatePayload = {
       paygoldStatus: outcome.status,

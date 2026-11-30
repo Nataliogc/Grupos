@@ -103,8 +103,12 @@ const createPayGold = onRequest(
                 expiryDate,
                 expiryHours,
                 depositLabel,
-                orderRef
+                orderRef,
+                reservationDocId: rawReservationDocId
             } = req.body || {};
+            // Identificador interno de la ficha (MesaChef: reserva / evento / participante). Único y estable:
+            // el pago se aplica a esa ficha aunque cambie o se repita el código visible (GE-…, RES-…).
+            const reservationDocId = /^[A-Za-z0-9_-]{1,128}$/.test(String(rawReservationDocId || '')) ? String(rawReservationDocId) : '';
 
             const finalRefId = String(referenceId || groupId || '').trim();
             let access = await authorizeRequest(req.get('Authorization'), admin.auth(), db);
@@ -136,7 +140,7 @@ const createPayGold = onRequest(
             if (!Number.isSafeInteger(Number(installmentIndex)) || Number(installmentIndex) < 1)
                 return res.sendStatus(400);
             if (!finalRefId || finalRefId.includes('/') || finalRefId.length > 150) return res.sendStatus(400);
-            const amountEuros = await resolvePayGoldAmount(db, app, hotel, finalRefId, req.body?.amountEuros);
+            const amountEuros = await resolvePayGoldAmount(db, app, hotel, finalRefId, req.body?.amountEuros, reservationDocId);
             if (amountEuros === 'CANCELLED')
                 return res.status(409).json({ success: false, errorCode: 'RESERVATION_CANCELLED',
                     error: 'Esta reserva está anulada: no se pueden generar enlaces de pago. Reactívala primero si el cliente va a pagar.' });
@@ -231,6 +235,7 @@ const createPayGold = onRequest(
                 groupId: finalRefId,
                 hotel,
                 amountRequested: parseFloat(amountEuros),
+                reservationDocId,
                 paymentUrl: result.paymentUrl,
                 concept: concept || "",
                 depositLabel: depositLabel || "",
@@ -250,6 +255,7 @@ const createPayGold = onRequest(
                 groupId: finalRefId,
                 hotel,
                 amountEuros: parseFloat(amountEuros),
+                reservationDocId,
                 paymentUrl: result.paymentUrl,
                 status: "PENDIENTE",
                 expiresAt: result.expiresAt,
@@ -267,10 +273,15 @@ const createPayGold = onRequest(
             });
 
         } catch (error) {
-            logger.error("[PayGold Hub] Error generando enlace", {code: error.code || "internal"});
+            const code = error.code || "internal";
+            logger.error("[PayGold Hub] Error generando enlace", {code, message: String(error.message || "").slice(0, 300)});
+            const denied = code === 7 || /PERMISSION_DENIED/i.test(String(error.message || ""));
             return res.status(500).json({
                 success: false,
-                error: "Error interno generando enlace PayGold."
+                code: denied ? "CROSS_PROJECT_PERMISSION" : String(code),
+                error: denied
+                    ? "Error interno generando enlace PayGold (sin permiso para leer la reserva en la base de datos de la app)."
+                    : `Error interno generando enlace PayGold (código ${code}).`
             });
         }
     }

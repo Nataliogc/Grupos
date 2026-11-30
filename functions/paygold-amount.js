@@ -30,6 +30,16 @@ function cents(value) {
   return Number.isSafeInteger(result) ? result : NaN;
 }
 
+// Participante de Grandes Eventos (MesaChef): el total se calcula con los precios del evento,
+// igual que la pantalla (adultos × precio adulto + niños × precio niño; 0 si "servicio incluido").
+function participantFinances(row, ev) {
+  const total = row?.servicioIncluido ? 0
+    : (Number(row?.adultos) || 0) * cents(ev?.precioAdulto || 0) + (Number(row?.ninos) || 0) * cents(ev?.precioNino || 0);
+  const pagos = Array.isArray(row?.pagos) ? row.pagos : [];
+  const paidCents = pagos.reduce((sum, p) => sum + (cents(p?.amount ?? 0) || 0), 0);
+  return { total: Number.isSafeInteger(total) ? total : NaN, paid: paidCents };
+}
+
 function paid(p) {
   return ['pagado','cobrado'].includes(String(p.status).trim().toLowerCase());
 }
@@ -59,7 +69,7 @@ async function findGroup(db, hotel, ref) {
   return matches.length === 1 ? matches[0] : null;
 }
 
-async function resolvePayGoldAmount(db, app, hotel, ref, selection) {
+async function resolvePayGoldAmount(db, app, hotel, ref, selection, reservationDocId = '') {
   const selected = cents(selection);
   if (!(selected > 0)) return null;
   if (app === 'spa') {
@@ -78,7 +88,8 @@ async function resolvePayGoldAmount(db, app, hotel, ref, selection) {
     const total = cents(row.precio_total ?? row.precio ?? row['Importe(*)']);
     const received = row.payment?.paid ?? row.paid_amount ?? row.pagado ?? 0;
     const balance = total - (received === true ? total : cents(received === false ? 0 : received));
-    return balance === selected ? balance / 100 : null;
+    // Cualquier importe > 0 hasta lo pendiente (importe personalizado permitido)
+    return selected <= balance ? selected / 100 : null;
   }
   if (app === 'mesachef') {
     const collections = { RES:'reservas_restaurante', EVT:'reservas_salones', GE:'participantes_eventos' };
@@ -86,8 +97,27 @@ async function resolvePayGoldAmount(db, app, hotel, ref, selection) {
     if (!collection) return null;
     const { findMesaChefDoc } = require('./redsys-core/adapters/mesachef-adapter');
     const { getMesaChefFirestore } = require('./redsys-core/core/firebase-clients');
-    const doc = await findMesaChefDoc(getMesaChefFirestore(), collection, '', ref);
+    const mcDb = getMesaChefFirestore();
+    let doc = null;
+    if (reservationDocId) {
+      // Ficha concreta: debe existir y llevar ese mismo código (evita cobrar contra otra ficha)
+      const snap = await mcDb.collection(collection).doc(reservationDocId).get();
+      const d = snap.exists ? snap.data() : null;
+      if (!d || ![d.paygoldRef, d.referencia].some(v => String(v || '').trim().toUpperCase() === String(ref).trim().toUpperCase())) return null;
+      doc = snap;
+    } else {
+      doc = await findMesaChefDoc(mcDb, collection, '', ref);
+    }
     const row = doc?.data();
+    if (row && collection === 'participantes_eventos') {
+      const evSnap = row.eventoId ? await mcDb.collection('grandes_eventos').doc(String(row.eventoId)).get() : null;
+      const ev = evSnap && evSnap.exists ? evSnap.data() : null;
+      if (!ev || !matchesHotel(ev.hotel, hotel)) return null;
+      if (isCancelled(row) || isCancelled(ev)) return CANCELLED;
+      const { total, paid: paidCents } = participantFinances(row, ev);
+      const pending = total - paidCents;
+      return Number.isSafeInteger(pending) && selected <= pending ? selected / 100 : null;
+    }
     if (!row || !matchesHotel(row.hotel ?? row.Hotel_Asignado, hotel)) return null;
     if (isCancelled(row)) return CANCELLED;
     const received = cents(row.fianzaPagada ?? row.senalPagada ?? row.totalPagado ?? 0);
@@ -95,7 +125,9 @@ async function resolvePayGoldAmount(db, app, hotel, ref, selection) {
     const deposit = cents(row.fianzaAcordada ?? row.senalAcordada ?? row.campoPaygoldAmount ?? row.fianza ?? row.senal) - received;
     // Fianza / señal escrita en la reserva (campo PayGold de MesaChef)
     const typed = cents(row.paygoldAmount || 0);
-    return selected <= balance && [balance, deposit, typed].includes(selected) ? selected / 100 : null;
+    // Cualquier importe > 0 hasta lo pendiente (fianza, señal o importe personalizado)
+    void deposit; void typed;
+    return selected <= balance ? selected / 100 : null;
   }
   if (app !== 'grupos' || /^PRES-/i.test(ref)) return null;
   const doc = await findGroup(db, hotel, ref);
@@ -104,10 +136,8 @@ async function resolvePayGoldAmount(db, app, hotel, ref, selection) {
   if (isCancelled(row)) return CANCELLED;
   const {plan, total, received} = groupFinances(row);
   const balance = total - received;
-  const instalment = plan.find(p => !paid(p) && cents(p.amount) > 0);
-  const allowed = [balance, cents(instalment?.amount)];
-  if (!received) allowed.push(Math.round(total * 0.30));
-  const approved = allowed.find(amount => amount === selected && amount <= balance);
-  return approved === undefined ? null : approved / 100;
+  void plan;
+  // Cualquier importe > 0 hasta lo pendiente del grupo (tramos, 30 %, total o importe personalizado)
+  return selected <= balance ? selected / 100 : null;
 }
-module.exports = { resolvePayGoldAmount, isCancelled, CANCELLED, findGroup, matchesHotel, groupFinances, cents, paid };
+module.exports = { resolvePayGoldAmount, participantFinances, isCancelled, CANCELLED, findGroup, matchesHotel, groupFinances, cents, paid };

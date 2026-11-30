@@ -141,6 +141,7 @@ async function processRedsysNotification({
   // 7. Idempotencia y almacenamiento en registro central con retrocompatibilidad
   let txResult;
   let transactionRef;
+  let reservationDocId = '';
   if (!db?.runTransaction) return { status: 503, message: 'Registro de pedidos no disponible' };
   try {
     // Búsqueda inteligente: clave compuesta moderna o pedido antiguo (100% retrocompatible)
@@ -172,6 +173,7 @@ async function processRedsysNotification({
       row.app === route.app && row.referenceId === route.referenceId &&
       Math.round(Number(row.amountRequested ?? row.amountEuros) * 100) === amountCents;
     if (!matches(found.doc.data())) return { status: 409, message: 'Pedido no coincide' };
+    reservationDocId = String(found.doc.data().reservationDocId || '');
     const targetDocId = found.id;
     transactionRef = db.collection('paygold_transactions').doc(targetDocId);
 
@@ -208,6 +210,7 @@ async function processRedsysNotification({
     app: route.app,
     modulo: route.modulo,
     referenceId: route.referenceId || orderId,
+    reservationDocId,
     amountEuros,
     responseCode,
     authCode,

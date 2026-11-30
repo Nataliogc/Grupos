@@ -102,6 +102,7 @@ const TAG_VARIANTS = {
   NEXUS: ['NEXUS', 'NEX', 'N'],
   SPA: ['SPA', 'SP', 'S'],
   MESACHEF: ['MESACHEF', 'MESA', 'MC', 'M'],
+  EVENTO: ['EVENT', 'EVT', 'E'],          // Grandes Eventos: GE-309835 -> 309835EVENT1
   GEN: ['GEN', 'G']
 };
 
@@ -111,6 +112,7 @@ function resolveAppTag(app, modulo, referenceId) {
   const r = String(referenceId || '').toUpperCase();
   if (a.includes('grupo') || r.startsWith('GRP')) return 'NEXUS';
   if (a.includes('spa') || m.includes('spa')) return 'SPA';
+  if (/^GE-/.test(r) || m.includes('grande')) return 'EVENTO'; // Grandes Eventos (participante)
   if (a.includes('mesachef') || /^(RES|RST|EVT|BAN|GE)/.test(r)) return 'MESACHEF';
   return 'GEN';
 }

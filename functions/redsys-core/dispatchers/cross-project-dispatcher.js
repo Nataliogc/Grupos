@@ -85,7 +85,8 @@ async function dispatchPaymentNotification({
     const secret = getInterServiceSecret();
     const token = generateServiceAuthToken(payload, secret);
 
-    const fetchFn = customFetch || (typeof fetch !== 'undefined' ? fetch : null);
+    // MesaChef no tiene receptor interno desplegado: en producción se escribe directo en su base de datos
+    const fetchFn = customFetch || null;
     if (fetchFn) {
       try {
         const resp = await fetchFn(endpoint, {

@@ -64,7 +64,8 @@ test('payment amounts reflect the hotel, outstanding balance and posted payments
   assert.equal(await resolvePayGoldAmount(db,'grupos','cumbria','PRES-draft',60),null);
   assert.equal(await amount('guadiana', 60), null);
   assert.equal(await amount('cumbria', 61), null);
-  assert.equal(await amount('cumbria', 5), null);
+  assert.equal(await amount('cumbria', 5), 5); // importe personalizado hasta lo pendiente
+  assert.equal(await amount('cumbria', 0), null);
 });
 test('server permissions reject anonymous, revoked and out-of-scope payment attempts', async () => {
   const {authorizeRequest, permitsPayment} = require('../functions/authorize-request');
@@ -141,7 +142,8 @@ test('a pending group balance cannot override a zero total or a settled deposit'
   const db = {collection:()=>({where:()=>({get:async()=>({docs:[{data:()=>row}]})})})};
   const resolve = amount => resolvePayGoldAmount(db,'grupos','guadiana',referenceId,amount);
   assert.equal(await resolve(1000),1000);
-  assert.equal(await resolve(250),null);
+  assert.equal(await resolve(250),250);      // importe personalizado dentro de lo pendiente
+  assert.equal(await resolve(1000.01),null); // nunca más de lo pendiente
   row.Com_Total = 0;
   assert.equal(await resolve(1000),null);
 });
@@ -299,4 +301,39 @@ test('Guadiana: MesaChef por hotel; Cumbria Bienestar nunca en Guadiana; TPV nue
   assert.equal(HOTELS.guadiana.webhookUrl, HOTELS.cumbria.webhookUrl);
   const { formatReservationOrderId } = require('../functions/redsys-core/core/order-id-generator');
   assert.equal(formatReservationOrderId({ referenceId: 'EVT-123456', app: 'mesachef', modulo: 'mesachef', attempt: 1 }), '123456MESA01');
+});
+
+test('Grandes Eventos: importe del participante con los precios del evento y hotel del evento', async () => {
+  const { participantFinances } = require('../functions/paygold-amount');
+  const ev = { hotel: 'Guadiana', precioAdulto: 120, precioNino: 60 };
+  assert.deepEqual(participantFinances({ adultos: 4, ninos: 0, pagos: [] }, ev), { total: 48000, paid: 0 });
+  assert.deepEqual(participantFinances({ adultos: 2, ninos: 1, pagos: [{ amount: 100 }, { importe: 50 }] }, ev), { total: 30000, paid: 10000 });
+  assert.equal(participantFinances({ adultos: 3, servicioIncluido: true }, ev).total, 0);
+});
+
+test('MesaChef: el pago va a la ficha exacta (participante), aunque el código GE- se repita o haya cambiado', async () => {
+  const { findMesaChefDoc } = require('../functions/redsys-core/adapters/mesachef-adapter');
+  const docs = {
+    partA: { paygoldRef: 'GE-111111', eventoId: 'ev1' },
+    partB: { paygoldRef: 'GE-111111', eventoId: 'ev2' }, // mismo código en otro evento
+    partC: { paygoldRef: 'GE-999999', eventoId: 'ev1' }  // código cambiado tras enviar el enlace
+  };
+  const db = { collection: () => ({
+    doc: id => ({ get: async () => ({ exists: !!docs[id], id, data: () => docs[id] }) }),
+    where: (field, _op, val) => ({ limit: () => ({ get: async () => {
+      const hit = Object.entries(docs).find(([, d]) => d[field] === val);
+      return { empty: !hit, docs: hit ? [{ id: hit[0], data: () => hit[1] }] : [] };
+    } }) })
+  }) };
+  assert.equal((await findMesaChefDoc(db, 'participantes_eventos', '', 'GE-111111', 'partB')).id, 'partB');
+  assert.equal((await findMesaChefDoc(db, 'participantes_eventos', '', 'GE-123456', 'partC')).id, 'partC');
+  assert.equal((await findMesaChefDoc(db, 'participantes_eventos', '', 'GE-111111')).id, 'partA'); // sin id: respaldo por código
+});
+
+test('Grandes Eventos: pedido con EVENT (309835EVENT1); restaurante y salones siguen con MESA', () => {
+  const { formatReservationOrderId: f } = require('../functions/redsys-core/core/order-id-generator');
+  assert.equal(f({ referenceId: 'GE-309835', app: 'mesachef', modulo: 'mesachef', attempt: 1 }), '309835EVENT1');
+  assert.equal(f({ referenceId: 'GE-309835', app: 'mesachef', modulo: 'mesachef', attempt: 10 }), '309835EVENTA');
+  assert.equal(f({ referenceId: 'EVT-654321', app: 'mesachef', modulo: 'mesachef', attempt: 1 }), '654321MESA01');
+  assert.equal(f({ referenceId: 'RES-029013', app: 'mesachef', modulo: 'mesachef', attempt: 1 }), '029013MESA01');
 });
