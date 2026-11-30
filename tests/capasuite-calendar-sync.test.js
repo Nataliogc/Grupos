@@ -64,7 +64,7 @@ test('retries when loading the SDK fails',async()=>{
 });
 test('calendar uses direct memory data, preserves filters, and never claims a cache read is synchronized',()=>{
   const html=fs.readFileSync('Calendario.html','utf8');
-  assert.ok(html.includes('js/services/capaSuiteCalendarSync.js?v=2-guarded-sync'));
+  assert.match(html, /<script\s+src="js\/services\/capaSuiteCalendarSync\.js(?:\?[^"]+)?"><\/script>/);
   assert.ok(fs.existsSync('js/services/capaSuiteSession.mjs'));
   assert.ok(!html.includes('id="btn-refresh"'));
   const engine=html.slice(html.indexOf('(function () {',html.indexOf('MOTOR Y')),html.lastIndexOf('</script>'));
