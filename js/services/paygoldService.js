@@ -23,7 +23,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function _authenticatedFetch() {
     _authenticatedFetch = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee2(url, options) {
       var _root$firebase;
-      var user, _t;
+      var user, _t2;
       return _regenerator().w(function (_context2) {
         while (1) switch (_context2.n) {
           case 0:
@@ -37,8 +37,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             _context2.n = 2;
             return user.getIdToken();
           case 2:
-            _t = _context2.v;
-            options.headers.Authorization = "Bearer " + _t;
+            _t2 = _context2.v;
+            options.headers.Authorization = "Bearer " + _t2;
             return _context2.a(2, fetch(url, options));
         }
       }, _callee2);
@@ -46,6 +46,23 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return _authenticatedFetch.apply(this, arguments);
   }
   var CLOUD_FUNCTION_URL = "https://createpaygold-nls6pa6unq-uc.a.run.app";
+
+  // Aviso si la reserva ya tiene enlaces de pago sin cobrar (permite continuar)
+  function confirmPendingLinks(data) {
+    var fmtEur = function fmtEur(n) {
+      return Number(n || 0).toLocaleString('es-ES', {
+        style: 'currency',
+        currency: 'EUR'
+      });
+    };
+    var fmtDate = function fmtDate(v) {
+      return v ? new Date(v).toLocaleDateString('es-ES') : 'sin fecha';
+    };
+    var lines = (data.pending || []).map(function (p) {
+      return '  • Pedido ' + p.orderId + ' — ' + fmtEur(p.amount) + ' — caduca el ' + fmtDate(p.expiresAt);
+    });
+    return window.confirm('⚠️ ' + (data.error || 'Esta reserva ya tiene enlaces de pago pendientes.') + '\n\n' + lines.join('\n') + '\n\nSi generas otro, el cliente tendrá varios enlaces válidos a la vez: indícale cuál debe pagar.' + '\n(Normal si han cambiado los servicios o es otro de los pagos previstos.)\n\n¿Generar el nuevo enlace igualmente?');
+  }
   var PayGoldService = {
     /**
      * Detecta la clave del hotel ('cumbria' o 'guadiana')
@@ -205,9 +222,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
      */
     generateLink: function () {
       var _generateLink = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee(params) {
-        var hotelKey, amount, refId, cleanConcept, cleanDepositLabel, bodyPayload, response, data;
+        var hotelKey, amount, refId, cleanConcept, cleanDepositLabel, bodyPayload, response, data, acknowledged, _t;
         return _regenerator().w(function (_context) {
-          while (1) switch (_context.n) {
+          while (1) switch (_context.p = _context.n) {
             case 0:
               hotelKey = this.getHotelKey(params.hotel || params.Hotel_Asignado);
               amount = parseFloat(params.amount);
@@ -241,26 +258,57 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 expiryDate: params.expiryDate || "",
                 depositLabel: cleanDepositLabel
               };
-              _context.n = 3;
+              data = {}, acknowledged = false;
+            case 3:
+              _context.n = 4;
               return authenticatedFetch(CLOUD_FUNCTION_URL, {
                 method: "POST",
                 headers: {
                   "Content-Type": "application/json"
                 },
-                body: JSON.stringify(bodyPayload)
+                body: JSON.stringify(Object.assign({}, bodyPayload, {
+                  acknowledgePending: acknowledged
+                }))
               });
-            case 3:
-              response = _context.v;
-              _context.n = 4;
-              return response.json();
             case 4:
+              response = _context.v;
+              data = {};
+              _context.p = 5;
+              _context.n = 6;
+              return response.json();
+            case 6:
               data = _context.v;
+              _context.n = 8;
+              break;
+            case 7:
+              _context.p = 7;
+              _t = _context.v;
+              data = {};
+            case 8:
+              if (!(response.status === 409 && data.errorCode === 'PENDING_LINKS' && !acknowledged)) {
+                _context.n = 10;
+                break;
+              }
+              if (confirmPendingLinks(data)) {
+                _context.n = 9;
+                break;
+              }
+              throw new Error('Generación cancelada: la reserva ya tenía un enlace de pago pendiente.');
+            case 9:
+              acknowledged = true;
+              return _context.a(3, 11);
+            case 10:
+              return _context.a(3, 12);
+            case 11:
+              _context.n = 3;
+              break;
+            case 12:
               if (!(!response.ok || !data.success)) {
-                _context.n = 5;
+                _context.n = 13;
                 break;
               }
               throw new Error(data.error || "Error Redsys ".concat(data.errorCode || 'desconocido'));
-            case 5:
+            case 13:
               return _context.a(2, {
                 paymentUrl: data.paymentUrl,
                 orderId: data.orderId,
@@ -269,7 +317,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 app: data.app || bodyPayload.app
               });
           }
-        }, _callee, this);
+        }, _callee, this, [[5, 7]]);
       }));
       function generateLink(_x3) {
         return _generateLink.apply(this, arguments);

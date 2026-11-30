@@ -27,6 +27,29 @@ const interServiceSecret = defineSecret("INTER_SERVICE_AUTH_SECRET");
 const { resolvePayGoldAmount, matchesHotel } = require("./paygold-amount");
 const { authorizeRequest, authorizeExternalRequest, permitsPayment } = require("./authorize-request");
 
+// Enlaces de la misma reserva que siguen sin cobrar y sin caducar (para avisar antes de generar otro)
+async function findPendingLinks(db, hotel, app, referenceId) {
+    const snap = await db.collection("paygold_transactions").where("referenceId", "==", referenceId).get();
+    const now = Date.now();
+    const byOrder = new Map();
+    for (const d of snap.docs) {
+        const t = d.data();
+        if (t.hotel !== hotel || t.app !== app || !t.orderId) continue;
+        const list = byOrder.get(t.orderId) || [];
+        list.push(t);
+        byOrder.set(t.orderId, list);
+    }
+    const paid = t => [t.bankStatus, t.status].some(v => ['COBRADO', 'PAGADO'].includes(String(v || '').toUpperCase()));
+    return [...byOrder.entries()]
+        .filter(([, docs]) => !docs.some(paid))
+        .map(([orderId, docs]) => {
+            const t = docs.find(x => x.expiresAt) || docs[0];
+            return { orderId, amount: Number(t.amountRequested ?? t.amountEuros ?? 0), expiresAt: t.expiresAt || null };
+        })
+        .filter(t => !t.expiresAt || Date.parse(t.expiresAt) > now)
+        .slice(0, 10);
+}
+
 // Verificadores de sesión de los proyectos externos (solo validan tokens; sin credenciales extra)
 function getExternalAuth(projectId) {
     const name = projectId + "-auth";
@@ -103,6 +126,16 @@ const createPayGold = onRequest(
             if (!finalRefId || finalRefId.includes('/') || finalRefId.length > 150) return res.sendStatus(400);
             const amountEuros = await resolvePayGoldAmount(db, app, hotel, finalRefId, req.body?.amountEuros);
             if (!amountEuros) return res.status(409).json({error:'El importe no coincide con un cobro pendiente autorizado.'});
+            // Aviso (no bloqueo): ¿la reserva ya tiene enlaces sin cobrar y sin caducar?
+            if (req.body?.acknowledgePending !== true) {
+                const pending = await findPendingLinks(db, hotel, app, finalRefId);
+                if (pending.length) {
+                    return res.status(409).json({
+                        success: false, errorCode: 'PENDING_LINKS', pending,
+                        error: 'Esta reserva ya tiene ' + (pending.length === 1 ? 'un enlace de pago pendiente' : pending.length + ' enlaces de pago pendientes') + '.'
+                    });
+                }
+            }
             if (!process.env['REDSYS_SECRET_KEY_' + hotel.toUpperCase()]) return res.sendStatus(503);
             const {orderId: finalOrderId} = await createUniqueAtomicRedsysOrder({
                 db,
@@ -306,6 +339,7 @@ const scheduledRetryWorker = createScheduledRetryFunction({
 });
 
 module.exports = {
+    _findPendingLinks: findPendingLinks,
     createPayGold,
     redsysWebhook,
     internalPaymentDispatch,

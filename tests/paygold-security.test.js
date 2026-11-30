@@ -223,3 +223,30 @@ test('Usuario creado desde Control Total: queda autorizado al registrarse solo s
   assert.equal(mc.status, 403);
   assert.equal(store.get('paygold_external_users/mesa-chef-prod__m1').status, 'PENDIENTE');
 });
+
+test('Bonos locales de Cumbria Bienestar: pedido con el número del bono y validación de importe', async () => {
+  const { formatReservationOrderId } = require('../functions/redsys-core/core/order-id-generator');
+  const { resolvePayGoldAmount } = require('../functions/paygold-amount');
+  assert.equal(formatReservationOrderId({ referenceId: 'LOC-2026-6730', app: 'spa', modulo: 'spa', attempt: 1 }), '6730SPA01');
+  assert.equal(formatReservationOrderId({ referenceId: 'LOC-2026-6730', app: 'spa', modulo: 'spa', attempt: 2 }), '6730SPA02');
+  assert.equal(formatReservationOrderId({ referenceId: 'RS-482193', app: 'spa', modulo: 'spa', attempt: 1 }), '482193SPA01');
+  assert.equal(await resolvePayGoldAmount(null, 'spa', 'cumbria', 'LOC-2026-6730', 45), 45);
+  assert.equal(await resolvePayGoldAmount(null, 'spa', 'cumbria', 'LOC-2026-6730', 2000.01), null);
+  assert.equal(await resolvePayGoldAmount(null, 'spa', 'guadiana', 'LOC-2026-6730', 45), null);
+  assert.equal(await resolvePayGoldAmount(null, 'spa', 'cumbria', 'LOC-2026-6730', 0), null);
+});
+
+test('Aviso de enlaces pendientes: solo cuenta los no cobrados, no caducados y de la misma app/hotel', async () => {
+  const { _findPendingLinks } = require('../functions/redsys-functions');
+  const docs = [
+    { orderId: '81407NEXUS01', hotel: 'cumbria', app: 'grupos', bankStatus: 'COBRADO', amountRequested: 534.39, expiresAt: '2099-01-01T00:00:00Z' },
+    { orderId: '81407NEXUS01', hotel: 'cumbria', app: 'grupos', status: 'PENDIENTE', amountEuros: 534.39 },
+    { orderId: '81407NEXUS02', hotel: 'cumbria', app: 'grupos', bankStatus: 'PENDIENTE', amountRequested: 1246.91, expiresAt: '2099-01-01T00:00:00Z' },
+    { orderId: '81407NEXUS03', hotel: 'cumbria', app: 'grupos', bankStatus: 'DENEGADO', amountRequested: 20, expiresAt: '2099-01-01T00:00:00Z' },
+    { orderId: '81407NEXUS04', hotel: 'cumbria', app: 'grupos', bankStatus: 'PENDIENTE', amountRequested: 10, expiresAt: '2020-01-01T00:00:00Z' },
+    { orderId: 'OTRO', hotel: 'guadiana', app: 'grupos', bankStatus: 'PENDIENTE', amountRequested: 5 }
+  ];
+  const db = { collection: () => ({ where: () => ({ get: async () => ({ docs: docs.map(d => ({ data: () => d })) }) }) }) };
+  const pending = await _findPendingLinks(db, 'cumbria', 'grupos', '81407');
+  assert.deepEqual(pending.map(p => p.orderId), ['81407NEXUS02', '81407NEXUS03']);
+});

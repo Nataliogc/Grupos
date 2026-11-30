@@ -91,7 +91,7 @@ function formatUniqueOrderId({
  * [nº de reserva][ETIQUETA APP][nº de cobro]  — máx. 12 caracteres
  *   Nexus Groups  81407  -> 81407NEXUS01, 81407NEXUS02...
  *   MesaChef      RES-1234 -> 1234MESACHEF / RES-123456 -> 123456MESA01 (restaurante, salones y grandes eventos)
- *   Gest-Spa      RS-4821 -> 4821SPA01
+ *   Gest-Spa      RS-4821 -> 4821SPA01 ; bono local LOC-2026-6730 -> 6730SPA01
  * Si la reserva no empieza por números (p. ej. Spa RS-AB3K) Redsys obliga a
  * anteponer 4 dígitos: 0000AB3KSPA1, 0000AB3KSPA2...
  * Si no cabe, primero el nº de cobro pasa a 1 carácter (1-9, A-Z) y después se acorta la etiqueta.
@@ -116,6 +116,9 @@ function resolveAppTag(app, modulo, referenceId) {
 }
 
 function cleanReservationCode(referenceId) {
+  // Bono local de Cumbria Bienestar: LOC-2026-6730 -> 6730 (el año no forma parte del número)
+  const localBono = /^LOC-\d{4}-(\d{1,8})$/i.exec(String(referenceId || '').trim());
+  if (localBono) return localBono[1];
   return String(referenceId || '')
     .toUpperCase()
     .replace(/^[A-Z]+[-_ ]+/, '') // prefijo de letras: GRP-, RES-, EVT-, GE-, RS-, LOC-, TARJ-...

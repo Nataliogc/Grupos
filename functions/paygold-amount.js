@@ -8,6 +8,8 @@ function matchesHotel(name, hotel) {
   return Object.hasOwn(hotels, hotel) && hotels[hotel].includes(String(name || '').trim().toLowerCase());
 }
 
+const MAX_BONO_CENTS = 200000; // 2.000 € por enlace de bono
+
 function cents(value) {
   let text = String(value ?? '').trim();
   if (/^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(text)) text = text.replace(/\./g, '');
@@ -51,6 +53,11 @@ async function resolvePayGoldAmount(db, app, hotel, ref, selection) {
   if (!(selected > 0)) return null;
   if (app === 'spa') {
     if (hotel !== 'cumbria') return null;
+    // Bonos locales de Cumbria Bienestar (LOC-AAAA-NNNN / Tarj-...): el enlace se genera antes de
+    // guardar el bono, así que no hay documento con el que comparar. Lo genera personal autorizado
+    // y se limita el importe. (Los bonos de la tienda online, BONO..., tienen su propio sistema.)
+    if (/^(LOC-\d{4}-\d+|TARJ-[A-Z0-9-]+)$/i.test(String(ref).trim()))
+      return selected <= MAX_BONO_CENTS ? selected / 100 : null;
     const { findSpaDoc } = require('./redsys-core/adapters/gestspa-adapter');
     const { getSpaFirestore } = require('./redsys-core/core/firebase-clients');
     const result = await findSpaDoc(getSpaFirestore(), '', ref);
