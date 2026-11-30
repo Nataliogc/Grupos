@@ -1789,7 +1789,7 @@
                     const el2 = document.getElementById(id + '-2');
                     const elExact = document.getElementById(id);
                     const elUniversal = document.getElementById(id + '-universal');
-                    const finalVal = mapping[id] || "";
+                    const finalVal = String(mapping[id] ?? "");
                     if (el1) el1.innerText = finalVal;
                     if (el2) el2.innerText = finalVal;
                     if (elExact) {
@@ -1802,9 +1802,9 @@
                         const rid2 = document.getElementById('reserva-id-2');
                         if (rid2) {
                             // Si ya tiene número de factura guardado, mantenerlo exactamente sin forzar 'Prof.'
-                            const savedFactura = group.Numero_Factura || customFields['numero_factura'] || group.Factura || '';
-                            if (savedFactura && savedFactura.trim() !== '' && savedFactura.trim() !== '---' && savedFactura.trim() !== 'Prof. ---') {
-                                rid2.innerText = savedFactura.trim();
+                            const savedFactura = String(group.Numero_Factura || customFields['numero_factura'] || group.Factura || '').trim();
+                            if (savedFactura && savedFactura !== '---' && savedFactura !== 'Prof. ---') {
+                                rid2.innerText = savedFactura;
                             } else {
                                 rid2.innerText = finalVal ? (finalVal.startsWith('Prof.') ? finalVal : 'Prof. ' + finalVal) : 'Prof. ---';
                             }
