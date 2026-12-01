@@ -365,3 +365,82 @@ test('los enlaces nuevos envían metadatos solo en ASCII y legibles al volver', 
   assert.ok(long.length <= 1024);
   assert.equal(parseMerchantData(long).app, 'grupos');
 });
+test('Grupos: solo se registra el pago solicitado en su tramo; el resto del plan no cambia', () => {
+  const { applyPaymentToPlan } = require('../functions/redsys-core/adapters/grupos-adapter');
+  const plan = [
+    { amount:'534.47', percent:30.8, status:'Pendiente' },
+    { amount:'1200.83', percent:69.2, status:'Pendiente' }
+  ];
+  const t = applyPaymentToPlan(plan, 534.39, 173530, '618074', '2026-12-01');
+  assert.equal(t, plan[0]);
+  assert.equal(plan[0].status, 'Cobrado');
+  assert.equal(plan[0].amount, '534.39');
+  assert.equal(plan.length, 2);
+  assert.deepEqual(plan[1], { amount:'1200.83', percent:69.2, status:'Pendiente' });
+  const exact = [{ amount:'100.00', status:'Pendiente' }, { amount:'50.00', status:'Pendiente' }];
+  applyPaymentToPlan(exact, 50, 15000, 'x');
+  assert.equal(exact[1].status, 'Cobrado'); assert.equal(exact[0].status, 'Pendiente');
+});
+test('Grupos: una reserva con varias filas (una por línea) se encuentra y el pago se escribe en todas', async () => {
+  const { findGroupRows, mainGroupRow, findGroup } = require('../functions/paygold-amount');
+  const docs = [
+    { id:'a', ref:{path:'groups/a'}, data: () => ({ Reserva:'81407', Hotel_Asignado:'Cumbria Spa&Hotel' }) },
+    { id:'b', ref:{path:'groups/b'}, data: () => ({ Reserva:'81407', Hotel_Asignado:'Cumbria Spa&Hotel', PaymentPlan_JSON:'[{"amount":"534.47","status":"Pendiente"}]' }) },
+    { id:'c', ref:{path:'groups/c'}, data: () => ({ Reserva:'81407', Hotel_Asignado:'Sercotel Guadiana' }) }
+  ];
+  const db = { collection: () => ({ where: (_f, _op, v) => ({ get: async () => ({ docs: String(v) === '81407' && typeof v === 'string' ? docs : [] }) }) }) };
+  const rows = await findGroupRows(db, 'cumbria', '81407');
+  assert.deepEqual(rows.map(d => d.id), ['a','b']);
+  assert.equal(mainGroupRow(rows).id, 'b');
+  assert.equal((await findGroup(db, 'cumbria', '81407')).id, 'b');
+  const { applyGruposPayment } = require('../functions/redsys-core/adapters/grupos-adapter');
+  const updates = [];
+  const store = Object.fromEntries(docs.map(d => [d.ref.path, d.data()]));
+  const txDb = {
+    collection: name => name === 'groups' ? db.collection() : ({ doc: id => ({ path: name + '/' + id, id }) }),
+    runTransaction: async fn => fn({
+      get: async ref => ({ exists: ref.path in store || false, data: () => store[ref.path] }),
+      update: (ref, data) => updates.push([ref.path, data]),
+      set: () => {}
+    })
+  };
+  const r = await applyGruposPayment({ db: txDb, logger: { warn(){}, info(){} }, notification: {
+    orderId:'1002GRP40701', referenceId:'81407', hotel:'cumbria', app:'grupos', amountEuros:534.39,
+    isAuthorized:true, authCode:'618074', hotelName:'Cumbria' } });
+  assert.equal(r.success, true);
+  assert.deepEqual(updates.map(u => u[0]).sort(), ['groups/a','groups/b']);
+  const plan = JSON.parse(updates[0][1].PaymentPlan_JSON);
+  assert.equal(plan[0].status, 'Cobrado');
+  assert.equal(updates[0][1].PayGold_UltimoEstado, 'COBRADO');
+});
+test('reenvío de un cobro registrado que no llegó a la reserva: se vuelve a entregar', async t => {
+  t.mock.method(HOTELS.cumbria, 'getSecretKey', () => key);
+  let fail = true; let calls = 0;
+  const row = { orderId:'1004GRP40701', referenceId, app:'grupos', hotel:'cumbria', amountRequested:100 };
+  const db = {
+    collection: () => ({ doc: () => ({ get: async () => ({ exists:true, data: () => ({...row}) }), set: async f => Object.assign(row,f) }) }),
+    runTransaction: async fn => fn({ get: async () => ({ exists:true, data: () => ({...row}) }), set: (_, v) => Object.assign(row, v) })
+  };
+  const params = { Ds_Order:'1004GRP40701', Ds_Amount:'10000', Ds_Response:'0000', Ds_MerchantCode:HOTELS.cumbria.merchantCode, Ds_AuthorisationCode:'a1' };
+  const encoded = Buffer.from(JSON.stringify(params)).toString('base64');
+  const send = () => processRedsysNotification({ body:{ Ds_MerchantParameters:encoded, Ds_Signature:calculateSignature(encoded,'1004GRP40701',key) },
+    db, logger:{warn(){},error(){},info(){}}, dispatcher: async () => { calls++; return fail ? {success:false, reason:'Grupo no encontrado'} : {success:true}; } });
+  const first = await send();
+  assert.equal(first.status, 200); assert.equal(first.delivered, false);
+  fail = false;
+  const second = await send();
+  assert.equal(second.status, 200); assert.notEqual(second.delivered, false);
+  assert.equal(row.deliveryStatus, 'delivered');
+  assert.equal((await send()).idempotent, true);
+  assert.equal(calls, 2);
+});
+test('reserva 81407: total guardado como double (1735.3000000000002) no bloquea el cobro', () => {
+  const { cents, groupFinances } = require('../functions/paygold-amount');
+  assert.equal(cents(1735.3000000000002), 173530);
+  assert.equal(cents('1735.3000000000002'), 173530);
+  assert.equal(cents('534.39'), 53439);
+  assert.ok(Number.isNaN(cents('1.735')));
+  const f = groupFinances({ total: 1735.3000000000002, 'Importe(*)': '1735.30', Com_Pagado: '0.00',
+    PaymentPlan_JSON: '[{"amount":"534.47","status":"Pendiente"},{"amount":"1200.83","status":"Pendiente"}]' });
+  assert.equal(f.total, 173530); assert.equal(f.received, 0);
+});

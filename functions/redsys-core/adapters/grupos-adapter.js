@@ -1,4 +1,4 @@
-const { findGroup, matchesHotel, groupFinances, cents, paid } = require('../../paygold-amount');
+const { findGroupRows, mainGroupRow, matchesHotel, groupFinances, cents, paid } = require('../../paygold-amount');
 const { applyOnce } = require('../core/delivery-receipt');
 /**
  * ═════════════════════════════════════════════════════════════════════════════
@@ -10,6 +10,26 @@ const { applyOnce } = require('../core/delivery-receipt');
 
 const { calculatePaymentOutcome, PAYMENT_STATES } = require('../core/payment-calculator');
 const { buildSearchCandidates } = require('../core/routing-engine');
+
+/**
+ * Registra solo el pago solicitado: marca como cobrado el tramo pendiente con
+ * el importe exacto o, si no hay ninguno (p. ej. tramo 30,8 % = 534,47 € y
+ * enlace del 30 % = 534,39 €), el primer tramo pendiente con el importe que se
+ * cobró de verdad. El resto de tramos no se toca.
+ */
+function applyPaymentToPlan(plan, amountEuros, totalCents, authCode, today = new Date().toISOString().split('T')[0]) {
+  const paidCents = Math.round(Number(amountEuros) * 100);
+  const pending = plan.filter(t => !paid(t) && Number.isSafeInteger(cents(t.amount)));
+  if (!pending.length || !(paidCents > 0)) return null;
+  const target = pending.find(t => cents(t.amount) === paidCents) || pending[0];
+  if (cents(target.amount) !== paidCents) {
+    target.requestedAmount = target.amount;
+    target.amount = (paidCents / 100).toFixed(2);
+    if (totalCents > 0) target.percent = Math.round(paidCents / totalCents * 1000) / 10;
+  }
+  Object.assign(target, { status: 'Cobrado', paidDate: today, authCode, paymentMethod: 'TPV Redsys PayGold' });
+  return target;
+}
 
 /**
  * Aplica la confirmación bancaria a la reserva de Grupos
@@ -24,8 +44,10 @@ async function applyGruposPayment({
   const candidates = buildSearchCandidates('', referenceId || orderId);
 
   let targetDoc = null;
+  let rows = [];
   for (const c of candidates) {
-    targetDoc = await findGroup(db, notification.hotel, c);
+    rows = await findGroupRows(db, notification.hotel, c);
+    targetDoc = mainGroupRow(rows);
     if (targetDoc) break;
   }
 
@@ -57,17 +79,7 @@ async function applyGruposPayment({
     }
 
     // Actualizar Plan de Pagos si existe
-    for (const tramo of paymentPlan) {
-      if (!paid(tramo)) {
-        if (cents(tramo.amount) === cents(amountEuros)) {
-          tramo.status = 'Cobrado';
-          tramo.paidDate = new Date().toISOString().split('T')[0];
-          tramo.authCode = authCode;
-          tramo.paymentMethod = 'TPV Redsys PayGold';
-          break;
-        }
-      }
-    }
+    applyPaymentToPlan(paymentPlan, amountEuros, total, authCode);
 
     // Actualizar Historial de Tracking
     let tracking = [];
@@ -103,9 +115,10 @@ async function applyGruposPayment({
       docId: targetDoc.id,
       outcome
     };
-  });
+  }, rows.map(d => d.ref));
 }
 
 module.exports = {
-  applyGruposPayment
+  applyGruposPayment,
+  applyPaymentToPlan
 };

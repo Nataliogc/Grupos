@@ -217,8 +217,17 @@ async function processRedsysNotification({
     });
 
     if (txResult.alreadyHandled) {
-      logger.info(`[Redsys Webhook] Transacción ${targetDocId} ya fue procesada previamente. Retornando 200 OK (Idempotente).`);
-      return { status: 200, message: 'OK', idempotent: true, compositeId: targetDocId };
+      // Si el cobro ya estaba registrado pero nunca llegó a la reserva, se vuelve a
+      // entregar (la reserva solo lo aplica una vez gracias a paygold_receipts).
+      // (no se reintenta mientras otra entrega del mismo aviso puede seguir en curso: < 60 s)
+      const prev = txResult.data || {};
+      const stuck = !!prev.deliveryError || (Date.now() - Date.parse(prev.bankConfirmedAt || 0)) > 60000;
+      const delivered = prev.deliveryStatus === 'delivered' || prev.bankStatus !== 'COBRADO' || !stuck;
+      if (delivered || !dispatcher) {
+        logger.info(`[Redsys Webhook] Transacción ${targetDocId} ya fue procesada previamente. Retornando 200 OK (Idempotente).`);
+        return { status: 200, message: 'OK', idempotent: true, compositeId: targetDocId };
+      }
+      logger.warn(`[Redsys Webhook] Transacción ${targetDocId} cobrada pero sin entregar: se reintenta la entrega.`);
     }
   } catch (dbErr) {
     logger.warn('[Redsys Webhook] Error registrando en paygold_transactions:', dbErr.message);
@@ -254,10 +263,15 @@ async function processRedsysNotification({
         payload: payloadForApp,
         localProjectId
       });
-      if (delivery?.success === false) throw new Error('Entrega pendiente');
-      await transactionRef.set({deliveryStatus:'delivered'}, {merge:true});
+      if (delivery?.success === false) throw new Error(delivery.reason || 'Entrega pendiente');
+      await transactionRef.set({deliveryStatus:'delivered', deliveryError: null}, {merge:true});
     } catch (dispErr) {
+      // El cobro queda registrado (200 para Redsys), pero se deja constancia visible
+      // de que no llegó a la reserva; el reintento programado o un reenvío lo completan.
       logger.error(`[Redsys Webhook] Fallo en el despachador para ${route.targetProject}:`, dispErr);
+      try { await transactionRef.set({deliveryError: String(dispErr?.message || dispErr).slice(0, 300), deliveryErrorAt: new Date().toISOString()}, {merge:true}); } catch (_) {}
+      return { status: 200, message: 'OK - cobro registrado, pendiente de aplicar en la reserva: ' + String(dispErr?.message || dispErr).slice(0, 120),
+        authorized: isAuthorized, compositeId, route, hotel: hotelKey, delivered: false };
     }
   }
 

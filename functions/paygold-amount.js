@@ -22,10 +22,16 @@ function isCancelled(row) {
 const CANCELLED = 'CANCELLED';
 
 function cents(value) {
+  // Números guardados como double (p. ej. total: 1735.3000000000002) se redondean al céntimo.
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value < 0) return NaN;
+    const r = Math.round(value * 100);
+    return Number.isSafeInteger(r) ? r : NaN;
+  }
   let text = String(value ?? '').trim();
   if (/^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(text)) text = text.replace(/\./g, '');
   text = text.replace(',', '.');
-  if (!/^\d+(\.\d{1,2})?$/.test(text)) return NaN;
+  if (!/^\d+(\.(\d{1,2}|\d{4,}))?$/.test(text)) return NaN; // 3 decimales podría ser un millar
   const result = Math.round(Number(text) * 100);
   return Number.isSafeInteger(result) ? result : NaN;
 }
@@ -57,16 +63,28 @@ function groupFinances(row) {
   return {plan, total, received};
 }
 
-async function findGroup(db, hotel, ref) {
+// Una reserva de Grupos puede tener varias filas en "groups" (una por línea) con el mismo
+// nº de reserva y hotel: son la misma reserva y la app escribe los datos de pago en todas.
+async function findGroupRows(db, hotel, ref) {
   const text = String(ref ?? '').trim();
-  if (!text) return null;
+  if (!text) return [];
   const keys = [text];
   const number = Number(text);
   if (Number.isSafeInteger(number) && number >= 0 && String(number) === text) keys.push(number);
   const snapshots = await Promise.all(keys.map(key => db.collection('groups').where('Reserva', '==', key).get()));
-  const matches = snapshots.flatMap(snapshot => snapshot.docs)
+  const seen = new Set();
+  return snapshots.flatMap(snapshot => snapshot.docs)
+    .filter(doc => !seen.has(doc.id) && seen.add(doc.id))
     .filter(doc => matchesHotel(doc.data().Hotel_Asignado, hotel));
-  return matches.length === 1 ? matches[0] : null;
+}
+
+// Fila principal de la reserva: la que tiene plan de pagos (si hay varias filas).
+function mainGroupRow(rows) {
+  const hasPlan = d => { const v = d.data().PaymentPlan_JSON; return Array.isArray(v) ? v.length > 0 : !!v && v !== '[]'; };
+  return rows.find(hasPlan) || rows[0] || null;
+}
+async function findGroup(db, hotel, ref) {
+  return mainGroupRow(await findGroupRows(db, hotel, ref));
 }
 
 
@@ -157,4 +175,4 @@ async function resolvePayGoldAmount(db, app, hotel, ref, selection, reservationD
   // Cualquier importe > 0 hasta lo pendiente del grupo (tramos, 30 %, total o importe personalizado)
   return selected <= balance ? selected / 100 : null;
 }
-module.exports = { resolvePayGoldAmount, mesaChefDocTotal, participantFinances, isCancelled, CANCELLED, findGroup, matchesHotel, groupFinances, cents, paid };
+module.exports = { resolvePayGoldAmount, mesaChefDocTotal, participantFinances, isCancelled, CANCELLED, findGroup, findGroupRows, mainGroupRow, matchesHotel, groupFinances, cents, paid };
