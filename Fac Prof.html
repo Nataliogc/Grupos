@@ -1140,6 +1140,18 @@
         // Datos iniciales vacíos para permitir creación manual
         let items = [];
         let paymentPlan = []; // Global payment plan/advances
+        // Enlace PayGold: si el último enlace ya está cobrado no se muestra el pago online (no sirve para volver a pagar)
+        function activePaymentLink(groupData, h) {
+            const estado = String((groupData && groupData['PayGold_UltimoEstado']) || '').toUpperCase();
+            if (estado === 'COBRADO' || estado === 'PAGADO') return '';
+            return (groupData && groupData['Enlace_TPV']) || (h && h.paymentGateway) || '';
+        }
+        // Texto del pago hecho por PayGold en un tramo cobrado ("" si no fue por PayGold)
+        function payGoldPaidNote(dep) {
+            if (!dep || !String(dep.paymentMethod || '').toLowerCase().includes('paygold')) return '';
+            const d = dep.paidDate ? String(dep.paidDate).slice(0, 10).split('-').reverse().join('/') : '';
+            return 'Pagado online (TPV Redsys)' + (d ? ' el ' + d : '') + (dep.authCode ? ' · Aut. ' + dep.authCode : '');
+        }
         let total = 0;
         let totalComision = 0;
         let base10 = 0, iva10 = 0, base21 = 0, iva21 = 0;
@@ -2606,7 +2618,7 @@
                             </div>
                         </div>
                         <div class="space-y-4">
-                            ${(showBank && !(groupData["Enlace_TPV"] || h.paymentGateway) && !isFullyPaid) ? `
+                            ${(showBank && !activePaymentLink(groupData, h) && !isFullyPaid) ? `
                             <div class="bg-gradient-to-br from-slate-50 to-white pt-2 pb-4 px-5 rounded-2xl border border-slate-200/80 shadow-sm relative overflow-hidden">
                                  <div class="flex items-center gap-2 mb-3 relative z-10"><h5 class="text-[9px] font-black text-slate-500 uppercase tracking-[0.2em] pt-0.5">Transferencia Bancaria</h5></div>
                                  <div class="relative z-10 flex border-t border-slate-100 pt-3">
@@ -2641,6 +2653,7 @@
                                                     <div><p class="text-[8px] ${isPaid ? 'text-emerald-500' : 'text-rose-600'} font-black uppercase tracking-wider mb-0.5">${isPaid ? 'Cobrado' : 'Fecha Límite'}</p><input type="date" value="${toInputDate(dep.date)}" onchange="updatePayment(${idx}, 'date', this.value)" class="text-[10px] font-bold ${isPaid ? 'text-slate-600' : 'text-slate-800'} bg-transparent outline-none"></div>
                                                     <div class="text-right"><p class="tabular-nums flex items-baseline justify-end gap-0.5" style="font-size: 11px; font-weight: 900; ${isPaid ? 'color: #047857;' : 'color: #1e293b;'}"><span class="editable" contenteditable="true" onblur="updatePayment(${idx}, 'amount', toNum(this.innerText))">${formatNum(dep.amount)}</span><span style="font-size: 8px; opacity: 0.6;"> EUR</span></p></div>
                                                 </div>
+                                                ${isPaid && payGoldPaidNote(dep) ? `<p class="mt-1 text-[7.5px] font-bold text-emerald-700">✓ ${payGoldPaidNote(dep)}</p>` : ''}
                                                 <div class="mt-1.5 pt-1 border-t border-slate-100">
                                                     <div class="flex justify-between text-[8px]">
                                                         <span class="text-slate-400 uppercase">Acumulado</span>
@@ -2709,7 +2722,7 @@
         function updatePaymentLink() {
             const groupData = JSON.parse(window.NexusSelectedGroupStorage.getItem('selectedGroup') || '{}');
             const h = HOTELS[currentHotel] || HOTELS['guadiana'];
-            const payUrl = (()=>{ const l = groupData['Enlace_TPV'] || h.paymentGateway || ''; return (l && !l.startsWith('http')) ? 'https://'+l : l; })();
+            const payUrl = (()=>{ const l = activePaymentLink(groupData, h); return (l && !l.startsWith('http')) ? 'https://'+l : l; })();
             const qrBlock = document.getElementById('payment-qr-block');
             if (qrBlock && payUrl) {
                 qrBlock.style.display = sessionStorage.getItem('proforma_qr_hidden') === '1' ? 'none' : 'block';
@@ -2963,7 +2976,7 @@
                             </div>
 
                             <!-- Transferencia Bancaria con indicaciones de concepto y remitir al correo -->
-                            ${(showBank && !(groupData["Enlace_TPV"] || h.paymentGateway)) ? `
+                            ${(showBank && !activePaymentLink(groupData, h)) ? `
                             <div style="border-radius: 14px; background: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%); border: 1px solid #e2e8f0; margin-bottom: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
                                 <div style="padding: 11px 18px 9px 18px;">
                                     <div style="margin-bottom: 6px;">
@@ -3049,6 +3062,7 @@
                                                         </div>
                                                     </div>
                                                 </div>
+                                                ${isPaid && payGoldPaidNote(dep) ? `<div style="margin-top: 5px; font-size: 7.5px; font-weight: 700; color: #047857;">✓ ${payGoldPaidNote(dep)}</div>` : ''}
                                                 <div style="margin-top: 6px; padding-top: 5px; border-top: 1px solid ${isPaid ? '#d1fae5' : '#f1f5f9'};">
                                                     <div style="display: flex; justify-content: space-between; font-size: 7.5px;">
                                                         <span style="color: #94a3b8; text-transform: uppercase; font-weight: 600;">Acumulado</span>
