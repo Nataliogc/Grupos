@@ -26548,9 +26548,17 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                                 }
                                               }
 
+                                              // Enlace PayGold enviado y aún sin cobrar: se marca en el primer tramo pendiente
+                                              const pgRec = hotelRecord || selectedGroupFicha.records[0] || {};
+                                              const pgLinkPending = String(pgRec["PayGold_UltimoEstado"] || "").toUpperCase() === "PENDIENTE";
+                                              const pgLinkAmount = parseFloat(pgRec["PayGold_UltimoImporte"] || 0) || 0;
+                                              const pgLinkOrder = pgRec["PayGold_UltimoPedido"] || "";
+                                              const firstUnpaidIdx = plan.findIndex(p => p.status !== "Cobrado" && p.status !== "Pagado" && (parseFloat(p.amount) || 0) > 0.05);
+
                                               return plan.map((dep, idx) => {
                                                 const isPaid =
                                                   dep.status === "Cobrado" || dep.status === "Pagado";
+                                                const isLinkSent = !isPaid && pgLinkPending && idx === firstUnpaidIdx;
                                                 const isPaidPayGold =
                                                   isPaid && (dep.paymentMethod || "").toLowerCase().includes("paygold");
                                                 const today = new Date();
@@ -26560,7 +26568,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                                 );
                                                 depDate.setHours(0, 0, 0, 0);
                                                 const isWarning =
-                                                  !isPaid &&
+                                                  !isPaid && !isLinkSent &&
                                                   (parseFloat(dep.amount) || 0) > 0.05 &&
                                                   Math.ceil(
                                                     (depDate - today) /
@@ -26572,7 +26580,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                                 return (
                                                   <div
                                                     key={dep.id}
-                                                    className={`grid grid-cols-[20px_60px_85px_60px_120px_65px_20px] justify-between items-center gap-1.5 p-1 rounded border ${isPaid ? "bg-emerald-50/40 border-emerald-100/50" : isWarning ? "bg-rose-50 border-rose-200 animate-pulse" : "bg-white border-slate-100"} hover:border-slate-300 transition-all group shadow-sm pl-1`}
+                                                    className={`grid grid-cols-[20px_60px_85px_60px_120px_65px_20px] justify-between items-center gap-1.5 p-1 rounded border ${isPaid ? "bg-emerald-50/40 border-emerald-100/50" : isLinkSent ? "bg-amber-50 border-amber-200" : isWarning ? "bg-rose-50 border-rose-200 animate-pulse" : "bg-white border-slate-100"} hover:border-slate-300 transition-all group shadow-sm pl-1`}
                                                   >
                                                     <div className="flex justify-center w-5">
                                                       {isWarning ? (
@@ -26699,8 +26707,8 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
                                                       }
 
-                                                      className={`h-5 w-full rounded text-[9px] font-black transition-all ${isPaid ? "bg-emerald-600 text-white shadow-sm shadow-emerald-200" : "bg-slate-100 text-slate-400"}`}
-                                                      title={isPaidPayGold ? `Pagado vía PayGold${dep.paidDate ? ` el ${dep.paidDate}` : ""}${dep.authCode ? ` (Aut: ${dep.authCode})` : ""}` : isPaid ? "Cobrado" : "Pendiente de cobro"}
+                                                      className={`h-5 w-full rounded text-[9px] font-black transition-all ${isPaid ? "bg-emerald-600 text-white shadow-sm shadow-emerald-200" : isLinkSent ? "bg-amber-100 text-amber-800 border border-amber-200" : "bg-slate-100 text-slate-400"}`}
+                                                      title={isPaidPayGold ? `Pagado vía PayGold${dep.paidDate ? ` el ${dep.paidDate}` : ""}${dep.authCode ? ` (Aut: ${dep.authCode})` : ""}${dep.requestedAmount ? ` · importe del tramo antes del cobro: ${dep.requestedAmount} €` : ""}` : isLinkSent ? `Enlace PayGold enviado${pgLinkOrder ? ` (pedido ${pgLinkOrder})` : ""}${pgLinkAmount > 0 ? ` por ${pgLinkAmount.toFixed(2)} €` : ""}: pendiente de que el cliente pague` : isPaid ? "Cobrado" : "Pendiente de cobro"}
 
                                                     >
 
@@ -26721,6 +26729,8 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
                                                         />
 
+                                                      ) : isLinkSent ? (
+                                                        <span className="text-[8px] tracking-tight">ENVIADO</span>
                                                       ) : (
 
                                                         "PND"
