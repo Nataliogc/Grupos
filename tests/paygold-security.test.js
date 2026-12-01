@@ -444,3 +444,13 @@ test('reserva 81407: total guardado como double (1735.3000000000002) no bloquea 
     PaymentPlan_JSON: '[{"amount":"534.47","status":"Pendiente"},{"amount":"1200.83","status":"Pendiente"}]' });
   assert.equal(f.total, 173530); assert.equal(f.received, 0);
 });
+test('avisos por email de PayGold: textos de incidencia y de aviso rechazado', () => {
+  let alerts;
+  try { alerts = require('../functions/paygold-alerts')._test; } catch (e) { if (/Cannot find module 'firebase-functions/.test(e.message)) return; throw e; }
+  const inc = alerts.incidentMessage({ app:'grupos', referenceId:'81407', orderId:'1002GRP40701', amountPaid:534.39, authCode:'618074', hotelName:'Cumbria Spa & Hotel', errorReason:'Importes de grupo incorrectos', compositeId:'cumbria_grupos_1002GRP40701' }, 'INC_x');
+  assert.match(inc.subject, /81407/); assert.match(inc.subject, /534,39/);
+  assert.ok(inc.lines.some(([k, v]) => k === 'Motivo' && v === 'Importes de grupo incorrectos'));
+  const rej = alerts.rejectedMessage({ orderId:'1002GRP40701', status:400, message:'Metadatos incorrectos' }, 'r1');
+  assert.match(rej.subject, /1002GRP40701/);
+  assert.deepEqual(alerts.settings().to, ['comunicaciones@hotelguadiana.es', 'gsanchez@encumbria.es']);
+});

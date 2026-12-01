@@ -33,6 +33,14 @@ exports.redsysWebhook = redsysFunctions.redsysWebhook;
 exports.internalPaymentDispatch = redsysFunctions.internalPaymentDispatch;
 exports.scheduledRetryWorker = redsysFunctions.scheduledRetryWorker;
 
+// Avisos por email de PayGold (solo cuando un cobro no llega a la ficha o se rechaza un aviso).
+// Se registran con PAYGOLD_ALERTS_ENABLED=true y el secreto PAYGOLD_ALERT_SMTP_PASSWORD.
+if (String(process.env.PAYGOLD_ALERTS_ENABLED || '').toLowerCase() === 'true') {
+  const alerts = require('./paygold-alerts');
+  exports.paygoldIncidentAlert = alerts.paygoldIncidentAlert;
+  exports.paygoldRejectedAlert = alerts.paygoldRejectedAlert;
+}
+
 exports.analizarGruposIA = onRequest(
   {
     region: "us-central1",
