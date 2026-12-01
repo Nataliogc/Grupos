@@ -26825,6 +26825,9 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                     const pgPedido = rec0["PayGold_UltimoPedido"] || "";
                                     const pgAuth = rec0["PayGold_UltimaAutorizacion"] || "";
                                     const pgError = rec0["PayGold_UltimoError"] || "";
+                                    // Enlace ya cobrado: no se muestra (no sirve para volver a cobrar), sí los datos del cobro
+                                    const pgPaid = pgEstado === "PAGADO" || pgEstado === "COBRADO";
+                                    const pgFecha = rec0["PayGold_FechaCobro"] ? new Date(rec0["PayGold_FechaCobro"]).toLocaleDateString("es-ES") : "";
 
                                     return (
 
@@ -26834,7 +26837,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                             className="flex items-center gap-1 px-2.5 py-1 bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-full text-[9px] font-black uppercase tracking-wider"
                                             title={`Pagado vía PayGold${pgPedido ? ` · Pedido: ${pgPedido}` : ""}${pgAuth ? ` · Aut: ${pgAuth}` : ""}`}
                                           >
-                                            ✓ Pagado PayGold{pgImporte > 0 ? ` (${pgImporte.toFixed(2)} €)` : ""}
+                                            ✓ Cobrado PayGold{pgImporte > 0 ? ` ${pgImporte.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €` : ""}{pgFecha ? ` · ${pgFecha}` : ""}{pgAuth ? ` · Aut. ${pgAuth}` : ""}
                                           </span>
                                         )}
                                         {pgEstado === "DENEGADO" && (
@@ -26861,11 +26864,12 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                             setPayGoldSuccess("");
                                           }}
                                           className="flex items-center gap-1.5 px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-full text-[9px] font-black uppercase tracking-wider transition-all shadow-sm shadow-amber-200 cursor-pointer"
-                                          title="Generar enlace de cobro PayGold automático con Redsys"
+                                          title={pgPaid ? "Generar el enlace de cobro del siguiente tramo" : "Generar enlace de cobro PayGold automático con Redsys"}
                                         >
                                           <IconCreditCard size={12} stroke={3} />
                                           ⚡ PayGold
                                         </button>
+                                        {!pgPaid && (<>
                                         <input
 
                                         type="text"
@@ -26911,6 +26915,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                         </div>
 
                                       )}
+                                        </>)}
 
                                     </div>
 
