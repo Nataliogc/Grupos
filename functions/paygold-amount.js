@@ -69,6 +69,21 @@ async function findGroup(db, hotel, ref) {
   return matches.length === 1 ? matches[0] : null;
 }
 
+
+// Total de una reserva de MesaChef. Salones no guarda "total": se suma la columna Tot de sus servicios.
+function mesaChefDocTotal(row) {
+  const direct = row.total ?? row.totalReserva ?? row.importeTotal ?? row.precioTotal ?? row.importe;
+  if (direct !== undefined && direct !== null && direct !== '' && Number(direct) > 0) return Number(direct);
+  if (Array.isArray(row.servicios)) {
+    return row.servicios.reduce((sum, s) => {
+      if (!s || typeof s !== 'object') return sum;
+      const t = s.total !== undefined ? Number(s.total) : Number(s.uds || 0) * Number(s.precio || 0);
+      return sum + (Number.isFinite(t) ? t : 0);
+    }, 0);
+  }
+  return Number(direct) || 0;
+}
+
 async function resolvePayGoldAmount(db, app, hotel, ref, selection, reservationDocId = '') {
   const selected = cents(selection);
   if (!(selected > 0)) return null;
@@ -103,7 +118,9 @@ async function resolvePayGoldAmount(db, app, hotel, ref, selection, reservationD
       // Ficha concreta: debe existir y llevar ese mismo código (evita cobrar contra otra ficha)
       const snap = await mcDb.collection(collection).doc(reservationDocId).get();
       const d = snap.exists ? snap.data() : null;
-      if (!d || ![d.paygoldRef, d.referencia].some(v => String(v || '').trim().toUpperCase() === String(ref).trim().toUpperCase())) return null;
+      const refUp = String(ref).trim().toUpperCase();
+      const codes = d ? [d.paygoldRef, d.referencia, d.numeroReserva ? 'EVT-' + d.numeroReserva : ''] : [];
+      if (!d || !codes.some(v => String(v || '').trim().toUpperCase() === refUp)) return null;
       doc = snap;
     } else {
       doc = await findMesaChefDoc(mcDb, collection, '', ref);
@@ -121,7 +138,7 @@ async function resolvePayGoldAmount(db, app, hotel, ref, selection, reservationD
     if (!row || !matchesHotel(row.hotel ?? row.Hotel_Asignado, hotel)) return null;
     if (isCancelled(row)) return CANCELLED;
     const received = cents(row.fianzaPagada ?? row.senalPagada ?? row.totalPagado ?? 0);
-    const balance = cents(row.total ?? row.totalReserva ?? row.importeTotal ?? row.precioTotal ?? row.importe) - received;
+    const balance = cents(mesaChefDocTotal(row)) - received;
     const deposit = cents(row.fianzaAcordada ?? row.senalAcordada ?? row.campoPaygoldAmount ?? row.fianza ?? row.senal) - received;
     // Fianza / señal escrita en la reserva (campo PayGold de MesaChef)
     const typed = cents(row.paygoldAmount || 0);
@@ -140,4 +157,4 @@ async function resolvePayGoldAmount(db, app, hotel, ref, selection, reservationD
   // Cualquier importe > 0 hasta lo pendiente del grupo (tramos, 30 %, total o importe personalizado)
   return selected <= balance ? selected / 100 : null;
 }
-module.exports = { resolvePayGoldAmount, participantFinances, isCancelled, CANCELLED, findGroup, matchesHotel, groupFinances, cents, paid };
+module.exports = { resolvePayGoldAmount, mesaChefDocTotal, participantFinances, isCancelled, CANCELLED, findGroup, matchesHotel, groupFinances, cents, paid };

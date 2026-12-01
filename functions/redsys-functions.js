@@ -51,6 +51,35 @@ async function findPendingLinks(db, hotel, app, referenceId) {
         .slice(0, 10);
 }
 
+
+// Copia en la reserva de MesaChef la lista de enlaces enviados (incluye los anteriores de esa referencia).
+// 1 consulta + 1 lectura + 1 escritura, solo al generar un enlace. Si falla, el enlace ya está creado igualmente.
+const MESACHEF_COLLECTION_BY_PREFIX = [[/^GE-/i, 'participantes_eventos'], [/^EVT-/i, 'reservas_salones'], [/^R/i, 'reservas_restaurante']];
+async function syncMesaChefEnvios(db, hotel, referenceId, reservationDocId, last) {
+    const col = (MESACHEF_COLLECTION_BY_PREFIX.find(([re]) => re.test(referenceId)) || [])[1];
+    if (!col || !reservationDocId) return;
+    const snap = await db.collection("paygold_transactions").where("referenceId", "==", referenceId).get();
+    const byOrder = new Map();
+    for (const d of snap.docs) {
+        const t = d.data();
+        if (t.app !== 'mesachef' || t.hotel !== hotel || !t.orderId || byOrder.has(t.orderId)) continue;
+        if (t.reservationDocId && t.reservationDocId !== reservationDocId) continue;
+        const ts = t.createdAt && typeof t.createdAt.toDate === 'function' ? t.createdAt.toDate().toISOString() : null;
+        byOrder.set(t.orderId, { order: t.orderId, amount: Number(t.amountRequested ?? t.amountEuros ?? 0), sentAt: ts, expiresAt: t.expiresAt || null });
+    }
+    byOrder.set(last.order, last);
+    const envios = [...byOrder.values()].sort((a, b) => String(a.sentAt || '').localeCompare(String(b.sentAt || ''))).slice(-30);
+    const { getMesaChefFirestore } = require('./redsys-core/core/firebase-clients');
+    const ref = getMesaChefFirestore().collection(col).doc(reservationDocId);
+    const cur = await ref.get();
+    if (!cur.exists) return;
+    const paidStates = ['pagado', 'fianza_cobrada', 'pago_parcial', 'garantizado'];
+    const upd = { paygoldEnvios: envios, paygoldLastSent: last, paygoldLink: last.link || '' };
+    delete last.link;
+    if (!paidStates.includes(cur.data().paygoldStatus)) upd.paygoldStatus = 'enlace_enviado';
+    await ref.update(upd);
+}
+
 // Verificadores de sesión de los proyectos externos (solo validan tokens; sin credenciales extra)
 function getExternalAuth(projectId) {
     const name = projectId + "-auth";
@@ -261,6 +290,17 @@ const createPayGold = onRequest(
                 expiresAt: result.expiresAt,
                 createdAt: admin.firestore.FieldValue.serverTimestamp()
             }, { merge: true });
+
+            if (app === 'mesachef' && reservationDocId) {
+                try {
+                    await syncMesaChefEnvios(db, hotel, finalRefId, reservationDocId, {
+                        order: result.orderId, amount: parseFloat(amountEuros), sentAt: new Date().toISOString(),
+                        expiresAt: result.expiresAt || null, link: result.paymentUrl
+                    });
+                } catch (e) {
+                    logger.warn("[PayGold Hub] No se pudo anotar el envío en MesaChef", { code: e.code || "internal" });
+                }
+            }
 
             return res.status(200).json({
                 success: true,

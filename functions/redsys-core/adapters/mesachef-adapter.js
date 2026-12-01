@@ -95,7 +95,7 @@ async function applyMesaChefPayment({
     const isParticipant = targetCollection === 'participantes_eventos';
     const fin = isParticipant ? participantFinances(docData, eventInfo) : null;
     const totalExigible = isParticipant ? (fin.total || 0) / 100
-      : parseFloat(docData.total || docData.totalReserva || docData.precioTotal || docData.importe || 0);
+      : require('../../paygold-amount').mesaChefDocTotal(docData);
     const fianzaAcordada = isParticipant ? 0
       : parseFloat(docData.fianzaAcordada || docData.senalAcordada || docData.campoPaygoldAmount || docData.fianza || docData.senal || 0);
     const cobradoPrevio = isParticipant ? (fin.paid || 0) / 100
