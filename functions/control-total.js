@@ -328,6 +328,53 @@ function buildHandlers({ db, auth, env } = {}) {
       return { ok: true };
     },
 
+    // Una sola vez: anotar en cada reserva de MesaChef los enlaces que ya se habían enviado.
+    // Coste: 1 consulta de transacciones MesaChef + 1 lectura por reserva + 1 escritura SOLO si le falta algún enlace.
+    controlSyncMesaChefLinks: async request => {
+      const d = deps();
+      const actor = await requireOwnerMfa(request, d);
+      const mcDb = d.mesaChefDb || require('./redsys-core/core/firebase-clients').getMesaChefFirestore();
+      const snap = await d.db.collection('paygold_transactions').where('app', '==', 'mesachef').get();
+      const COLS = [[/^GE-/i, 'participantes_eventos'], [/^EVT-/i, 'reservas_salones'], [/^R/i, 'reservas_restaurante']];
+      const groups = new Map();
+      for (const doc of snap.docs) {
+        const t = doc.data();
+        if (!t.orderId || !t.reservationDocId || !t.referenceId) continue;
+        const col = (COLS.find(([re]) => re.test(t.referenceId)) || [])[1];
+        if (!col) continue;
+        const key = col + '/' + t.reservationDocId;
+        const g = groups.get(key) || { col, id: t.reservationDocId, byOrder: new Map() };
+        if (!g.byOrder.has(t.orderId)) {
+          const ts = t.createdAt && typeof t.createdAt.toDate === 'function' ? t.createdAt.toDate().toISOString() : null;
+          g.byOrder.set(t.orderId, { order: t.orderId, amount: Number(t.amountRequested ?? t.amountEuros ?? 0), sentAt: ts, expiresAt: t.expiresAt || null, link: t.paymentUrl || '' });
+        } else if (!g.byOrder.get(t.orderId).link && t.paymentUrl) {
+          g.byOrder.get(t.orderId).link = t.paymentUrl;
+        }
+        groups.set(key, g);
+      }
+      let updated = 0, unchanged = 0, missing = 0;
+      for (const g of groups.values()) {
+        const ref = mcDb.collection(g.col).doc(String(g.id));
+        const cur = await ref.get();
+        if (!cur.exists) { missing++; continue; }
+        const data = cur.data();
+        const have = new Map((Array.isArray(data.paygoldEnvios) ? data.paygoldEnvios : []).filter(e => e && e.order).map(e => [String(e.order), e]));
+        const add = [...g.byOrder.values()].filter(e => !have.has(String(e.order)));
+        if (!add.length) { unchanged++; continue; }
+        const envios = [...have.values(), ...add.map(({ link, ...e }) => e)]
+          .sort((a, b) => String(a.sentAt || '').localeCompare(String(b.sentAt || ''))).slice(-30);
+        const last = [...g.byOrder.values()].sort((a, b) => String(a.sentAt || '').localeCompare(String(b.sentAt || ''))).pop();
+        const upd = { paygoldEnvios: envios };
+        if (!data.paygoldLastSent && last) { const { link, ...l } = last; upd.paygoldLastSent = l; }
+        if (!data.paygoldLink && last && last.link) upd.paygoldLink = last.link;
+        if (!data.paygoldStatus || data.paygoldStatus === 'pendiente') upd.paygoldStatus = 'enlace_enviado';
+        await ref.update(upd);
+        updated++;
+      }
+      await audit(d.db, actor, 'sync_mesachef_links', 'mesachef', null, { updated, unchanged, missing });
+      return { ok: true, reservations: groups.size, updated, unchanged, missing };
+    },
+
     // Pausar o reanudar PayGold por hotel y aplicación
     controlSetSwitch: async request => {
       const d = deps();
@@ -360,4 +407,5 @@ exports.controlSetPaymentScopes = onCall(options, handlers.controlSetPaymentScop
 exports.controlSetSwitch = onCall(options, handlers.controlSetSwitch);
 exports.controlInviteExternalUser = onCall(options, handlers.controlInviteExternalUser);
 exports.controlCancelInvite = onCall(options, handlers.controlCancelInvite);
+exports.controlSyncMesaChefLinks = onCall(options, handlers.controlSyncMesaChefLinks);
 exports._test = { requireOwner, buildHandlers, ownerUids, isPayGoldEnabled, SCOPES, totpAt, matchTotp, base32Decode };

@@ -142,3 +142,4 @@ exports.controlSetPaymentScopes = controlTotal.controlSetPaymentScopes;
 exports.controlSetSwitch = controlTotal.controlSetSwitch;
 exports.controlInviteExternalUser = controlTotal.controlInviteExternalUser;
 exports.controlCancelInvite = controlTotal.controlCancelInvite;
+exports.controlSyncMesaChefLinks = controlTotal.controlSyncMesaChefLinks;

@@ -89,6 +89,8 @@ form.invite input,form.invite select{padding:8px 10px;border:1px solid #aab9c2;b
     <table><thead><tr><th>Persona</th><th>Perfil</th><th>Permisos de cobro</th><th></th></tr></thead><tbody id="nexusRows"></tbody></table></section>
 
   <section class="card" data-panel="links" hidden><h2>Últimos enlaces generados</h2>
+    <p class="muted" style="margin:.25rem 0 .5rem">¿Enlaces de MesaChef enviados antes del panel de pagos? Pulsa una vez para que aparezcan en sus fichas. Solo escribe en las reservas a las que les falte algún enlace.
+      <button type="button" id="btnSyncMesaChef">Sincronizar enlaces con MesaChef</button></p>
     <input class="filter" id="findLink" placeholder="Buscar por referencia, pedido o usuario">
     <table><thead><tr><th>Fecha</th><th>Hotel / App</th><th>Referencia</th><th>Pedido Redsys</th><th>Importe</th><th>Estado</th><th>Generado por</th></tr></thead><tbody id="linkRows"></tbody></table></section>
 
@@ -123,6 +125,13 @@ function note(t,err){const n=$('notice');n.textContent=t;n.className=err?'err':'
 const SKEY='nexus_control_session';
 function panelSession(){try{const v=JSON.parse(sessionStorage.getItem(SKEY)||'null');return v&&v.expiresAt>Date.now()?v.controlSession:null;}catch(_){return null;}}
 async function call(name,payload){return (await firebase.app().functions('us-central1').httpsCallable(name)(payload||{})).data;}
+document.addEventListener('click',async e=>{
+  if(!e.target||e.target.id!=='btnSyncMesaChef')return;
+  const b=e.target;b.disabled=true;b.textContent='Sincronizando…';
+  try{const r=await api('controlSyncMesaChefLinks',{});note(`Listo: ${r.updated} reservas actualizadas, ${r.unchanged} ya estaban al día${r.missing?`, ${r.missing} no encontradas`:''}.`);}
+  catch(err){note('No se pudo sincronizar: '+(err.message||err),true);}
+  finally{b.disabled=false;b.textContent='Sincronizar enlaces con MesaChef';}
+});
 async function api(name,payload){
   try{return await call(name,{...(payload||{}),controlSession:panelSession()});}
   catch(e){if(String(e.message||'').includes('MFA_REQUIRED')){sessionStorage.removeItem(SKEY);$('panel').hidden=true;await askCode();throw new Error('Sesión del panel caducada: introduce de nuevo el código.');}throw e;}
