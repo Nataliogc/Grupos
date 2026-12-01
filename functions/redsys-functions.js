@@ -328,6 +328,31 @@ const createPayGold = onRequest(
 );
 
 /**
+ * Guarda el aviso rechazado (firmado por Redsys) en paygold_webhook_rejected
+ * para poder revisarlo y reenviarlo tal cual una vez corregido. Una sola
+ * escritura y solo cuando hay rechazo; nunca interrumpe la respuesta.
+ */
+async function keepRejectedNotification(body, status, message) {
+    try {
+        const params = body?.Ds_MerchantParameters || body?.DS_MERCHANTPARAMETERS;
+        const signature = body?.Ds_Signature || body?.DS_SIGNATURE;
+        if (!params || !signature) return;
+        let orderId = "";
+        try { orderId = String(JSON.parse(Buffer.from(String(params), "base64").toString("utf8")).Ds_Order || ""); } catch (_) {}
+        const id = `${orderId || "sin-pedido"}_${Date.now()}`.replace(/[^A-Za-z0-9_-]/g, "");
+        await db.collection("paygold_webhook_rejected").doc(id).set({
+            orderId, status: status || 500, message: String(message || "").slice(0, 300),
+            Ds_SignatureVersion: body.Ds_SignatureVersion || "HMAC_SHA256_V1",
+            Ds_MerchantParameters: String(params), Ds_Signature: String(signature),
+            receivedAt: new Date().toISOString(), resolved: false
+        });
+        logger.error(`[Redsys Webhook] Aviso RECHAZADO (${status}) del pedido ${orderId}: ${message}. Guardado en paygold_webhook_rejected/${id}`);
+    } catch (e) {
+        logger.error("[Redsys Webhook] No se pudo guardar el aviso rechazado:", e?.message);
+    }
+}
+
+/**
  * Webhook Oficial de Notificación Online de Redsys para Cumbria Spa & Hotel
  * URL fija inalterada: https://redsyswebhook-nls6pa6unq-uc.a.run.app
  */
@@ -361,10 +386,12 @@ const redsysWebhook = onRequest(
                 logger
             });
 
+            if ((result.status || 200) !== 200) await keepRejectedNotification(req.body, result.status, result.message);
             return res.status(result.status || 200).send(result.message || "OK");
 
         } catch (error) {
             logger.error("[Redsys Webhook] Error procesando notificación:", error);
+            await keepRejectedNotification(req.body, 500, error?.message);
             return res.status(500).send("Error interno procesando notificación.");
         }
     }

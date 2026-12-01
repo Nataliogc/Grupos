@@ -337,3 +337,31 @@ test('Grandes Eventos: pedido con EVENT (309835EVENT1); restaurante y salones si
   assert.equal(f({ referenceId: 'EVT-654321', app: 'mesachef', modulo: 'mesachef', attempt: 1 }), '654321MESA01');
   assert.equal(f({ referenceId: 'RES-029013', app: 'mesachef', modulo: 'mesachef', attempt: 1 }), '029013MESA01');
 });
+test('aviso real 1002GRP40701: metadatos con acento en ISO-8859-1 (Garant%EDa) no rechazan el pago', async t => {
+  const { parseMerchantData } = require('../functions/redsys-core/core/webhook-handler');
+  const real = '%7B%22app%22%3A%22grupos%22%2C%22referenceId%22%3A%2281407%22%2C%22groupId%22%3A%2281407%22%2C%22hotel%22%3A%22cumbria%22%2C%22concept%22%3A%22Reserva+81407+-+1er+Pago+Garant%EDa+%2830.00+pct%29%22%2C%22createdAt%22%3A%222026-11-30T09%3A58%3A22.633Z%22%7D';
+  const meta = parseMerchantData(real);
+  assert.equal(meta.app, 'grupos');
+  assert.equal(meta.referenceId, '81407');
+  assert.equal(meta.concept, 'Reserva 81407 - 1er Pago Garantía (30.00 pct)');
+  assert.equal(parseMerchantData('%7B%22c%22%3A%22Garant%C3%ADa%22%7D').c, 'Garantía');
+  assert.equal(parseMerchantData('{"c":"Garant\\u00eda"}').c, 'Garantía');
+  assert.equal(parseMerchantData('basura%ZZ'), null);
+  t.mock.method(HOTELS.cumbria, 'getSecretKey', () => key);
+  const f = fixture('1002GRP40701');
+  const ok = await f.notify({ Ds_MerchantData: real.replace('81407', 'GRP-5432').replace('81407', 'GRP-5432') });
+  assert.equal(ok.status, 200);
+  assert.equal(f.deliveries(), 1);
+  const g = fixture('1003GRP40701');
+  assert.equal((await g.notify({ Ds_MerchantData: 'basura%ZZ' })).status, 200);
+});
+test('los enlaces nuevos envían metadatos solo en ASCII y legibles al volver', () => {
+  const { toAsciiJson } = require('../functions/redsys');
+  const { parseMerchantData } = require('../functions/redsys-core/core/webhook-handler');
+  const out = toAsciiJson({ app:'grupos', concept:'1er Pago Garantía – ñ €' });
+  assert.match(out, /^[\x00-\x7e]*$/);
+  assert.equal(parseMerchantData(out).concept, '1er Pago Garantía – ñ €');
+  const long = toAsciiJson({ app:'grupos', concept:'á'.repeat(300) });
+  assert.ok(long.length <= 1024);
+  assert.equal(parseMerchantData(long).app, 'grupos');
+});

@@ -207,6 +207,21 @@ function sanitizeRedsysText(text) {
 }
 
 /**
+ * JSON con caracteres no ASCII escapados (\uXXXX), máx. 1024 caracteres sin
+ * cortar el JSON: si no cabe, se acorta el concepto.
+ */
+function toAsciiJson(obj) {
+    const enc = o => JSON.stringify(o).replace(/[\u007f-￿]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+    let concept = String(obj.concept || "");
+    let out = enc(obj);
+    while (out.length > 1024 && concept) {
+        concept = concept.slice(0, -10);
+        out = enc({ ...obj, concept });
+    }
+    return out;
+}
+
+/**
  * Tabla de descripción de errores frecuentes de Redsys / PayGold
  */
 function getErrorMessage(code) {
@@ -288,7 +303,7 @@ async function createPayGoldRequest(options) {
     }
 
     // Metadatos para correlación multi-aplicación (Nexus Groups, MesaChef, Spa)
-    const sanitizedConcept = sanitizeRedsysText(options.concept || "");
+    const sanitizedConcept = sanitizeRedsysText(options.concept || "").slice(0, 300);
     const metaDataObj = {
         app: options.app || "grupos",
         referenceId: options.referenceId || options.groupId || options.reservaId || "",
@@ -297,7 +312,9 @@ async function createPayGoldRequest(options) {
         concept: sanitizedConcept,
         createdAt: new Date().toISOString()
     };
-    merchantParams.DS_MERCHANT_MERCHANTDATA = JSON.stringify(metaDataObj).substring(0, 1024);
+    // Solo ASCII: Redsys devuelve los acentos en ISO-8859-1 (ej. %ED) y eso
+    // rompía la lectura del aviso de pago. "í" vuelve como "í" al leerlo.
+    merchantParams.DS_MERCHANT_MERCHANTDATA = toAsciiJson(metaDataObj);
 
     // Lo que ve el cliente (email, SMS, página de pago y panel del banco): nombre del hotel, no de la app
     const clientBrand = options.app === "spa" ? "Cumbria Bienestar" : (config.name || "Hotel");
@@ -437,5 +454,6 @@ module.exports = {
     signPayload,
     decodeAndVerifyResponse,
     getErrorMessage,
-    createPayGoldRequest
+    createPayGoldRequest,
+    toAsciiJson
 };

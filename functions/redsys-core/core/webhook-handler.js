@@ -39,6 +39,33 @@ const {
 } = require('./transaction-store');
 
 /**
+ * Lee Ds_MerchantData tal como llega de Redsys: JSON plano, codificado en
+ * UTF-8 o codificado en ISO-8859-1 con '+' como espacio. Devuelve null si no
+ * es un objeto legible (nunca lanza).
+ */
+function parseMerchantData(raw) {
+  if (raw && typeof raw === 'object') return raw;
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  const asObject = text => {
+    try { const v = JSON.parse(text); return v && typeof v === 'object' ? v : null; } catch (_) { return null; }
+  };
+  const form = raw.replace(/\+/g, ' ');
+  const candidates = [
+    () => raw,
+    () => decodeURIComponent(form),
+    () => form.replace(/%([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))),
+    () => decodeURIComponent(raw)
+  ];
+  for (const get of candidates) {
+    let text;
+    try { text = get(); } catch (_) { continue; }
+    const obj = asObject(text);
+    if (obj) return obj;
+  }
+  return null;
+}
+
+/**
  * Procesa la notificación HTTP POST recibida de Redsys
  */
 async function processRedsysNotification({
@@ -117,15 +144,13 @@ async function processRedsysNotification({
   logger.info(`[Redsys Webhook] Transacción ${orderId} validada para ${hotelConfig.name}. Resultado: ${responseCode} (${bankEval.description})`);
 
   // 5. Extraer metadatos enviados previamente en DS_MERCHANT_MERCHANTDATA
-  let metadata = null;
+  // Redsys devuelve estos datos codificados como formulario y en ISO-8859-1
+  // (ej. "Garant%EDa"): no deben rechazar nunca un pago ya firmado y cobrado.
+  // Si no se pueden leer, el pedido se identifica por su registro guardado.
   const rawMeta = params.Ds_MerchantData || params.DS_MERCHANT_MERCHANTDATA;
-  if (rawMeta) {
-    try {
-      metadata = JSON.parse(decodeURIComponent(rawMeta));
-    } catch (_) {
-      try { metadata = JSON.parse(rawMeta); } catch (__) { return {status:400, message:'Metadatos incorrectos'}; }
-    }
-  }
+  const metadata = parseMerchantData(rawMeta);
+  if (rawMeta && !metadata)
+    logger.warn(`[Redsys Webhook] Metadatos ilegibles en ${orderId}; se usa el pedido registrado.`);
 
   // 6. Enrutamiento por prefijo, orden y metadatos
   let route = resolveRoute({
@@ -247,5 +272,6 @@ async function processRedsysNotification({
 }
 
 module.exports = {
-  processRedsysNotification
+  processRedsysNotification,
+  parseMerchantData
 };
