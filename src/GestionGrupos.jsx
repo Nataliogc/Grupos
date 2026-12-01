@@ -30563,10 +30563,16 @@ const base =
               const pgPedido = record["PayGold_UltimoPedido"] || "";
               const pgAuth = record["PayGold_UltimaAutorizacion"] || "";
               const pgError = record["PayGold_UltimoError"] || "";
+              const pgEur = (n) => (Number(n) || 0).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+              const pgFecha = (d) => { if (!d) return '—'; const t = new Date(d); return isNaN(t) ? String(d) : t.toLocaleDateString('es-ES'); };
+              const pgPlan = Array.isArray(paySummary.plan) ? paySummary.plan.filter(t => (parseFloat(t.amount) || 0) > 0) : [];
+              const pgReserva = record["Reserva"] || record["Nº Reserva"] || record["Localizador"] || "";
+              const pgLlegada = record["Entrada"] || record["Llegada"] || record["Fecha_Llegada"] || record["Fecha Llegada"] || "";
+              const pgSalida = record["Salida"] || record["Fecha_Salida"] || record["Fecha Salida"] || "";
 
               return (
                 <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-[160] p-4 animate-fade-in">
-                  <div className="bg-white rounded-3xl shadow-2xl max-w-xl w-full flex flex-col overflow-hidden border border-slate-200">
+                  <div className="bg-white rounded-3xl shadow-2xl max-w-6xl w-full flex flex-col overflow-hidden border border-slate-200">
                     {/* Header */}
                     <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
                       <div className="flex items-center gap-3">
@@ -30605,24 +30611,63 @@ const base =
                         </div>
                       )}
 
-                      <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 grid grid-cols-2 gap-3 text-xs">
-                        <div>
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Grupo</span>
-                          <span className="font-black text-slate-800 truncate block">{selectedGroupFicha.name || 'Sin nombre'}</span>
-                          <div className="flex items-center gap-1.5 mt-0.5">
-                            <span className="text-[10px] text-slate-500 font-bold uppercase">Nº Pedido Redsys:</span>
-                            <span className="text-[10px] text-amber-700 font-mono font-black bg-amber-100/70 px-1.5 py-0.5 rounded">{pgPedido ? `Último: ${pgPedido}` : "Se asigna al generar"}</span>
+                      <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 text-xs">
+                        <div className="flex items-baseline justify-between gap-3 mb-3">
+                          <div className="min-w-0">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Grupo</span>
+                            <span className="font-black text-slate-800 text-sm truncate block">{selectedGroupFicha.name || 'Sin nombre'}</span>
+                          </div>
+                          <div className="flex flex-wrap justify-end gap-x-4 gap-y-1 text-[10px] text-slate-500">
+                            {pgReserva && <span className="whitespace-nowrap">Reserva: <b className="text-slate-700">{pgReserva}</b></span>}
+                            {(pgLlegada || pgSalida) && <span className="whitespace-nowrap">Estancia: <b className="text-slate-700">{pgFecha(pgLlegada)} → {pgFecha(pgSalida)}</b></span>}
+                            <span className="whitespace-nowrap">Hotel: <b className="text-slate-700">{hotelLabel}</b></span>
+                            <span className="whitespace-nowrap">Nº pedido Redsys: <b className="text-slate-700">se asigna al generar</b></span>
                           </div>
                         </div>
-                        <div className="text-right">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Pendiente (según Plan de Pagos)</span>
-                          <span className="font-black text-emerald-700 block text-sm">
-                            {paySummary.pendingTotal.toFixed(2)} €
-                          </span>
-                          <span className="text-[10px] text-slate-500">
-                            Total: {paySummary.total.toFixed(2)} € · Ya pagado: {paySummary.paid.toFixed(2)} €
-                          </span>
+                        <div className="grid grid-cols-3 gap-2 text-center">
+                          <div className="bg-white rounded-xl border border-slate-200 py-2">
+                            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block">Total grupo</span>
+                            <span className="font-black text-slate-800 text-sm whitespace-nowrap">{pgEur(paySummary.total)}</span>
+                          </div>
+                          <div className="bg-white rounded-xl border border-slate-200 py-2">
+                            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block">Ya pagado</span>
+                            <span className="font-black text-slate-800 text-sm whitespace-nowrap">{pgEur(paySummary.paid)}</span>
+                          </div>
+                          <div className="bg-emerald-50 rounded-xl border border-emerald-200 py-2">
+                            <span className="text-[9px] font-bold uppercase tracking-wider text-emerald-700 block">Pendiente</span>
+                            <span className="font-black text-emerald-700 text-sm whitespace-nowrap">{pgEur(paySummary.pendingTotal)}</span>
+                          </div>
                         </div>
+                        {pgPlan.length > 0 && (
+                          <div className="mt-3">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Plan de pagos</span>
+                            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                              <table className="w-full text-[11px]">
+                                <thead className="bg-slate-100 text-slate-500 text-[9px] uppercase tracking-wider">
+                                  <tr><th className="text-left px-3 py-1.5">Tramo</th><th className="text-right px-3 py-1.5">%</th><th className="text-left px-3 py-1.5">Fecha prevista</th><th className="text-right px-3 py-1.5">Importe</th><th className="text-left px-3 py-1.5">Estado</th></tr>
+                                </thead>
+                                <tbody>
+                                  {pgPlan.map((t, i) => {
+                                    const cobrado = t.status === 'Cobrado' || t.status === 'Pagado';
+                                    const esSiguiente = !cobrado && pgPlan.findIndex(x => !(x.status === 'Cobrado' || x.status === 'Pagado')) === i;
+                                    return (
+                                      <tr key={i} className={`border-t border-slate-100 ${esSiguiente ? 'bg-amber-50/60' : ''}`}>
+                                        <td className="px-3 py-1.5 font-bold text-slate-700">{t.label || `Tramo ${i + 1}`}</td>
+                                        <td className="px-3 py-1.5 text-right text-slate-500">{t.percent ? `${t.percent}%` : '—'}</td>
+                                        <td className="px-3 py-1.5 text-slate-600">{pgFecha(t.date)}</td>
+                                        <td className="px-3 py-1.5 text-right font-black text-slate-800 whitespace-nowrap">{pgEur(t.amount)}</td>
+                                        <td className="px-3 py-1.5">{cobrado
+                                          ? <span className="text-emerald-700 font-bold">✓ Cobrado</span>
+                                          : esSiguiente ? <span className="text-amber-700 font-bold">Siguiente a cobrar</span>
+                                          : <span className="text-slate-500">Pendiente</span>}</td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       {(pgEstado === "PENDIENTE" || pgEstado === "PAGADO" || pgEstado === "COBRADO" || pgEstado === "DENEGADO") && (
@@ -30639,11 +30684,11 @@ const base =
                                 ? "✓ Último PayGold: Pagado"
                                 : pgEstado === "DENEGADO"
                                   ? "✕ Último PayGold: Denegado"
-                                  : "📤 Último PayGold: Enviado (Pendiente de cobro)"}
+                                  : "📤 Ya hay un enlace enviado pendiente de cobro"}
                             </span>
                             <span className="text-[11px]">
-                              {pgImporte > 0 ? `Importe: ${pgImporte.toFixed(2)} €` : ""}
-                              {pgPedido ? ` · Pedido: ${pgPedido}` : ""}
+                              {pgPedido ? `Pedido ${pgPedido}` : ""}
+                              {pgImporte > 0 ? ` · ${pgEur(pgImporte)}` : ""}
                               {pgAuth ? ` · Aut: ${pgAuth}` : ""}
                               {pgEstado === "DENEGADO" && pgError ? ` · ${pgError}` : ""}
                             </span>
@@ -30651,7 +30696,7 @@ const base =
                         </div>
                       )}
 
-                      <div className="grid md:grid-cols-2 gap-6 items-start">
+                      <div className="grid lg:grid-cols-[1.25fr_1fr] gap-6 items-start">
                       <div>
                         <label className="text-[11px] font-black uppercase tracking-wider text-slate-700 block mb-2">
                           Importe a Cobrar
@@ -30667,22 +30712,22 @@ const base =
                               }`}
                               onClick={() => setPayGoldSelectedOption(opt.id)}
                             >
-                              <div className="flex items-center gap-2.5">
+                              <div className="flex items-center gap-2.5 min-w-0">
                                 <input
                                   type="radio"
                                   name="paygold_amount_opt"
                                   checked={payGoldSelectedOption === opt.id}
                                   onChange={() => setPayGoldSelectedOption(opt.id)}
-                                  className="text-amber-500 focus:ring-amber-500"
+                                  className="text-amber-500 focus:ring-amber-500 shrink-0"
                                 />
-                                <div>
-                                  <span className="text-xs font-bold text-slate-800 block">{opt.label}</span>
-                                  <span className="text-[10px] text-slate-500">{opt.description}</span>
+                                <div className="min-w-0">
+                                  <span className="text-xs font-bold text-slate-800 block">{String(opt.label || '').replace(/\s*\(\d+([.,]\d+)?\s*€\)/, '')}</span>
+                                  <span className="text-[10px] text-slate-500 block">{String(opt.description || '').replace(/:\s*\d+([.,]\d+)?\s*€/, '')}</span>
                                 </div>
                               </div>
                               {opt.amount > 0 && (
-                                <span className="text-sm font-black text-slate-900 font-mono">
-                                  {opt.amount.toFixed(2)} €
+                                <span className="text-sm font-black text-slate-900 whitespace-nowrap shrink-0 pl-3">
+                                  {pgEur(opt.amount)}
                                 </span>
                               )}
                             </label>
