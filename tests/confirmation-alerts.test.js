@@ -10,6 +10,7 @@ function evaluateReleaseAlert(options = {}) {
   const releaseBlock = source.slice(start, end);
 
   const ctx = {
+    isBudget: false,
     isConfirmed: false,
     g: { Com_Vencimiento_Rel: '2026-10-08' },
     startOfToday: new Date('2026-10-05T00:00:00'),
@@ -31,6 +32,7 @@ test('avisa del plazo de confirmacion proximo o vencido', () => {
 });
 
 test('no avisa de reservas confirmadas, sin plazo o con plazo lejano', () => {
+  assert.equal(evaluateReleaseAlert({ isBudget: true }).length, 0);
   assert.equal(evaluateReleaseAlert({ isConfirmed: true }).length, 0);
   assert.equal(evaluateReleaseAlert({ g: {} }).length, 0);
   assert.equal(evaluateReleaseAlert({ g: { Com_Vencimiento_Rel: '2026-10-25' } }).length, 0);
@@ -53,7 +55,7 @@ test('the confirmation deadline today generates a clear alert', () => {
 test('a tentative group segment is not mistaken for confirmed', () => {
   const start = source.indexOf('          const isTentative =');
   const end = source.indexOf('          const fin =', start);
-  const ctx = { status: 'TENTATIVA GRUPO TANTEO' };
+  const ctx = { isBudget: false, status: 'TENTATIVA GRUPO TANTEO' };
   vm.runInNewContext(source.slice(start, end) + '\nthis.confirmed = isConfirmed; this.tentative = isTentative;', ctx);
   assert.equal(ctx.confirmed, false);
   assert.equal(ctx.tentative, true);

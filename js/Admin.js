@@ -209,6 +209,13 @@ var getGroupFinancialInfo = function getGroupFinancialInfo(g) {
     allMilestonesCobrado: allMilestonesCobrado
   };
 };
+var isDashboardBudget = function isDashboardBudget(g) {
+  return g.isBudget === true || [g.Reserva, g.Com_Id, g.uid, g.id].some(function (id) {
+    return /^PRES-/i.test(String(id || "").trim());
+  }) || [g.Estado, g.Com_Estado_Interno, g["Segment."]].some(function (state) {
+    return /PRESUP/i.test(state || "");
+  });
+};
 var Dashboard = function Dashboard(_ref) {
   var _internalReportModal$, _internalReportModal$2, _internalReportModal$3, _internalReportModal$4, _internalReportModal$5;
   var arrivals = _ref.arrivals,
@@ -583,6 +590,7 @@ var Dashboard = function Dashboard(_ref) {
           return;
         }
       }
+      var isBudget = isDashboardBudget(g);
       var status = ((g.Com_Estado_Interno || g["Segment."] || "") + " " + (g.Estado || "")).toUpperCase();
       var isCancelled = ["CANCEL", "ANUL", "BAJA", "DESESTIMADO", "GASTOS", "DESGLOSADO"].some(function (s) {
         return status.includes(s);
@@ -596,7 +604,7 @@ var Dashboard = function Dashboard(_ref) {
       var daysToArrival = Math.round((entryDay - startOfToday) / (1000 * 60 * 60 * 24));
       // Solo alertas con menos de 20 días de aviso (días para la llegada < 20)
       if (daysToArrival >= 20) return;
-      var isTentative = status.includes("BLOQ") || status.includes("OPCI") || status.includes("TENTAT") || status.includes("TANTEO");
+      var isTentative = isBudget || status.includes("BLOQ") || status.includes("OPCI") || status.includes("TENTAT") || status.includes("TANTEO");
       var isConfirmed = !isTentative && (status.includes("CONFIRM") || status.includes("OK") || status.includes("GARANT") || status.includes("RESERVA") || status.includes("GRUPO"));
       var fin = getGroupFinancialInfo(g);
       var totalAmt = fin.total;
@@ -606,7 +614,7 @@ var Dashboard = function Dashboard(_ref) {
       var isCredito = _isCreditoGroup(g);
 
       // 1. Financial (ignorar si es crédito)
-      if (!isCredito && (isConfirmed || isTentative) && pending > 0.1) {
+      if (!isBudget && !isCredito && (isConfirmed || isTentative) && pending > 0.1) {
         try {
           var notice = getPaymentNotice(g, startOfToday);
           if (notice && notice.days <= 5) hasAlert = true;
@@ -615,7 +623,7 @@ var Dashboard = function Dashboard(_ref) {
 
       // 2. Release (sólo para reservas NO confirmadas y que no sean crédito)
       var dRel = parseDate(g.Com_Vencimiento_Rel);
-      if (!hasAlert && !isConfirmed && !isCredito && pending > 0.1 && dRel && dRel <= fiveDaysFromNow) {
+      if (!hasAlert && !isBudget && !isConfirmed && !isCredito && pending > 0.1 && dRel && dRel <= fiveDaysFromNow) {
         hasAlert = true;
       }
 
@@ -666,6 +674,7 @@ var Dashboard = function Dashboard(_ref) {
       var resId = String(g.Reserva || g.Com_Id || g.id || "").trim();
       if (!resId || seenReservas.has(resId)) return;
       seenReservas.add(resId);
+      var isBudget = isDashboardBudget(g);
       var status = ((g.Com_Estado_Interno || g["Segment."] || "") + " " + (g.Estado || "")).toUpperCase();
       var isCancelled = ["CANCEL", "ANUL", "BAJA", "DESESTIMADO", "GASTOS", "DESGLOSADO", "CADUC"].some(function (s) {
         return status.includes(s);
@@ -679,7 +688,7 @@ var Dashboard = function Dashboard(_ref) {
       var daysToArrival = Math.round((entryDay - startOfToday) / (1000 * 60 * 60 * 24));
       // Solo alertas con menos de 20 días de aviso (días a la llegada < 20)
       if (daysToArrival >= 20) return;
-      var isTentative = status.includes("BLOQ") || status.includes("OPCI") || status.includes("TENTAT") || status.includes("TANTEO");
+      var isTentative = isBudget || status.includes("BLOQ") || status.includes("OPCI") || status.includes("TENTAT") || status.includes("TANTEO");
       var isConfirmed = !isTentative && (status.includes("CONF") || status.includes("OK") || status.includes("GARANT") || status.includes("RESERVA") || status.includes("GRUPO"));
       var fin = getGroupFinancialInfo(g);
       var pending = fin.pending;
@@ -689,7 +698,7 @@ var Dashboard = function Dashboard(_ref) {
       var groupAlerts = [];
 
       // 1. Alertas Financieras (ignorar si es crédito)
-      if (!isCredito && (isConfirmed || isTentative) && pending > 0.1) {
+      if (!isBudget && !isCredito && (isConfirmed || isTentative) && pending > 0.1) {
         try {
           var notice = getPaymentNotice(g, startOfToday);
           if (notice && notice.days <= 5) {
@@ -708,7 +717,7 @@ var Dashboard = function Dashboard(_ref) {
       }
 
       // 2. Release / Plazo de Confirmación (independiente del saldo y forma de pago)
-      if (!isConfirmed) {
+      if (!isBudget && !isConfirmed) {
         var dRel = parseDate(g.Com_Vencimiento_Rel);
         if (dRel && dRel <= fiveDaysFromNow) {
           var diffTime = dRel - startOfToday;
@@ -733,11 +742,11 @@ var Dashboard = function Dashboard(_ref) {
         var urgency = _diffDays <= 7 ? "danger" : _diffDays <= 14 ? "warning" : "info";
         groupAlerts.push({
           categoryKey: "tentative",
-          categoryName: "Tentativa",
+          categoryName: isBudget ? "Presupuesto" : "Tentativa",
           icon: "calendar-clock",
-          label: _diffDays <= 7 ? "Llegada Crítica" : _diffDays <= 14 ? "Confirmar Pronto" : "Confirmar Antes de Plazo",
-          detail: "Entrada en ".concat(_diffDays, " d\xEDa").concat(_diffDays !== 1 ? 's' : '', " (").concat(formatDate(entryDate), ") \u2014 a\xFAn en Tentativa"),
-          text: "Entrada en ".concat(_diffDays, " d\xEDa").concat(_diffDays !== 1 ? 's' : '', " (").concat(formatDate(entryDate), ") \u2014 a\xFAn en Tentativa"),
+          label: isBudget ? "Presupuesto" : _diffDays <= 7 ? "Llegada Crítica" : _diffDays <= 14 ? "Confirmar Pronto" : "Confirmar Antes de Plazo",
+          detail: "Entrada en ".concat(_diffDays, " d\xEDa").concat(_diffDays !== 1 ? 's' : '', " (").concat(formatDate(entryDate), ") \u2014 ").concat(isBudget ? "Presupuesto pendiente" : "aún en Tentativa"),
+          text: "Entrada en ".concat(_diffDays, " d\xEDa").concat(_diffDays !== 1 ? 's' : '', " (").concat(formatDate(entryDate), ") \u2014 ").concat(isBudget ? "Presupuesto pendiente" : "aún en Tentativa"),
           type: urgency,
           priority: 3
         });
@@ -3526,7 +3535,7 @@ var Dashboard = function Dashboard(_ref) {
     className: "text-center py-12"
   }, /*#__PURE__*/React.createElement("p", {
     className: "text-[9px] font-black text-slate-300 uppercase tracking-[0.5em]"
-  }, "Nexus Gold Edition V2.5.168 \u2022 System Normal \u2022 Refreshed at", " ", new Date().toLocaleTimeString())));
+  }, "Nexus Gold Edition V2.5.169 \u2022 System Normal \u2022 Refreshed at", " ", new Date().toLocaleTimeString())));
 };
 var GroupsManager = function GroupsManager(_ref7) {
   var data = _ref7.data,

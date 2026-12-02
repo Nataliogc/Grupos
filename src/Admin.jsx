@@ -186,6 +186,11 @@
 
 
 
+    const isDashboardBudget = (g) =>
+      g.isBudget === true ||
+      [g.Reserva, g.Com_Id, g.uid, g.id].some(id => /^PRES-/i.test(String(id || "").trim())) ||
+      [g.Estado, g.Com_Estado_Interno, g["Segment."]].some(state => /PRESUP/i.test(state || ""));
+
     const Dashboard = ({
       arrivals,
       stats,
@@ -530,6 +535,7 @@
               return;
             }
           }
+          const isBudget = isDashboardBudget(g);
           const status = ((g.Com_Estado_Interno || g["Segment."] || "") + " " + (g.Estado || "")).toUpperCase();
           const isCancelled = ["CANCEL", "ANUL", "BAJA", "DESESTIMADO", "GASTOS", "DESGLOSADO"].some(s => status.includes(s)) || g.excludeFromStatistics === true;
           const departureDate = parseDate(g.Salida || g.Entrada);
@@ -544,7 +550,7 @@
           // Solo alertas con menos de 20 días de aviso (días para la llegada < 20)
           if (daysToArrival >= 20) return;
 
-          const isTentative = status.includes("BLOQ") || status.includes("OPCI") || status.includes("TENTAT") || status.includes("TANTEO");
+          const isTentative = isBudget || status.includes("BLOQ") || status.includes("OPCI") || status.includes("TENTAT") || status.includes("TANTEO");
           const isConfirmed = !isTentative && (status.includes("CONFIRM") || status.includes("OK") || status.includes("GARANT") || status.includes("RESERVA") || status.includes("GRUPO"));
 
           const fin = getGroupFinancialInfo(g);
@@ -557,7 +563,7 @@
           const isCredito = isCreditoGroup(g);
 
           // 1. Financial (ignorar si es crédito)
-          if (!isCredito && (isConfirmed || isTentative) && pending > 0.1) {
+          if (!isBudget && !isCredito && (isConfirmed || isTentative) && pending > 0.1) {
             try {
               const notice = getPaymentNotice(g, startOfToday);
               if (notice && notice.days <= 5) hasAlert = true;
@@ -566,7 +572,7 @@
 
           // 2. Release (sólo para reservas NO confirmadas y que no sean crédito)
           const dRel = parseDate(g.Com_Vencimiento_Rel);
-          if (!hasAlert && !isConfirmed && (!isCredito && pending > 0.1) && dRel && dRel <= fiveDaysFromNow) {
+          if (!hasAlert && !isBudget && !isConfirmed && (!isCredito && pending > 0.1) && dRel && dRel <= fiveDaysFromNow) {
             hasAlert = true;
           }
 
@@ -617,6 +623,7 @@
           const resId = String(g.Reserva || g.Com_Id || g.id || "").trim();
           if (!resId || seenReservas.has(resId)) return;
           seenReservas.add(resId);
+          const isBudget = isDashboardBudget(g);
           const status = ((g.Com_Estado_Interno || g["Segment."] || "") + " " + (g.Estado || "")).toUpperCase();
           const isCancelled = ["CANCEL", "ANUL", "BAJA", "DESESTIMADO", "GASTOS", "DESGLOSADO", "CADUC"].some(s => status.includes(s)) || g.excludeFromStatistics === true;
           
@@ -632,7 +639,7 @@
           // Solo alertas con menos de 20 días de aviso (días a la llegada < 20)
           if (daysToArrival >= 20) return;
 
-          const isTentative = status.includes("BLOQ") || status.includes("OPCI") || status.includes("TENTAT") || status.includes("TANTEO");
+          const isTentative = isBudget || status.includes("BLOQ") || status.includes("OPCI") || status.includes("TENTAT") || status.includes("TANTEO");
           const isConfirmed = !isTentative && (status.includes("CONF") || status.includes("OK") || status.includes("GARANT") || status.includes("RESERVA") || status.includes("GRUPO"));
 
           const fin = getGroupFinancialInfo(g);
@@ -643,7 +650,7 @@
           const groupAlerts = [];
 
           // 1. Alertas Financieras (ignorar si es crédito)
-          if (!isCredito && (isConfirmed || isTentative) && pending > 0.1) {
+          if (!isBudget && !isCredito && (isConfirmed || isTentative) && pending > 0.1) {
             try {
               const notice = getPaymentNotice(g, startOfToday);
               if (notice && notice.days <= 5) {
@@ -662,7 +669,7 @@
           }
 
           // 2. Release / Plazo de Confirmación (independiente del saldo y forma de pago)
-          if (!isConfirmed) {
+          if (!isBudget && !isConfirmed) {
             const dRel = parseDate(g.Com_Vencimiento_Rel);
             if (dRel && dRel <= fiveDaysFromNow) {
               const diffTime = dRel - startOfToday;
@@ -693,11 +700,11 @@
             const urgency = diffDays <= 7 ? "danger" : diffDays <= 14 ? "warning" : "info";
             groupAlerts.push({
               categoryKey: "tentative",
-              categoryName: "Tentativa",
+              categoryName: isBudget ? "Presupuesto" : "Tentativa",
               icon: "calendar-clock",
-              label: diffDays <= 7 ? "Llegada Crítica" : diffDays <= 14 ? "Confirmar Pronto" : "Confirmar Antes de Plazo",
-              detail: `Entrada en ${diffDays} día${diffDays !== 1 ? 's' : ''} (${formatDate(entryDate)}) — aún en Tentativa`,
-              text: `Entrada en ${diffDays} día${diffDays !== 1 ? 's' : ''} (${formatDate(entryDate)}) — aún en Tentativa`,
+              label: isBudget ? "Presupuesto" : diffDays <= 7 ? "Llegada Crítica" : diffDays <= 14 ? "Confirmar Pronto" : "Confirmar Antes de Plazo",
+              detail: `Entrada en ${diffDays} día${diffDays !== 1 ? 's' : ''} (${formatDate(entryDate)}) — ${isBudget ? "Presupuesto pendiente" : "aún en Tentativa"}`,
+              text: `Entrada en ${diffDays} día${diffDays !== 1 ? 's' : ''} (${formatDate(entryDate)}) — ${isBudget ? "Presupuesto pendiente" : "aún en Tentativa"}`,
               type: urgency,
               priority: 3
             });
@@ -3874,7 +3881,7 @@ ${comercial}`;
 
           <footer className="text-center py-12">
             <p className="text-[9px] font-black text-slate-300 uppercase tracking-[0.5em]">
-              Nexus Gold Edition V2.5.168 • System Normal • Refreshed at{" "}
+              Nexus Gold Edition V2.5.169 • System Normal • Refreshed at{" "}
               {new Date().toLocaleTimeString()}
             </p>
           </footer>
