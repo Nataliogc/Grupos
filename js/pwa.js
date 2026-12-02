@@ -66,6 +66,12 @@
             document.head.appendChild(themeMeta);
         }
 
+        if (!document.querySelector('meta[name="mobile-web-app-capable"]')) {
+            var mobileCap = document.createElement("meta");
+            mobileCap.name = "mobile-web-app-capable";
+            mobileCap.content = "yes";
+            document.head.appendChild(mobileCap);
+        }
         if (!document.querySelector('meta[name="apple-mobile-web-app-capable"]')) {
             var appleCap = document.createElement("meta");
             appleCap.name = "apple-mobile-web-app-capable";

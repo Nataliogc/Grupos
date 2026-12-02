@@ -22393,7 +22393,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
                     let baseTotal = grandTotal;
 
-                    if (grandTotal === 0) {
+                    if (roomList.length === 0) {
 
                       if (firstRec.total !== undefined && firstRec.total !== null && firstRec.total !== "") {
 
