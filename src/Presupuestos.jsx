@@ -6414,6 +6414,23 @@ ${emailContent}`;
         const isCumbria = hotelName.toLowerCase().includes("cumbria");
         const currentRooms = ROOM_TYPES[g.Hotel_Asignado] || [];
         const hotelKey = isCumbria ? 'cumbria' : 'guadiana';
+        const hotelCfg = (globalConfig && globalConfig[hotelKey]) || {};
+        const hotelDefaults = HOTEL_DEFAULTS[hotelKey] || {};
+        const hotelInfo = {
+          address: hotelCfg.address || hotelDefaults.address || '',
+          city: (hotelCfg.cp || hotelCfg.city) ? [hotelCfg.cp, hotelCfg.city].filter(Boolean).join(' - ') : (hotelDefaults.city || ''),
+          phone: hotelCfg.tel || hotelDefaults.phone || '',
+          email: hotelCfg.email || hotelDefaults.email || '',
+          web: hotelCfg.web || hotelDefaults.web || ''
+        };
+        const isConfirmationDoc = docMode === 'confirmacion';
+        const brandHex = g.includeBothHotels ? '#1e293b' : (isCumbria ? '#1e3a8a' : '#9a3412');
+        const docHotelLabel = g.includeBothHotels ? 'nuestros hoteles' : hotelName;
+        const getBoardFullName = (board) => {
+          const code = getBoardDisplayName(board);
+          const match = BOARD_TYPES.find(b => b.startsWith(code + ' ('));
+          return match ? match.slice(code.length + 2, -1) : '';
+        };
         const modeKey = docMode === 'confirmacion' ? 'confirmationClauses' : 'clauses';
         const groupKey = docMode === 'confirmacion' ? 'clauses_conf' : 'clauses';
         const documentPaymentPlan = normalizePaymentPlan(g.PaymentPlan_JSON, calculatedTotal, g);
@@ -6909,6 +6926,11 @@ ${emailContent}`;
                             </span>
                           )}
                         </p>
+                        {isConfirmationDoc && (
+                          <span className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[9px] print:text-[7px] font-black uppercase tracking-widest" style={{WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact'}}>
+                            <i className="fas fa-check-circle"></i> Reserva confirmada
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -6923,16 +6945,18 @@ ${emailContent}`;
                                 <p className="text-xs print:text-[10px] font-bold text-slate-800 uppercase">{g["Nombre del Grupo"]}</p>
                               </div>
                               <div className="space-y-0.5">
-                                <span className="text-[9px] print:text-[7px] font-black text-slate-400 uppercase tracking-widest block">Estancias</span>
-                                <p className="text-xs print:text-[10px] font-bold text-slate-800">{g.segments.length} fechas solicitadas</p>
+                                <span className="text-[9px] print:text-[7px] font-black text-slate-400 uppercase tracking-widest block">{g.segments.length === 1 ? 'Estancia' : `Estancias (${g.segments.length})`}</span>
+                                {g.segments.map((seg, i) => (
+                                  <p key={seg.id || i} className="text-xs print:text-[10px] font-bold text-slate-800 leading-tight">{formatDate(seg.in)} – {formatDate(seg.out)}</p>
+                                ))}
                               </div>
                               <div className="space-y-0.5">
                                 <span className="text-[9px] print:text-[7px] font-black text-slate-400 uppercase tracking-widest block">Total Pax</span>
                                 <p className="text-xs print:text-[10px] font-bold text-slate-800">{stats.totalPax} personas</p>
                               </div>
                               <div className="space-y-0.5">
-                                <span className="text-[9px] print:text-[7px] font-black text-slate-400 uppercase tracking-widest block">Referencia</span>
-                                <p className="text-xs print:text-[10px] font-bold text-slate-800">#{g.Reserva}</p>
+                                <span className="text-[9px] print:text-[7px] font-black text-slate-400 uppercase tracking-widest block">Habitaciones</span>
+                                <p className="text-xs print:text-[10px] font-bold text-slate-800">{stats.maxSimultaneous} hab. · {stats.roomNights} hab./noche</p>
                               </div>
                             </>
                           );
@@ -6953,8 +6977,8 @@ ${emailContent}`;
                           <p className="text-xs print:text-[10px] font-bold text-slate-800">{totalPax} personas</p>
                         </div>
                         <div className="space-y-0.5">
-                          <span className="text-[9px] print:text-[7px] font-black text-slate-400 uppercase tracking-widest">Reserva ID</span>
-                          <p className="text-xs print:text-[10px] font-bold text-slate-800">#{g.Reserva}</p>
+                          <span className="text-[9px] print:text-[7px] font-black text-slate-400 uppercase tracking-widest">Noches</span>
+                          <p className="text-xs print:text-[10px] font-bold text-slate-800">{dates.length} {dates.length === 1 ? 'noche' : 'noches'}</p>
                         </div>
                       </div>
                     )}
@@ -6987,6 +7011,14 @@ ${emailContent}`;
                         )}
                       </div>
                     )}
+
+                    <p className="quote-intro text-xs text-slate-600 leading-relaxed mb-5 print:mb-3">
+                      {isConfirmationDoc ? (
+                        <>Nos complace confirmar la reserva del grupo <strong className="text-slate-800">{g["Nombre del Grupo"]}</strong> en {docHotelLabel}, en las fechas y condiciones que se detallan a continuación.</>
+                      ) : (
+                        <>Gracias por su interés en {docHotelLabel}. Le presentamos nuestra propuesta para el grupo <strong className="text-slate-800">{g["Nombre del Grupo"]}</strong>, preparada según las fechas y la distribución solicitadas.</>
+                      )}
+                    </p>
 
                     {g.isMultiSegment && g.segments && g.segments.length > 0 && (
                       <div className="space-y-3 mb-6 print:mb-4">
@@ -7179,9 +7211,9 @@ ${emailContent}`;
                               <colgroup><col style={{width:'14%'}} /><col style={{width:'24%'}} /><col style={{width:'48%'}} /><col style={{width:'14%'}} /></colgroup>
                               <thead>
                                 <tr className="bg-slate-50 text-slate-500 font-black text-[10px] print:text-[8px] uppercase tracking-widest border-b border-slate-100">
-                                  <th className="px-3 py-2 print:py-1 print:px-2">Fecha (Servicio)</th>
+                                  <th className="px-3 py-2 print:py-1 print:px-2">Noche</th>
                                   <th className="px-3 py-2 print:py-1 print:px-2">Régimen</th>
-                                  <th className="px-3 py-2 print:py-1 print:px-2">Tipología Alojamiento</th>
+                                  <th className="px-3 py-2 print:py-1 print:px-2">Habitaciones · precio hab./noche</th>
                                   <th className="px-3 py-2 print:py-1 print:px-2 text-right">Subtotal</th>
                                 </tr>
                               </thead>
@@ -7257,8 +7289,10 @@ ${emailContent}`;
                                      return (
                                        <li key={type} className="text-slate-600 leading-snug">
                                          <div className="flex flex-wrap items-baseline gap-x-2">
-                                           <span>{currentCount}x {getRoomDisplayName(type)} {roomBoard && roomBoard !== boardTitle ? `(${getBoardDisplayName(roomBoard)})` : ''} ({formatNum(price)}€)</span>
+                                           <span className="text-slate-700">{currentCount} × {getRoomDisplayName(type)}{roomBoard && roomBoard !== boardTitle ? ` (${getBoardDisplayName(roomBoard)})` : ''}</span>
+                                           <span className="text-slate-400 tabular-nums whitespace-nowrap">a {formatNum(price)} €</span>
                                            {gratuities > 0 && <span className="text-emerald-700 font-bold text-[10px] whitespace-nowrap">({gratuities} gratis)</span>}
+                                           <span className="ml-auto text-slate-500 tabular-nums whitespace-nowrap">{formatNum(lineSubtotal)} €</span>
                                          </div>
                                        </li>
                                      );
@@ -7271,7 +7305,10 @@ ${emailContent}`;
                                    const roomRow = (
                                      <tr key={`${date}-base`} className="group hover:bg-slate-50/50">
                                        <td className="px-3 py-2 print:py-1 print:px-2 align-top font-bold text-slate-800">{formatDate(date)}</td>
-                                       <td className="px-3 py-2 print:py-1 print:px-2 align-top font-bold text-indigo-600">{boardTitle}</td>
+                                       <td className="px-3 py-2 print:py-1 print:px-2 align-top">
+                                         <span className="font-black" style={{color: brandHex}}>{getBoardDisplayName(boardTitle) || boardTitle}</span>
+                                         {getBoardFullName(boardTitle) && <span className="block text-[10px] text-slate-500 font-semibold">{getBoardFullName(boardTitle)}</span>}
+                                       </td>
                                        <td className="px-3 py-2 print:py-1 print:px-2">
                                          <ul className="text-[11px] print:text-[9px]">
                                            {roomListItems}
@@ -7334,18 +7371,18 @@ ${emailContent}`;
                                              <td className="px-6 py-3 print:py-1.5 print:px-3 text-right whitespace-nowrap">−{formatNum(commissionBreakdown.commissionDeduction)} €</td>
                                            </tr>
                                          )}
-                                         <tr className="quote-total-row">
-                                           <td colSpan="3" className="px-6 py-5 print:py-3 print:px-3 text-right uppercase tracking-[0.2em] text-xs print:text-[10px] font-black">Total presupuesto:</td>
-                                           <td className="px-6 py-5 print:py-3 print:px-3 text-right text-xl print:text-lg tabular-nums whitespace-nowrap" style={{fontWeight:800}}>{formatNum(net)} €</td>
+                                         <tr className="quote-total-row" style={{borderTop: `2px solid ${brandHex}`}}>
+                                           <td colSpan="3" className="px-6 py-5 print:py-3 print:px-3 text-right uppercase tracking-[0.2em] text-xs print:text-[10px] font-black">{isConfirmationDoc ? 'Total confirmado' : 'Total presupuesto'} <span className="normal-case tracking-normal font-semibold text-slate-400">(IVA incluido)</span>:</td>
+                                           <td className="px-6 py-5 print:py-3 print:px-3 text-right text-xl print:text-lg tabular-nums whitespace-nowrap" style={{fontWeight:800, color: brandHex}}>{formatNum(net)} €</td>
                                          </tr>
                                        </>
                                      );
                                    }
 
                                    return (
-                                     <tr className="quote-total-row">
-                                       <td colSpan="3" className="px-6 py-5 print:py-3 print:px-3 text-right uppercase tracking-[0.2em] text-xs print:text-[10px] font-black">Total presupuesto:</td>
-                                       <td className="px-6 py-5 print:py-3 print:px-3 text-right text-xl print:text-lg tabular-nums whitespace-nowrap" style={{fontWeight:800}}>{formatNum(calculatedTotal)} €</td>
+                                     <tr className="quote-total-row" style={{borderTop: `2px solid ${brandHex}`}}>
+                                       <td colSpan="3" className="px-6 py-5 print:py-3 print:px-3 text-right uppercase tracking-[0.2em] text-xs print:text-[10px] font-black">{isConfirmationDoc ? 'Total confirmado' : 'Total presupuesto'} <span className="normal-case tracking-normal font-semibold text-slate-400">(IVA incluido)</span>:</td>
+                                       <td className="px-6 py-5 print:py-3 print:px-3 text-right text-xl print:text-lg tabular-nums whitespace-nowrap" style={{fontWeight:800, color: brandHex}}>{formatNum(calculatedTotal)} €</td>
                                      </tr>
                                    );
                                  })()}
@@ -7593,10 +7630,27 @@ ${emailContent}`;
                         </div>
                       </div>
 
+                      {isConfirmationDoc && (
+                        <div className="quote-signatures grid grid-cols-2 gap-6 print:gap-4 mt-6 print:mt-3 break-inside-avoid">
+                          {['Conforme el cliente', `Por ${g.includeBothHotels ? 'el hotel' : hotelName}`].map(label => (
+                            <div key={label} className="border border-slate-200 rounded-xl p-3 h-24 print:h-[20mm] flex flex-col justify-between">
+                              <p className="text-[9px] print:text-[7px] font-black text-slate-500 uppercase tracking-widest">{label}</p>
+                              <p className="text-[9px] print:text-[7px] text-slate-400 border-t border-dashed border-slate-300 pt-1">Firma, sello y fecha</p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
                       <div className={`quote-footer pt-5 print:pt-3 border-t-2 ${isCumbria ? 'border-blue-900' : 'border-orange-600'} print:border-t flex items-end justify-between`}>
                         <div className="print:pl-2">
                           <p className="text-[9px] print:text-[7px] font-black text-slate-400 uppercase tracking-[0.2em] mb-1">Generado por</p>
                           <p className={`text-sm print:text-[10px] font-black ${isCumbria ? 'text-blue-900' : 'text-orange-800'}`}>{isCumbria ? "Dpto. Eventos Cumbria" : "Dpto. Grupos Sercotel Guadiana"}</p>
+                          <p className="text-[9px] print:text-[7px] text-slate-500 mt-0.5">
+                            {[hotelInfo.address, hotelInfo.city].filter(Boolean).join(' · ')}
+                          </p>
+                          <p className="text-[9px] print:text-[7px] text-slate-500">
+                            {[hotelInfo.phone && `Tel. ${hotelInfo.phone}`, hotelInfo.email, hotelInfo.web].filter(Boolean).join(' · ')}
+                          </p>
                           <p className="text-[9px] print:text-[7px] text-slate-400 italic mt-0.5">Este documento no tiene validez como factura</p>
                         </div>
                         <div className="text-right">
