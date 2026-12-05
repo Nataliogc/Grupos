@@ -1828,7 +1828,7 @@
                           const followUp = toLocalDay(budget.Com_Seguimiento || budget.Contacto_Fecha);
                           let deadline = followUp;
                           if (!deadline) {
-                            const created = toLocalDay(budget.createdAt);
+                            const created = toLocalDay(budget.Fecha_Emision || budget.createdAt);
                             if (created) {
                               deadline = new Date(created);
                               deadline.setDate(deadline.getDate() + 7);
@@ -1846,11 +1846,11 @@
                           return (
                             <div
                               className={`inline-flex flex-col items-center px-2 py-1 rounded-lg ${color}`}
-                              title={followUp ? `Seguimiento: ${deadlineTxt}` : `Sin seguimiento: 7 días desde la creación (${deadlineTxt})`}
+                              title={followUp ? `Seguimiento: ${deadlineTxt}` : `Sin seguimiento: 7 días desde la emisión (${deadlineTxt})`}
                             >
                               <span className="text-xs font-black">{daysLeft < 0 ? `${Math.abs(daysLeft)}d` : `${daysLeft}d`}</span>
                               <span className="text-[7px] font-bold uppercase tracking-tighter">{label}</span>
-                              <span className="text-[7px] font-bold opacity-70">{followUp ? "Seguim." : "7 días"} · {deadlineTxt}</span>
+                              <span className="text-[7px] font-bold opacity-70">{followUp ? "Seguim." : "Emisión +7"} · {deadlineTxt}</span>
                             </div>
                           );
                         })()}
@@ -11363,6 +11363,24 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
       const [payGoldSendEmail, setPayGoldSendEmail] = useState(false);
       const [payGoldMobile, setPayGoldMobile] = useState("");
       const [payGoldEmail, setPayGoldEmail] = useState("");
+
+      // Caducidad del enlace según contrato: fecha del siguiente tramo pendiente del plan de pagos.
+      // Si no hay tramo con fecha futura, se mantiene el margen por defecto de 3 días.
+      useEffect(() => {
+        if (!showPayGoldModal || !selectedGroupFicha) return;
+        const rec = (selectedGroupFicha.records && selectedGroupFicha.records[0]) || {};
+        const summary = window.PayGoldService ? window.PayGoldService.getPaymentSummary(rec) : null;
+        const tramoDate = toInputDate(summary?.nextPendingTramo?.date || "");
+        const pad = (n) => String(n).padStart(2, "0");
+        const now = new Date();
+        const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+        if (tramoDate && /^\d{4}-\d{2}-\d{2}$/.test(tramoDate) && tramoDate >= today) {
+          setPayGoldExpiryDate(tramoDate);
+        } else {
+          const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 3);
+          setPayGoldExpiryDate(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);
+        }
+      }, [showPayGoldModal, selectedGroupFicha?.id]);
 
       const getPayGoldGroupOverrides = (ficha) => {
         if (!ficha || !Array.isArray(ficha.records) || ficha.records.length === 0) return undefined;

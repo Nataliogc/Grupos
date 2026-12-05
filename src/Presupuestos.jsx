@@ -3622,7 +3622,7 @@ ${emailContent}`;
                   <tr className="bg-slate-50/50 border-b border-slate-100">
                     <th className="w-[20%] px-4 py-4 text-[9px] font-black text-slate-400 uppercase tracking-widest">Grupo / Hotel</th>
                     <th className="w-[9%] px-4 py-4 text-[9px] font-black text-slate-400 uppercase tracking-widest">Entrada</th>
-                    <th className="px-4 py-4 text-[9px] font-black text-slate-400 uppercase tracking-widest text-center">Límite 7d</th>
+                    <th className="px-4 py-4 text-[9px] font-black text-slate-400 uppercase tracking-widest text-center">Límite</th>
                     <th className="px-4 py-4 text-[9px] font-black text-slate-400 uppercase tracking-widest">Importe</th>
                     <th className="px-4 py-4 text-[9px] font-black text-slate-400 uppercase tracking-widest text-center">Pax / Hab</th>
                     <th className="px-4 py-4 text-[9px] font-black text-slate-400 uppercase tracking-widest">Gestión</th>
@@ -3714,23 +3714,45 @@ ${emailContent}`;
                           </div>
                         </td>
 
-                        {/* Countdown 7d */}
+                        {/* Límite: fecha de seguimiento si existe; si no, 7 días desde la emisión del presupuesto */}
                         <td className="px-4 py-4 text-center">
                           {(() => {
+                            const madridDay = (date) => {
+                              const parts = new Intl.DateTimeFormat('en-CA', {
+                                timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit'
+                              }).formatToParts(date);
+                              const part = type => parts.find(p => p.type === type).value;
+                              return `${part('year')}-${part('month')}-${part('day')}`;
+                            };
                             const followUpDate = toInputDate(g.Com_Seguimiento || g.Contacto_Fecha || "");
-                            if (!followUpDate) return <span className="text-[10px] font-bold text-slate-400">Sin seguimiento</span>;
-                            const todayParts = new Intl.DateTimeFormat('en-CA', {
-                              timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit'
-                            }).formatToParts(new Date());
-                            const part = type => todayParts.find(p => p.type === type).value;
-                            const today = `${part('year')}-${part('month')}-${part('day')}`;
-                            const daysLeft = 7 - Math.round((Date.parse(today) - Date.parse(followUpDate)) / 86400000);
+                            let deadline = followUpDate;
+                            if (!deadline) {
+                              const rawIssued = g.Fecha_Emision || g.createdAt;
+                              let issued = null;
+                              if (rawIssued?.seconds) issued = new Date(rawIssued.seconds * 1000);
+                              else if (typeof rawIssued?.toDate === "function") issued = rawIssued.toDate();
+                              else if (rawIssued) issued = new Date(rawIssued);
+                              if (issued && !isNaN(issued.getTime())) {
+                                const issuedDay = madridDay(issued);
+                                const d = new Date(Date.parse(issuedDay) + 7 * 86400000);
+                                deadline = d.toISOString().slice(0, 10);
+                              }
+                            }
+                            if (!deadline) return <span className="text-[10px] font-bold text-slate-400">Sin fecha</span>;
+                            const today = madridDay(new Date());
+                            const daysLeft = Math.round((Date.parse(deadline) - Date.parse(today)) / 86400000);
                             const color = daysLeft <= 1 ? "text-rose-600 bg-rose-50" : (daysLeft <= 3 ? "text-amber-600 bg-amber-50" : "text-emerald-600 bg-emerald-50");
-                            
+                            const [yy, mm, dd] = deadline.split("-");
+                            const deadlineTxt = `${dd}/${mm}/${yy}`;
+
                             return (
-                              <div title="Límite: 7 días desde la fecha de seguimiento" className={`inline-flex flex-col items-center px-2 py-1 rounded-lg ${color}`}>
-                                <span className="text-xs font-black">{Math.abs(daysLeft)} d</span>
-                                <span className="text-[7px] font-bold uppercase tracking-tighter">{daysLeft < 0 ? "de retraso" : "restantes"}</span>
+                              <div
+                                title={followUpDate ? `Límite: fecha de seguimiento (${deadlineTxt})` : `Límite: 7 días desde la emisión del presupuesto (${deadlineTxt})`}
+                                className={`inline-flex flex-col items-center px-2 py-1 rounded-lg ${color}`}
+                              >
+                                <span className="text-xs font-black">{daysLeft === 0 ? "Hoy" : `${Math.abs(daysLeft)} d`}</span>
+                                <span className="text-[7px] font-bold uppercase tracking-tighter">{daysLeft < 0 ? "de retraso" : daysLeft === 0 ? "vence" : "restantes"}</span>
+                                <span className="text-[7px] font-bold opacity-70">{followUpDate ? "Seguim." : "Emisión +7"} · {deadlineTxt}</span>
                               </div>
                             );
                           })()}
