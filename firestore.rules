@@ -168,6 +168,12 @@ service cloud.firestore {
       }
     }
 
+    // Fichero de empresas (datos fiscales reutilizables por NIF)
+    match /companies/{cif} {
+      allow read, create, update: if staff();
+      allow delete: if managesAccounts();
+    }
+
     match /settings/{id} {
       function hasForbiddenSecretFields() {
         return id == 'main'

@@ -1802,6 +1802,10 @@
                     'client-address': !!fiscalVal('Fiscal_Direccion'),
                     'client-city': !!(fiscalVal('Fiscal_CP') || fiscalVal('Fiscal_Poblacion')),
                     'client-nif': !!fiscalVal('Fiscal_CIF'),
+                    // Contacto: manda la Ficha de Empresa (evita textos antiguos guardados como "Bea: 686...")
+                    'solicitante-nombre': !!fiscalVal('Persona_Contacto'),
+                    'solicitante-email': !!fiscalVal('Email'),
+                    'solicitante-tel': !!fiscalVal('Telefono'),
                     // Personas y distribución: siempre según el desglose actual de la ficha
                     'f-pax-count': !!group["ProformaPeakPax"],
                     'reserva-personas': !!group["ProformaPeakPax"],

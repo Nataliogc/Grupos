@@ -13355,6 +13355,53 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
         }
       };
 
+      // ─── FICHERO DE EMPRESAS (colección "companies", id = NIF normalizado) ───
+      // Se guarda al pulsar "Guardar cambios" en la Ficha de Empresa (1 escritura) y se consulta
+      // al introducir un NIF en un grupo nuevo (1 lectura) para rellenar los datos automáticamente.
+      const COMPANY_FIELDS = [
+        "Fiscal_RazonSocial", "Fiscal_CIF", "Persona_Contacto", "Email", "Telefono",
+        "Fiscal_Direccion", "Fiscal_CP", "Fiscal_Poblacion", "Fiscal_Provincia", "Fiscal_Pais", "Observaciones",
+      ];
+      const normalizeCompanyCif = (cif) => String(cif || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+      const saveCompanyToDirectory = async (clientData) => {
+        const cifKey = normalizeCompanyCif(clientData?.Fiscal_CIF);
+        if (!db || cifKey.length < 8 || !String(clientData?.Fiscal_RazonSocial || "").trim()) return;
+        const payload = {};
+        COMPANY_FIELDS.forEach((f) => {
+          const v = String(clientData[f] ?? "").trim();
+          if (v) payload[f] = v;
+        });
+        payload.Fiscal_CIF = cifKey;
+        payload.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
+        try {
+          await db.collection("companies").doc(cifKey).set(payload, { merge: true });
+        } catch (e) {
+          console.warn("[companies] No se pudo registrar la empresa:", e?.message || e);
+        }
+      };
+      const [companyLookupMsg, setCompanyLookupMsg] = useState("");
+      const lookupCompanyByCif = async (cif) => {
+        const cifKey = normalizeCompanyCif(cif);
+        if (!db || cifKey.length < 8) return;
+        try {
+          const doc = await db.collection("companies").doc(cifKey).get();
+          if (!doc.exists) { setCompanyLookupMsg(""); return; }
+          const data = doc.data() || {};
+          setTempClientData((prev) => {
+            if (!prev) return prev;
+            const next = { ...prev };
+            COMPANY_FIELDS.forEach((f) => {
+              if (f === "Fiscal_CIF") return;
+              if (!String(next[f] ?? "").trim() && data[f]) next[f] = data[f];
+            });
+            return next;
+          });
+          setCompanyLookupMsg(`Empresa encontrada en el fichero: ${data.Fiscal_RazonSocial || cifKey}. Se han completado los campos vacíos.`);
+        } catch (e) {
+          console.warn("[companies] Error buscando empresa:", e?.message || e);
+        }
+      };
+
       const openClientDataModal = () => {
         if (!selectedGroupFicha || !selectedGroupFicha.records) return;
         const baseRecord = selectedGroupFicha.records[0] || {};
@@ -23392,44 +23439,19 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                               const notif = getGroupClientNotification(selectedGroupFicha);
                               if (!notif) return null;
                               return (
-                                <div className="bg-emerald-50 border border-emerald-200/90 rounded-2xl p-3 flex items-center justify-between gap-3 shadow-xs">
-                                  <div className="flex items-center gap-3 min-w-0">
-                                    <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                                      <IconMail size={16} stroke={2.5} />
-                                    </div>
-                                    <div className="min-w-0">
-                                      <div className="flex items-center gap-2 flex-wrap">
-                                        <span className="text-[9px] font-black uppercase tracking-wider text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded-md border border-emerald-200">
-                                          ✓ Notificación al Cliente Registrada
-                                        </span>
-                                        <span className="text-[10px] font-bold text-slate-500">
-                                          {notif.dateFormatted || notif.dateShort}
-                                        </span>
-                                        {notif.tipo && (
-                                          <span className="text-[9px] font-black text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-100">
-                                            {notif.tipo}
-                                          </span>
-                                        )}
-                                      </div>
-                                      <p className="text-xs font-bold text-slate-800 truncate mt-0.5">
-                                        {notif.asunto || "Notificación de alerta enviada al cliente"}
-                                      </p>
-                                      {notif.destinatario && (
-                                        <p className="text-[10px] text-slate-500 truncate">
-                                          Destinatario: <span className="font-bold text-slate-700">{notif.destinatario}</span>
-                                        </p>
-                                      )}
-                                    </div>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => setShowCrmPanel(true)}
-                                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] font-black uppercase tracking-wider transition-all shrink-0 shadow-xs flex items-center gap-1.5 cursor-pointer"
-                                  >
-                                    <IconMessage size={12} />
-                                    <span>Ver Historial</span>
-                                  </button>
-                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setShowCrmPanel(true)}
+                                  title={`${notif.asunto || "Notificación enviada al cliente"}${notif.destinatario ? ` · ${notif.destinatario}` : ""} — clic para ver historial`}
+                                  className="w-full flex items-center gap-2 px-3 py-1 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg text-[10px] text-emerald-800 transition-colors cursor-pointer min-w-0"
+                                >
+                                  <IconMail size={12} stroke={2.5} className="shrink-0" />
+                                  <span className="font-black uppercase tracking-wider shrink-0">✓ Cliente notificado</span>
+                                  <span className="font-bold text-slate-500 shrink-0">{notif.dateFormatted || notif.dateShort}</span>
+                                  {notif.tipo && <span className="font-bold text-indigo-700 shrink-0">· {notif.tipo}</span>}
+                                  {notif.destinatario && <span className="text-slate-500 truncate">· {notif.destinatario}</span>}
+                                  <span className="ml-auto font-black uppercase tracking-wider text-emerald-700 shrink-0">Historial ›</span>
+                                </button>
                               );
                             })()}
 
@@ -29030,9 +29052,14 @@ const base =
 
                             }
 
+                            onBlur={(e) => lookupCompanyByCif(e.target.value)}
+
                             placeholder="Identificador fiscal"
 
                           />
+                          {companyLookupMsg && (
+                            <p className="mt-1.5 text-[10px] font-bold text-emerald-600">{companyLookupMsg}</p>
+                          )}
 
                         </div>
 
@@ -29419,6 +29446,9 @@ const base =
                           tempClientData,
 
                         );
+
+                        await saveCompanyToDirectory(tempClientData);
+                        setCompanyLookupMsg("");
 
                         setShowClientData(false);
 
