@@ -1774,7 +1774,7 @@
                     'solicitante-nombre': group["Persona_Contacto"] || group["Com_Nombre_Contacto"] || rec["Persona_Contacto"] || rec["Com_Nombre_Contacto"] || group["solicitante_nombre"] || group["Nombre del Grupo"] || rec["Nombre del Grupo"] || '',
                     'solicitante-tel': group["Telefono"] || group["Com_Telefono_Contacto"] || rec["Telefono"] || rec["Com_Telefono_Contacto"] || group["Teléfono"] || rec["Teléfono"] || group["solicitante_tel"] || '',
                     'solicitante-email': group["Email"] || group["Com_Email_Contacto"] || rec["Email"] || rec["Com_Email_Contacto"] || group["Fiscal_Email"] || rec["Fiscal_Email"] || group["solicitante_email"] || '',
-                    'reserva-personas': sanitize240(group["Pax."] || group["Pax"] || rec["Pax."] || rec["Pax"] || group["Personas"] || group["pax"] || ''),
+                    'reserva-personas': sanitize240(group["ProformaPeakPax"] || group["Pax."] || group["Pax"] || rec["Pax."] || rec["Pax"] || group["Personas"] || group["pax"] || ''),
                     'reserva-entrada': formatDate(group["Entrada"] || rec["Entrada"]),
                     'reserva-salida': formatDate(group["Salida"] || rec["Salida"]),
                     'fecha-proforma': today,
@@ -1782,7 +1782,7 @@
                     'client-city': (group["Fiscal_CP"] || rec["Fiscal_CP"] ? (group["Fiscal_CP"] || rec["Fiscal_CP"]) + ' ' : '') + (group["Fiscal_Poblacion"] || rec["Fiscal_Poblacion"] || '') + ((group["Fiscal_Provincia"] || rec["Fiscal_Provincia"]) ? ', ' + (group["Fiscal_Provincia"] || rec["Fiscal_Provincia"]) : ''),
                     'client-nif': group["Fiscal_CIF"] || rec["Fiscal_CIF"] || '',
                     'f-pax-name': group["Nombre del Grupo"] || rec["Nombre del Grupo"] || '',
-                    'f-pax-count': sanitize240(group["Pax."] || group["Pax"] || rec["Pax."] || rec["Pax"] || group["Personas"] || group["pax"] || ''),
+                    'f-pax-count': sanitize240(group["ProformaPeakPax"] || group["Pax."] || group["Pax"] || rec["Pax."] || rec["Pax"] || group["Personas"] || group["pax"] || ''),
                     'f-date-in': formatDate(group["Entrada"] || rec["Entrada"]),
                     'f-date-out': formatDate(group["Salida"] || rec["Salida"]),
                     'f-room-summary': group["RoomSummary"] || rec["RoomSummary"] || '---',
@@ -1801,7 +1801,11 @@
                     'solicitante-org': !!fiscalVal('Fiscal_RazonSocial'),
                     'client-address': !!fiscalVal('Fiscal_Direccion'),
                     'client-city': !!(fiscalVal('Fiscal_CP') || fiscalVal('Fiscal_Poblacion')),
-                    'client-nif': !!fiscalVal('Fiscal_CIF')
+                    'client-nif': !!fiscalVal('Fiscal_CIF'),
+                    // Personas y distribución: siempre según el desglose actual de la ficha
+                    'f-pax-count': !!group["ProformaPeakPax"],
+                    'reserva-personas': !!group["ProformaPeakPax"],
+                    'f-room-summary': !!(group["RoomSummary"] && group["RoomSummary"] !== '---')
                 };
                 Object.keys(mapping).forEach(k => {
                     const hasFichaData = mapping[k] && String(mapping[k]).trim() !== '' && !placeholders.includes(mapping[k]);

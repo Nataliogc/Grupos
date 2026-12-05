@@ -996,22 +996,53 @@
         };
       }, [allHotelAlerts, selectedComercial]);
 
-      const STAFF_PRESETS = [
-        { label: "🏢 Administración", email: "comunicaciones@hotelguadiana.es", desc: "Administración / Control" },
-        { label: "👤 Sergio", email: "ssanchez@hotelguadiana.es", desc: "Dirección / Comercial" },
-        { label: "👤 Natalio", email: "comunicaciones@hotelguadiana.es", desc: "Administración" },
-        { label: "👤 Diana", email: "jrecepcion@hotelguadiana.es", desc: "Comercial" },
-        { label: "👥 Todo el Equipo", email: "comunicaciones@hotelguadiana.es, ssanchez@hotelguadiana.es, jrecepcion@hotelguadiana.es", desc: "Equipo Completo" }
-      ];
+      // Correos del equipo: se toman de Configuración > Agentes Comerciales (campo correo).
+      // Los valores fijos de abajo solo se usan si el comercial aún no tiene correo configurado.
+      const ADMIN_EMAIL = "comunicaciones@hotelguadiana.es";
+      const FALLBACK_STAFF_EMAILS = {
+        sergio: "ssanchez@hotelguadiana.es",
+        natalio: "comunicaciones@hotelguadiana.es",
+        oscar: "osanchez@hotelguadiana.es",
+        diana: "jrecepcion@hotelguadiana.es"
+      };
+      const [configCommercials, setConfigCommercials] = React.useState([]);
+      React.useEffect(() => {
+        if (!window.db) return;
+        window.db.collection("settings").doc("main").get().then((doc) => {
+          const list = (doc.exists && doc.data()?.system?.commercials) || [];
+          setConfigCommercials(list.map((c) => (typeof c === "object" && c !== null)
+            ? { name: String(c.name || "").trim(), email: String(c.email || "").trim(), active: c.active !== false }
+            : { name: String(c || "").trim(), email: "", active: true }
+          ).filter((c) => c.name));
+        }).catch(() => {});
+      }, []);
 
       const getStaffEmail = (name) => {
         const n = String(name || "").toLowerCase().trim();
-        if (n.includes("sergio")) return "ssanchez@hotelguadiana.es";
-        if (n.includes("natalio")) return "comunicaciones@hotelguadiana.es";
-        if (n.includes("oscar")) return "osanchez@hotelguadiana.es";
-        if (n.includes("diana")) return "jrecepcion@hotelguadiana.es";
-        return "";
+        if (!n) return "";
+        const cfg = configCommercials.find((c) => c.email && (c.name.toLowerCase() === n || n.includes(c.name.toLowerCase()) || c.name.toLowerCase().includes(n)));
+        if (cfg) return cfg.email;
+        const key = Object.keys(FALLBACK_STAFF_EMAILS).find((k) => n.includes(k));
+        return key ? FALLBACK_STAFF_EMAILS[key] : "";
       };
+
+      const STAFF_PRESETS = React.useMemo(() => {
+        const titleCase = (t) => t.toLowerCase().replace(/(^|\s)\S/g, (m) => m.toUpperCase());
+        const people = configCommercials.filter((c) => c.active).map((c) => ({ name: c.name, email: getStaffEmail(c.name) })).filter((c) => c.email);
+        const staff = people.length > 0
+          ? people.map((c) => ({ label: `👤 ${titleCase(c.name)}`, email: c.email, desc: "Comercial" }))
+          : [
+              { label: "👤 Sergio", email: FALLBACK_STAFF_EMAILS.sergio, desc: "Dirección / Comercial" },
+              { label: "👤 Natalio", email: FALLBACK_STAFF_EMAILS.natalio, desc: "Administración" },
+              { label: "👤 Diana", email: FALLBACK_STAFF_EMAILS.diana, desc: "Comercial" }
+            ];
+        const teamEmails = Array.from(new Set([ADMIN_EMAIL, ...staff.map((p) => p.email)].map((e) => e.toLowerCase())));
+        return [
+          { label: "🏢 Administración", email: ADMIN_EMAIL, desc: "Administración / Control" },
+          ...staff,
+          { label: "👥 Todo el Equipo", email: teamEmails.join(", "), desc: "Equipo Completo" }
+        ];
+      }, [configCommercials]);
 
       const availableCommercials = commercialList;
 
@@ -1724,16 +1755,67 @@
         });
       };
 
+      // Abre el correo CON FORMATO VISUAL: descarga un borrador .eml (HTML) que Outlook abre como mensaje nuevo
+      // listo para enviar (cabecera X-Unsent). Además deja el formato visual copiado como respaldo.
+      const openVisualEmailDraft = ({ to, subject, html, plain }) => {
+        const b64 = (str) => {
+          const bytes = new TextEncoder().encode(str || "");
+          let bin = "";
+          for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+          return btoa(bin).replace(/.{1,76}/g, "$&\r\n");
+        };
+        const encSubject = `=?UTF-8?B?${btoa(String.fromCharCode(...new TextEncoder().encode(subject || "")))}?=`;
+        const boundary = "nexus_" + Date.now().toString(36);
+        const fullHtml = /<html/i.test(html || "") ? html : `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>${html || ""}</body></html>`;
+        const eml = [
+          `To: ${to || ""}`,
+          `Subject: ${encSubject}`,
+          "X-Unsent: 1",
+          "MIME-Version: 1.0",
+          `Content-Type: multipart/alternative; boundary="${boundary}"`,
+          "",
+          `--${boundary}`,
+          "Content-Type: text/plain; charset=UTF-8",
+          "Content-Transfer-Encoding: base64",
+          "",
+          b64(plain || ""),
+          `--${boundary}`,
+          "Content-Type: text/html; charset=UTF-8",
+          "Content-Transfer-Encoding: base64",
+          "",
+          b64(fullHtml),
+          `--${boundary}--`,
+          ""
+        ].join("\r\n");
+        const blob = new Blob([eml], { type: "message/rfc822" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        const safeName = String(subject || "correo").replace(/[^\p{L}\p{N} _.-]/gu, "").trim().slice(0, 80) || "correo";
+        a.href = url;
+        a.download = `${safeName}.eml`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        try {
+          if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+            navigator.clipboard.write([new ClipboardItem({
+              "text/html": new Blob([html || ""], { type: "text/html" }),
+              "text/plain": new Blob([plain || ""], { type: "text/plain" })
+            })]).catch(() => {});
+          }
+        } catch (e) {}
+      };
+
       const handleExecuteSendReport = () => {
         if (!reportData) return;
         const bodyText = internalReportModal?.customBody || internalReportText;
         const to = internalReportModal?.emailTo || "comunicaciones@hotelguadiana.es";
         const sub = internalReportModal?.subject || `[CONTROL INTERNO] Resumen de Alertas Operativas - ${reportData.hotelLabel}`;
 
-        const mailtoUrl = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(sub)}&body=${encodeURIComponent(bodyText)}`;
-        window.location.href = mailtoUrl;
+        openVisualEmailDraft({ to, subject: sub, html: internalReportHtml, plain: bodyText });
 
-        setToastInfo("🚀 Gestor de correo abierto con el informe interno por secciones.");
+        setToastInfo("🚀 Borrador con formato visual descargado: ábrelo para enviarlo desde Outlook (también está copiado para pegar).");
         recordInternalReportInFirestore(reportData);
         setInternalReportModal(null);
       };
@@ -2329,8 +2411,6 @@ ${comercial}`;
 
       const handleExecuteOpenEmail = (data) => {
         if (!data) return;
-        const mailtoUrl = `mailto:${encodeURIComponent(data.emailTo || "")}?subject=${encodeURIComponent(data.subject || "")}&body=${encodeURIComponent(data.body || "")}`;
-        
         const isInternal = data.mode === "internal";
         const nowIso = new Date().toISOString();
 
@@ -2351,7 +2431,7 @@ ${comercial}`;
         // Registrar en base de datos para la ficha del grupo
         recordNotificationInFirestore(data, "email");
 
-        window.location.href = mailtoUrl;
+        openVisualEmailDraft({ to: data.emailTo || "", subject: data.subject || "", html: generateRichHtmlEmail(data), plain: data.body || "" });
 
         setToastInfo(isInternal
           ? `🔒 Alerta interna enviada y registrada para #${data.resId} (${data.grupoName}).`
@@ -3881,7 +3961,7 @@ ${comercial}`;
 
           <footer className="text-center py-12">
             <p className="text-[9px] font-black text-slate-300 uppercase tracking-[0.5em]">
-              Nexus Gold Edition V2.5.174 • System Normal • Refreshed at{" "}
+              Nexus Gold Edition V2.5.177 • System Normal • Refreshed at{" "}
               {new Date().toLocaleTimeString()}
             </p>
           </footer>

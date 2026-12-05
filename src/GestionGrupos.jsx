@@ -9559,29 +9559,37 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
 
 
-        // Resumen de habitaciones para el box de Ocupante
-
-        let summaryParts = [];
-
-        const typeCounts = {};
-
+        // Resumen de habitaciones y personas para el box de Ocupante:
+        // se toma el día de máxima ocupación (no la suma de todos los días) y se unifican nombres (HAB. DOBLE = DOBLE).
+        const dayMap = {};
         roomList.forEach((r) => {
-
           if (r.isService) return;
-
-          const t = r.type || "Habitación";
-
-          typeCounts[t] = (typeCounts[t] || 0) + getRoomingQuantity(r);
-
+          const qty = getRoomingQuantity(r) || 0;
+          if (!qty) return;
+          const rawType = String(r.type || r.roomType || "Habitación").toUpperCase().trim();
+          const label = rawType.replace(/^(HAB\.?|HABITACI[OÓ]N)\s+/i, "").trim() || rawType;
+          const paxPerRoom = parseInt(r.pax, 10) > 0 ? parseInt(r.pax, 10) : (getPaxByRoomType(r.type) || 0);
+          const start = toInputDate(r.dateIn || r.date || r.fecha || "") || "sin-fecha";
+          const nights = Math.max(1, parseInt(r.nights, 10) || 1);
+          for (let n = 0; n < nights; n++) {
+            let key = start;
+            if (start !== "sin-fecha" && n > 0) {
+              const [y, m, d] = start.split("-").map(Number);
+              const dt = new Date(y, m - 1, d + n);
+              key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+            }
+            if (!dayMap[key]) dayMap[key] = { rooms: 0, pax: 0, types: {} };
+            dayMap[key].rooms += qty;
+            dayMap[key].pax += qty * paxPerRoom;
+            dayMap[key].types[label] = (dayMap[key].types[label] || 0) + qty;
+          }
         });
-
-        Object.entries(typeCounts).forEach(([type, count]) => {
-
-          summaryParts.push(`${count} ${type}`);
-
-        });
-
+        const peakDay = Object.values(dayMap).sort((a, b) => (b.pax - a.pax) || (b.rooms - a.rooms))[0];
+        const summaryParts = peakDay
+          ? Object.entries(peakDay.types).map(([type, count]) => `${count} HAB. ${type}`)
+          : [];
         proformaData["RoomSummary"] = summaryParts.join(", ") || "---";
+        if (peakDay && peakDay.pax > 0) proformaData["ProformaPeakPax"] = String(peakDay.pax);
 
 
 
