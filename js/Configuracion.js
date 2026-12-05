@@ -325,6 +325,16 @@ var App = function App() {
               }, 0);
             }
           }
+
+          // El SWIFT estaba escrito en el antiguo campo IRUS: se pasa a su campo propio
+          ['guadiana', 'cumbria'].forEach(function (k) {
+            var h = data[k];
+            if (!h || typeof h.irus !== 'string') return;
+            var m = h.irus.match(/SWIFT\s*[:/-]?\s*([A-Z0-9]{8,11})/i);
+            if (m && !h.swift) data[k] = _objectSpread(_objectSpread({}, h), {}, {
+              swift: m[1].toUpperCase()
+            });
+          });
           return _objectSpread(_objectSpread(_objectSpread({}, prev), data), {}, {
             common: migratedCommon,
             system: _objectSpread(_objectSpread(_objectSpread({}, prev.system), data.system || {}), {}, {
@@ -1185,6 +1195,16 @@ var App = function App() {
       return handleChange(activeHotel, 'iban', e.target.value);
     },
     className: "w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-emerald-700 font-bold focus:border-[#2d5a43] outline-none transition-all tracking-tighter text-sm"
+  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
+    className: "block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 ml-1"
+  }, "SWIFT / BIC"), /*#__PURE__*/React.createElement("input", {
+    type: "text",
+    value: config[activeHotel].swift || "",
+    onChange: function onChange(e) {
+      return handleChange(activeHotel, 'swift', e.target.value.toUpperCase().replace(/\s+/g, ''));
+    },
+    className: "w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-700 font-bold focus:border-[#2d5a43] outline-none transition-all tracking-wider text-sm",
+    placeholder: "Ej.: ERSVES22"
   })), /*#__PURE__*/React.createElement("div", {
     className: "min-w-0"
   }, /*#__PURE__*/React.createElement("label", {
@@ -1211,19 +1231,8 @@ var App = function App() {
     },
     className: "w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-700 font-semibold focus:border-[#2d5a43] outline-none transition-all"
   })), /*#__PURE__*/React.createElement("div", {
-    className: "grid grid-cols-3 gap-4"
+    className: "grid grid-cols-2 gap-4"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "col-span-1"
-  }, /*#__PURE__*/React.createElement("label", {
-    className: "block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 ml-1"
-  }, "IRUS"), /*#__PURE__*/React.createElement("input", {
-    type: "text",
-    value: config[activeHotel].irus || "",
-    onChange: function onChange(e) {
-      return handleChange(activeHotel, 'irus', e.target.value);
-    },
-    className: "w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-700 font-semibold focus:border-[#2d5a43] outline-none transition-all"
-  })), /*#__PURE__*/React.createElement("div", {
     className: "col-span-1"
   }, /*#__PURE__*/React.createElement("label", {
     className: "block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 ml-1"

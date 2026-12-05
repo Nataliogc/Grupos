@@ -21,6 +21,10 @@ service cloud.firestore {
     function staff() {
       return permitted(['admin', 'direction', 'reception', 'commercial']);
     }
+    // Perfil Administración: solo lectura (consulta de grupos, pagos e informes)
+    function reader() {
+      return permitted(['admin', 'direction', 'reception', 'commercial', 'administration']);
+    }
     function managesAccounts() {
       return permitted(['admin', 'direction']);
     }
@@ -134,7 +138,7 @@ service cloud.firestore {
         );
       }
 
-      allow read: if staff() && canReadHotel(resource.data);
+      allow read: if reader() && canReadHotel(resource.data);
 
       allow create: if staff() && canWriteHotel(request.resource.data) && (
         (isQuoteConversionCreate() && canConvertBudget() && (managesAccounts() || !hasForgedPaymentOnCreate()))
@@ -160,17 +164,18 @@ service cloud.firestore {
     }
 
     match /agency_deposits/{agencyId} {
-      allow read: if staff();
+      allow read: if reader();
       allow write: if managesAccounts();
       match /movements/{movementId} {
-        allow read: if staff();
+        allow read: if reader();
         allow write: if managesAccounts();
       }
     }
 
     // Fichero de empresas (datos fiscales reutilizables por NIF)
     match /companies/{cif} {
-      allow read, create, update: if staff();
+      allow read: if reader();
+      allow create, update: if staff();
       allow delete: if managesAccounts();
     }
 
@@ -180,7 +185,7 @@ service cloud.firestore {
           && request.resource.data.get('system', {}) is map
           && request.resource.data.get('system', {}).keys().hasAny(['geminiApiKey', 'pin', 'users']);
       }
-      allow read: if staff() && id != 'users';
+      allow read: if reader() && id != 'users';
       allow write: if !hasForbiddenSecretFields() && (
         (managesAccounts() && id != 'users')
         || (staff() && id == 'pinned_modules_' + request.auth.uid.lower())

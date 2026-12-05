@@ -5,7 +5,7 @@
  */
 (function () {
   'use strict';
-  const roleNames = { admin: 'Administrador', direction: 'Dirección', reception: 'Recepción', commercial: 'Comercial' };
+  const roleNames = { admin: 'Administrador', direction: 'Dirección', reception: 'Recepción', commercial: 'Comercial', administration: 'Administración' };
   function deny(message) {
     window.nexusVerifiedMember = null;
     sessionStorage.removeItem('nexus_session');

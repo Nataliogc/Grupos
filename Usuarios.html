@@ -66,7 +66,7 @@ dialog{width:min(520px,94vw);max-height:90vh;overflow:auto;border:1px solid #ced
 <form id="createForm" class="grid">
 <div><label for="name">Nombre</label><input id="name" required minlength="2" maxlength="100"></div>
 <div><label for="email">Correo electrónico</label><input id="email" type="email" autocomplete="off" required></div>
-<div><label for="role">Perfil</label><select id="role"><option value="commercial">Comercial</option><option value="reception">Recepción</option><option value="direction">Dirección</option><option value="admin">Administrador</option></select></div>
+<div><label for="role">Perfil</label><select id="role"><option value="commercial">Comercial</option><option value="reception">Recepción</option><option value="administration">Administración (solo consulta)</option><option value="direction">Dirección</option><option value="admin">Administrador</option></select></div>
 <div><label for="hotels">Hoteles autorizados</label><select id="hotels"><option value="cumbria,guadiana">Cumbria y Guadiana</option><option value="cumbria">Solo Cumbria</option><option value="guadiana">Solo Guadiana</option></select></div>
 <div><label class="choice"><input id="createEditGroups" type="checkbox">Edición completa de fichas de grupos</label><label for="canConvertBudget"><input id="canConvertBudget" type="checkbox" style="width:auto;margin-right:8px">Permitir convertir presupuestos en reserva definitiva</label></div>
 <div><button class="primary" type="submit">Crear cuenta e invitación</button></div>
@@ -111,8 +111,8 @@ dialog{width:min(520px,94vw);max-height:90vh;overflow:auto;border:1px solid #ced
 (function(){
 'use strict';
 const $=id=>document.getElementById(id), notice=$('notice'), gate=$('gate'), panel=$('panel');
-const roles={admin:'Administrador',direction:'Dirección',reception:'Recepción',commercial:'Comercial'};
-const validRoles=['admin','direction','reception','commercial'];
+const roles={admin:'Administrador',direction:'Dirección',reception:'Recepción',commercial:'Comercial',administration:'Administración (solo consulta)'};
+const validRoles=['admin','direction','reception','commercial','administration'];
 function parseHotels(raw){
   const list=String(raw||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean);
   return list.length && list.every(h=>h==='cumbria'||h==='guadiana') ? [...new Set(list)] : null;

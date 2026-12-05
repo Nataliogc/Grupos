@@ -10,7 +10,7 @@ if (!admin.apps.length) admin.initializeApp();
 const db = admin.firestore();
 const auth = admin.auth();
 const options = { region: 'us-central1' };
-const roles = ['admin', 'direction', 'reception', 'commercial'];
+const roles = ['admin', 'direction', 'reception', 'commercial', 'administration'];
 const validHotels = ['cumbria', 'guadiana'];
 const members = db.collection('access_members');
 const clean = s => String(s || '').trim();

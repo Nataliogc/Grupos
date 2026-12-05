@@ -12,7 +12,7 @@
     }
     return firebase.auth();
   }
-  const VALID_ROLES = ['admin', 'direction', 'reception', 'commercial'];
+  const VALID_ROLES = ['admin', 'direction', 'reception', 'commercial', 'administration'];
   async function getMember(user) {
     if (!user || !window.db) throw new Error('Identidad no disponible');
     if (typeof user.getIdToken === 'function') {

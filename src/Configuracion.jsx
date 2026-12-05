@@ -219,6 +219,14 @@
                                 }
                             }
 
+                            // El SWIFT estaba escrito en el antiguo campo IRUS: se pasa a su campo propio
+                            ['guadiana', 'cumbria'].forEach(k => {
+                                const h = data[k];
+                                if (!h || typeof h.irus !== 'string') return;
+                                const m = h.irus.match(/SWIFT\s*[:/-]?\s*([A-Z0-9]{8,11})/i);
+                                if (m && !h.swift) data[k] = { ...h, swift: m[1].toUpperCase() };
+                            });
+
                             return {
                                 ...prev,
                                 ...data,
@@ -896,6 +904,10 @@
                                                         <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 ml-1">IBAN de Cobro</label>
                                                         <input type="text" value={config[activeHotel].iban} onChange={(e) => handleChange(activeHotel, 'iban', e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-emerald-700 font-bold focus:border-[#2d5a43] outline-none transition-all tracking-tighter text-sm" />
                                                     </div>
+                                                    <div>
+                                                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 ml-1">SWIFT / BIC</label>
+                                                        <input type="text" value={config[activeHotel].swift || ""} onChange={(e) => handleChange(activeHotel, 'swift', e.target.value.toUpperCase().replace(/\s+/g, ''))} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-700 font-bold focus:border-[#2d5a43] outline-none transition-all tracking-wider text-sm" placeholder="Ej.: ERSVES22" />
+                                                    </div>
                                                     <div className="min-w-0">
                                                         <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 ml-1">Enlace TPV fijo (opcional)</label>
                                                         <p className="text-[10px] text-slate-400 mb-2 ml-1">Déjalo vacío: los cobros se hacen con el enlace PayGold de cada grupo. Solo se usaría si un grupo no tiene enlace propio.</p>
@@ -908,11 +920,7 @@
                                                     <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 ml-1">Dirección Física</label>
                                                     <input type="text" value={config[activeHotel].address} onChange={(e) => handleChange(activeHotel, 'address', e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-700 font-semibold focus:border-[#2d5a43] outline-none transition-all" />
                                                 </div>
-                                                <div className="grid grid-cols-3 gap-4">
-                                                    <div className="col-span-1">
-                                                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 ml-1">IRUS</label>
-                                                        <input type="text" value={config[activeHotel].irus || ""} onChange={(e) => handleChange(activeHotel, 'irus', e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-700 font-semibold focus:border-[#2d5a43] outline-none transition-all" />
-                                                    </div>
+                                                <div className="grid grid-cols-2 gap-4">
                                                     <div className="col-span-1">
                                                         <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 ml-1">C.P.</label>
                                                         <input type="text" value={config[activeHotel].cp} onChange={(e) => handleChange(activeHotel, 'cp', e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-700 font-semibold focus:border-[#2d5a43] outline-none transition-all" />

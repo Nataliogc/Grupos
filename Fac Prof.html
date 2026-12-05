@@ -1105,6 +1105,7 @@
                 web: "www.hotelcumbria.es",
                 bank: "Caixabank",
                 iban: "ES19 3081 0601 0850 0004 8966",
+                swift: "",
                 paymentGateway: "",
                 legal: "Inscrito en el tomo 699 de libro 0 folio 2 hoja CR-32491 inscripción 2Âª"
             }
@@ -1117,6 +1118,10 @@
                 if (!h) return;
                 h.name = String(h.tradeName || defaults[k]).trim();
                 h.subname = '';
+                if (!h.swift && typeof h.irus === 'string') {
+                    const m = h.irus.match(/SWIFT\s*[:/-]?\s*([A-Z0-9]{8,11})/i);
+                    if (m) h.swift = m[1].toUpperCase();
+                }
             });
         }
         applyTradeNames();
@@ -2484,7 +2489,7 @@
             if (hNif) hNif.innerText = h.nif;
             if (hWeb) hWeb.innerText = h.web;
             const legalVertical = document.getElementById('global-vertical-legal');
-            if (legalVertical) legalVertical.innerHTML = `<span class="italic">${h.company} &nbsp;&nbsp;&nbsp; ${h.address} &middot; ${h.cp} ${h.city} &nbsp;&nbsp;&nbsp; ${h.legal} ${h.irus ? `&nbsp;&nbsp;&nbsp; IRUS: ${h.irus}` : ''} &nbsp;&nbsp;&nbsp; N.I.F. ${h.nif}</span>`;
+            if (legalVertical) legalVertical.innerHTML = `<span class="italic">${h.company} &nbsp;&nbsp;&nbsp; ${h.address} &middot; ${h.cp} ${h.city} &nbsp;&nbsp;&nbsp; ${h.legal} &nbsp;&nbsp;&nbsp; N.I.F. ${h.nif}</span>`;
 
             const primaryColor = hotelKey === 'cumbria' ? '#0f172a' : '#2d5a43';
             let styleTheme = document.getElementById('dynamic-theme-override') || document.createElement('style');
@@ -2656,7 +2661,7 @@
                                  <div class="flex items-center gap-2 mb-3 relative z-10"><h5 class="text-[9px] font-black text-slate-500 uppercase tracking-[0.2em] pt-0.5">Transferencia Bancaria</h5></div>
                                  <div class="relative z-10 flex border-t border-slate-100 pt-3">
                                      <div class="flex-1"><p class="text-[5px] font-bold text-slate-300 uppercase mb-0.5">Beneficiario</p><p class="font-black text-slate-800 uppercase" style="font-size: 8.5px;">${h.company}</p><p class="font-bold text-slate-500 mt-0.5" style="font-size: 7px;">NIF: ${h.nif}</p></div>
-                                     <div class="flex-1 flex justify-end"><div class="bg-white p-2.5 rounded-xl border border-slate-100 min-w-[280px]"><p class="text-[5.5px] font-bold text-slate-300 uppercase">${h.bank}</p><p class="font-black text-slate-700 tabular-nums" style="font-size: 11px;">${h.iban}</p></div></div>
+                                     <div class="flex-1 flex justify-end"><div class="bg-white p-2.5 rounded-xl border border-slate-100 min-w-[280px]"><p class="text-[5.5px] font-bold text-slate-300 uppercase">${h.bank}</p><p class="font-black text-slate-700 tabular-nums" style="font-size: 11px;">${h.iban}</p>${h.swift ? `<p class="font-bold text-slate-500" style="font-size: 7px;">SWIFT/BIC: ${h.swift}</p>` : ''}</div></div>
                                  </div>
                             </div>` : ''}
                             <div>
@@ -2716,7 +2721,7 @@
                 // Si el grupo no tiene realizado el pago total, las condiciones detalladas y banco se presentan en la Hoja 2.
                 // En Hoja 1 solo se muestra el cajetín si está totalmente pagado y se tiene activo el banco.
                 if (pBank && showBank) {
-                    pBank.innerHTML = `<div class="mt-3 w-full h-px bg-slate-200"></div><div style="margin-top:8px; display:flex; align-items:stretch; border:1px solid #e2e8f0; border-radius:8px; overflow:hidden; background:white;"><div style="width:4px; background:#1e293b;"></div><div style="padding:8px 14px; flex:1;"><div style="font-size:5px; font-weight:700; text-transform:uppercase; color:#cbd5e1;">Transferencia Bancaria</div><div style="font-size:14px; font-weight:900; letter-spacing:0.08em; color:#0f172a; font-family:'Courier Prime', monospace;">${h.iban}</div><div style="font-size:6px; color:#94a3b8;">${h.bank} &middot; Beneficiario: <strong>${h.company}</strong></div></div></div>`;
+                    pBank.innerHTML = `<div class="mt-3 w-full h-px bg-slate-200"></div><div style="margin-top:8px; display:flex; align-items:stretch; border:1px solid #e2e8f0; border-radius:8px; overflow:hidden; background:white;"><div style="width:4px; background:#1e293b;"></div><div style="padding:8px 14px; flex:1;"><div style="font-size:5px; font-weight:700; text-transform:uppercase; color:#cbd5e1;">Transferencia Bancaria</div><div style="font-size:14px; font-weight:900; letter-spacing:0.08em; color:#0f172a; font-family:'Courier Prime', monospace;">${h.iban}</div><div style="font-size:6px; color:#94a3b8;">${h.bank}${h.swift ? ` &middot; SWIFT/BIC: <strong>${h.swift}</strong>` : ''} &middot; Beneficiario: <strong>${h.company}</strong></div></div></div>`;
                 } else if (pBank) {
                     pBank.innerHTML = '';
                 }
@@ -3063,6 +3068,7 @@
                                             <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 6px 12px; text-align: right; min-width: 250px;">
                                                 <span style="font-size: 6.5px; font-weight: 700; text-transform: uppercase; color: #94a3b8; display: block; letter-spacing: 0.05em; margin-bottom: 2px;">${h.bank}</span>
                                                 <span style="font-size: 12px; font-weight: 900; color: #1e293b; font-family: 'Courier Prime', monospace; letter-spacing: 0.05em;">${h.iban}</span>
+                                                ${h.swift ? `<span style="font-size: 7.5px; font-weight: 700; color: #64748b; display: block; margin-top: 2px; font-family: 'Courier Prime', monospace;">SWIFT/BIC: ${h.swift}</span>` : ''}
                                             </div>
                                         </div>
                                     </div>
