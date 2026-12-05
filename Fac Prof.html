@@ -1165,7 +1165,33 @@
         function activePaymentLink(groupData, h) {
             const estado = String((groupData && groupData['PayGold_UltimoEstado']) || '').toUpperCase();
             if (estado === 'COBRADO' || estado === 'PAGADO') return '';
-            return (groupData && groupData['Enlace_TPV']) || (h && h.paymentGateway) || '';
+            const link = (groupData && groupData['Enlace_TPV']) || '';
+            if (link) {
+                // El enlace solo sirve si su importe corresponde al pago que falta ahora
+                // (siguiente tramo pendiente o saldo pendiente). Si ese tramo ya se pagó (p. ej. por
+                // transferencia), no se vuelve a enviar el mismo enlace: hay que generar uno nuevo.
+                const linkAmt = Math.round((parseFloat((groupData && groupData['PayGold_UltimoImporte']) || 0) || 0) * 100);
+                let plan = [];
+                if (Array.isArray(paymentPlan) && paymentPlan.length > 0) plan = paymentPlan; // estado actual del documento
+                else { try { plan = JSON.parse((groupData && groupData.PaymentPlan_JSON) || '[]'); } catch (e) { plan = []; } }
+                if (linkAmt > 0 && Array.isArray(plan) && plan.length > 0) {
+                    const isPaid = p => p.status === 'Cobrado' || p.status === 'Pagado';
+                    const pendingTramos = plan.filter(p => !isPaid(p) && (parseFloat(p.amount) || 0) > 0);
+                    if (pendingTramos.length === 0) return '';
+                    const cents = v => Math.round((parseFloat(v) || 0) * 100);
+                    const nextAmt = cents(pendingTramos[0].amount);
+                    const pendingTotal = pendingTramos.reduce((s, p) => s + cents(p.amount), 0);
+                    if (Math.abs(linkAmt - nextAmt) > 1 && Math.abs(linkAmt - pendingTotal) > 1) return '';
+                }
+                const cad = String((groupData && groupData['PayGold_Caducidad']) || '').slice(0, 10);
+                if (/^\d{4}-\d{2}-\d{2}$/.test(cad)) {
+                    const n = new Date();
+                    const today = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+                    if (cad < today) return '';
+                }
+                return link;
+            }
+            return (h && h.paymentGateway) || '';
         }
         // Texto del pago hecho por PayGold en un tramo cobrado ("" si no fue por PayGold)
         function payGoldPaidNote(dep) {
@@ -2656,9 +2682,9 @@
                             </div>
                         </div>
                         <div class="space-y-4">
-                            ${(showBank && !activePaymentLink(groupData, h) && !isFullyPaid) ? `
+                            ${(showBank && !isFullyPaid) ? `
                             <div class="bg-gradient-to-br from-slate-50 to-white pt-2 pb-4 px-5 rounded-2xl border border-slate-200/80 shadow-sm relative overflow-hidden">
-                                 <div class="flex items-center gap-2 mb-3 relative z-10"><h5 class="text-[9px] font-black text-slate-500 uppercase tracking-[0.2em] pt-0.5">Transferencia Bancaria</h5></div>
+                                 <div class="flex items-center gap-2 mb-3 relative z-10"><h5 class="text-[9px] font-black text-slate-500 uppercase tracking-[0.2em] pt-0.5">Transferencia Bancaria${activePaymentLink(groupData, h) ? ' <span style="font-weight:700; letter-spacing:0.05em; text-transform:none; color:#94a3b8;">· también puede pagar online con el enlace</span>' : ''}</h5></div>
                                  <div class="relative z-10 flex border-t border-slate-100 pt-3">
                                      <div class="flex-1"><p class="text-[5px] font-bold text-slate-300 uppercase mb-0.5">Beneficiario</p><p class="font-black text-slate-800 uppercase" style="font-size: 8.5px;">${h.company}</p><p class="font-bold text-slate-500 mt-0.5" style="font-size: 7px;">NIF: ${h.nif}</p></div>
                                      <div class="flex-1 flex justify-end"><div class="bg-white p-2.5 rounded-xl border border-slate-100 min-w-[280px]"><p class="text-[5.5px] font-bold text-slate-300 uppercase">${h.bank}</p><p class="font-black text-slate-700 tabular-nums" style="font-size: 11px;">${h.iban}</p>${h.swift ? `<p class="font-bold text-slate-500" style="font-size: 7px;">SWIFT/BIC: ${h.swift}</p>` : ''}</div></div>
@@ -3052,11 +3078,11 @@
                             </div>
 
                             <!-- Transferencia Bancaria con indicaciones de concepto y remitir al correo -->
-                            ${(showBank && !activePaymentLink(groupData, h)) ? `
+                            ${showBank ? `
                             <div style="border-radius: 14px; background: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%); border: 1px solid #e2e8f0; margin-bottom: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
                                 <div style="padding: 11px 18px 9px 18px;">
                                     <div style="margin-bottom: 6px;">
-                                        <span style="font-size: 8.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.2em; color: #64748b;">Transferencia Bancaria</span>
+                                        <span style="font-size: 8.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.2em; color: #64748b;">Transferencia Bancaria</span>${activePaymentLink(groupData, h) ? '<span style="font-size: 8px; font-weight: 600; color: #94a3b8; margin-left: 6px;">· o pago online con el enlace</span>' : ''}
                                     </div>
                                     <div style="display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #f1f5f9; padding-top: 8px; padding-bottom: 4px; gap: 16px;">
                                         <div style="flex: 1; min-width: 0;">
