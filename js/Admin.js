@@ -1128,9 +1128,9 @@ var Dashboard = function Dashboard(_ref) {
     };
   }, [allHotelAlerts, selectedComercial]);
 
-  // Correos del equipo: se toman de Configuración > Agentes Comerciales (campo correo).
-  // Los valores fijos de abajo solo se usan si el comercial aún no tiene correo configurado.
-  var ADMIN_EMAIL = "comunicaciones@hotelguadiana.es";
+  // Correos del equipo: salen del directorio de usuarios (Usuarios y accesos), que se copia a
+  // settings/main.system.staffDirectory al abrir esa pantalla. "Administración" es solo un buzón receptor.
+  var ADMIN_EMAIL = "administracion@encumbria.es";
   var FALLBACK_STAFF_EMAILS = {
     sergio: "ssanchez@hotelguadiana.es",
     natalio: "comunicaciones@hotelguadiana.es",
@@ -1139,61 +1139,45 @@ var Dashboard = function Dashboard(_ref) {
   };
   var _React$useState23 = React.useState([]),
     _React$useState24 = _slicedToArray(_React$useState23, 2),
-    configCommercials = _React$useState24[0],
-    setConfigCommercials = _React$useState24[1];
+    staffDirectory = _React$useState24[0],
+    setStaffDirectory = _React$useState24[1];
   React.useEffect(function () {
     if (!window.db) return;
     window.db.collection("settings").doc("main").get().then(function (doc) {
       var _doc$data;
-      var list = doc.exists && ((_doc$data = doc.data()) === null || _doc$data === void 0 || (_doc$data = _doc$data.system) === null || _doc$data === void 0 ? void 0 : _doc$data.commercials) || [];
-      setConfigCommercials(list.map(function (c) {
-        return _typeof(c) === "object" && c !== null ? {
-          name: String(c.name || "").trim(),
-          email: String(c.email || "").trim(),
-          active: c.active !== false
-        } : {
-          name: String(c || "").trim(),
-          email: "",
-          active: true
-        };
-      }).filter(function (c) {
-        return c.name;
-      }));
+      var list = doc.exists && ((_doc$data = doc.data()) === null || _doc$data === void 0 || (_doc$data = _doc$data.system) === null || _doc$data === void 0 ? void 0 : _doc$data.staffDirectory) || [];
+      setStaffDirectory(Array.isArray(list) ? list.filter(function (u) {
+        return u && u.email && u.name;
+      }) : []);
     }).catch(function () {});
   }, []);
+  var plainName = function plainName(t) {
+    return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  };
   var getStaffEmail = function getStaffEmail(name) {
-    var n = String(name || "").toLowerCase().trim();
+    var n = plainName(name);
     if (!n) return "";
-    var cfg = configCommercials.find(function (c) {
-      return c.email && (c.name.toLowerCase() === n || n.includes(c.name.toLowerCase()) || c.name.toLowerCase().includes(n));
+    var first = n.split(/\s+/)[0];
+    var found = staffDirectory.find(function (u) {
+      return plainName(u.name) === n;
+    }) || staffDirectory.find(function (u) {
+      return plainName(u.name).split(/\s+/)[0] === first;
     });
-    if (cfg) return cfg.email;
+    if (found) return found.email;
     var key = Object.keys(FALLBACK_STAFF_EMAILS).find(function (k) {
       return n.includes(k);
     });
     return key ? FALLBACK_STAFF_EMAILS[key] : "";
   };
   var STAFF_PRESETS = React.useMemo(function () {
-    var titleCase = function titleCase(t) {
-      return t.toLowerCase().replace(/(^|\s)\S/g, function (m) {
-        return m.toUpperCase();
-      });
-    };
-    var people = configCommercials.filter(function (c) {
-      return c.active;
-    }).map(function (c) {
-      return {
-        name: c.name,
-        email: getStaffEmail(c.name)
-      };
-    }).filter(function (c) {
-      return c.email;
+    var people = staffDirectory.filter(function (u) {
+      return u.active !== false && u.role !== "reception";
     });
-    var staff = people.length > 0 ? people.map(function (c) {
+    var staff = people.length > 0 ? people.map(function (u) {
       return {
-        label: "\uD83D\uDC64 ".concat(titleCase(c.name)),
-        email: c.email,
-        desc: "Comercial"
+        label: "\uD83D\uDC64 ".concat(String(u.name).split(/\s+/)[0]),
+        email: u.email,
+        desc: u.roleLabel || "Equipo"
       };
     }) : [{
       label: "👤 Sergio",
@@ -1211,18 +1195,18 @@ var Dashboard = function Dashboard(_ref) {
     var teamEmails = Array.from(new Set([ADMIN_EMAIL].concat(_toConsumableArray(staff.map(function (p) {
       return p.email;
     }))).map(function (e) {
-      return e.toLowerCase();
+      return String(e).toLowerCase();
     })));
     return [{
       label: "🏢 Administración",
       email: ADMIN_EMAIL,
-      desc: "Administración / Control"
+      desc: "Buzón de administración"
     }].concat(_toConsumableArray(staff), [{
       label: "👥 Todo el Equipo",
       email: teamEmails.join(", "),
       desc: "Equipo Completo"
     }]);
-  }, [configCommercials]);
+  }, [staffDirectory]);
   var availableCommercials = commercialList;
   var handleOpenInternalReportModal = function handleOpenInternalReportModal() {
     var initialSectionKey = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : null;
@@ -1241,7 +1225,7 @@ var Dashboard = function Dashboard(_ref) {
     });
     setInternalReportTab("preview");
     var activeCom = selectedComercial !== "todos" && selectedComercial !== "sin_asignar" ? selectedComercial : "todos";
-    var defaultRecipient = activeCom !== "todos" ? getStaffEmail(activeCom) || "comunicaciones@hotelguadiana.es" : "comunicaciones@hotelguadiana.es";
+    var defaultRecipient = activeCom !== "todos" ? getStaffEmail(activeCom) || ADMIN_EMAIL : ADMIN_EMAIL;
     setInternalReportModal({
       filterComercial: activeCom,
       sections: defaultSections,
@@ -1835,7 +1819,7 @@ var Dashboard = function Dashboard(_ref) {
   var handleExecuteSendReport = function handleExecuteSendReport() {
     if (!reportData) return;
     var bodyText = (internalReportModal === null || internalReportModal === void 0 ? void 0 : internalReportModal.customBody) || internalReportText;
-    var to = (internalReportModal === null || internalReportModal === void 0 ? void 0 : internalReportModal.emailTo) || "comunicaciones@hotelguadiana.es";
+    var to = (internalReportModal === null || internalReportModal === void 0 ? void 0 : internalReportModal.emailTo) || ADMIN_EMAIL;
     var sub = (internalReportModal === null || internalReportModal === void 0 ? void 0 : internalReportModal.subject) || "[CONTROL INTERNO] Resumen de Alertas Operativas - ".concat(reportData.hotelLabel);
     openVisualEmailDraft({
       to: to,
@@ -1862,7 +1846,7 @@ var Dashboard = function Dashboard(_ref) {
             try {
               now = new Date();
               nowIso = now.toISOString();
-              recipient = (internalReportModal === null || internalReportModal === void 0 ? void 0 : internalReportModal.emailTo) || "comunicaciones@hotelguadiana.es";
+              recipient = (internalReportModal === null || internalReportModal === void 0 ? void 0 : internalReportModal.emailTo) || ADMIN_EMAIL;
               updatedInternal = _objectSpread({}, notifiedInternalAlerts);
               groupsToRecord = [];
               seen = new Set();
@@ -1974,7 +1958,7 @@ var Dashboard = function Dashboard(_ref) {
     }
 
     // Email del comercial asignado o administración por defecto
-    var staffEmail = getStaffEmail(comercial) || "comunicaciones@hotelguadiana.es";
+    var staffEmail = getStaffEmail(comercial) || ADMIN_EMAIL;
     var isFinanciera = columnTitle.toLowerCase().includes("financ");
     var isRelease = /release|pendientes de confirmar/i.test(columnTitle);
     var isDatos = columnTitle.toLowerCase().includes("dato");
@@ -3080,7 +3064,7 @@ var Dashboard = function Dashboard(_ref) {
     onClick: function onClick() {
       setSelectedEmailAlert(_objectSpread(_objectSpread({}, selectedEmailAlert), {}, {
         mode: "internal",
-        emailTo: selectedEmailAlert.staffEmail || "comunicaciones@hotelguadiana.es",
+        emailTo: selectedEmailAlert.staffEmail || ADMIN_EMAIL,
         subject: selectedEmailAlert.internalSubject,
         body: selectedEmailAlert.internalBody
       }));
@@ -3103,7 +3087,7 @@ var Dashboard = function Dashboard(_ref) {
     className: "text-[9px] font-black uppercase text-slate-400"
   }, "Para:"), [{
     label: "🏢 Admin",
-    email: "comunicaciones@hotelguadiana.es"
+    email: ADMIN_EMAIL
   }, {
     label: "👤 Sergio",
     email: "ssanchez@hotelguadiana.es"
@@ -3491,7 +3475,7 @@ var Dashboard = function Dashboard(_ref) {
         emailTo: e.target.value
       }));
     },
-    placeholder: "comunicaciones@hotelguadiana.es",
+    placeholder: ADMIN_EMAIL,
     className: "w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-indigo-500 transition-all"
   }), /*#__PURE__*/React.createElement(LucideIcon, {
     name: "mail",
@@ -3655,7 +3639,7 @@ var Dashboard = function Dashboard(_ref) {
     className: "text-center py-12"
   }, /*#__PURE__*/React.createElement("p", {
     className: "text-[9px] font-black text-slate-300 uppercase tracking-[0.5em]"
-  }, "Nexus Gold Edition V2.5.178 \u2022 System Normal \u2022 Refreshed at", " ", new Date().toLocaleTimeString())));
+  }, "Nexus Gold Edition V2.5.181 \u2022 System Normal \u2022 Refreshed at", " ", new Date().toLocaleTimeString())));
 };
 var GroupsManager = function GroupsManager(_ref8) {
   var data = _ref8.data,

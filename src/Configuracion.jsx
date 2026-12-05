@@ -486,24 +486,6 @@
                                                                     </button>
                                                                     <span className={`text-sm font-bold truncate ${isActive ? 'text-slate-700' : 'text-slate-400 line-through'}`}>{name}</span>
                                                                     {!isActive && <span className="text-[10px] bg-slate-200 text-slate-500 px-2 py-0.5 rounded-full font-bold uppercase shrink-0">Inactivo</span>}
-                                                                    <input
-                                                                        type="email"
-                                                                        key={`comm_email_${idx}_${isObject ? (comm.email || '') : ''}`}
-                                                                        defaultValue={isObject ? (comm.email || '') : ''}
-                                                                        placeholder="correo@comercial.es"
-                                                                        title="Correo del comercial (se usa para remitir justificantes en la proforma)"
-                                                                        className="ml-auto w-48 min-w-0 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-600 focus:border-[#2d5a43] focus:bg-white outline-none"
-                                                                        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                                                                        onBlur={(e) => {
-                                                                            const email = e.target.value.trim().toLowerCase();
-                                                                            const prevEmail = isObject ? (comm.email || '') : '';
-                                                                            if (email === prevEmail) return;
-                                                                            const newList = [...config.system.commercials];
-                                                                            const currentObj = isObject ? newList[idx] : { name: comm, active: true };
-                                                                            newList[idx] = { ...currentObj, email };
-                                                                            handleChange('system', 'commercials', newList);
-                                                                        }}
-                                                                    />
                                                                 </div>
                                                                 <div className="flex items-center gap-1 shrink-0">
                                                                     <button

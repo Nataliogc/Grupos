@@ -194,6 +194,18 @@ $('editForm').onsubmit=async event=>{
 async function refresh(){
   const r=await api('nexusListUsers');items=r.users||[];
   renderUsers();
+  syncStaffDirectory().catch(()=>{});
+}
+// Copia ligera (nombre, correo, perfil) para que Alertas y la Proforma usen el correo de cada usuario.
+// Solo escribe en Firestore si la lista ha cambiado.
+async function syncStaffDirectory(){
+  const directory=items.filter(activeUser).map(u=>({name:String(u.name||'').trim(),email:String(u.email||'').trim().toLowerCase(),role:u.role||'',roleLabel:roles[u.role]||'',active:true}))
+    .filter(u=>u.name && u.email).sort((a,b)=>a.name.localeCompare(b.name,'es'));
+  const ref=firebase.firestore().collection('settings').doc('main');
+  const snap=await ref.get();
+  const current=(snap.exists && snap.data().system && snap.data().system.staffDirectory) || [];
+  if (JSON.stringify(current)===JSON.stringify(directory)) return;
+  await ref.update({'system.staffDirectory':directory});
 }
 let directoryView='active';
 const filterButtons=document.querySelectorAll('.filters [data-view]');

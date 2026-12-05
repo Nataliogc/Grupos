@@ -2939,13 +2939,15 @@
 
                     const invoiceNumber = (document.getElementById('reserva-id-2')?.innerText || groupData.Numero_Factura || (groupData.Reserva ? `Prof. ${groupData.Reserva}` : (groupData.id ? `Prof. ${groupData.id}` : 'Prof. ---'))).trim();
                     const hotelEmail = (document.getElementById('header-email-val')?.innerText || h.email || 'info@encumbria.es').trim();
-                    // Justificante: al correo del comercial asignado (Configuración > Agentes Comerciales); si no tiene, al del hotel
+                    // Justificante: al correo del comercial que elaboró el presupuesto (directorio de Usuarios); si no, al del hotel
                     const commercialEmail = (() => {
                         const recC = (groupData.records && groupData.records[0]) || {};
                         const commName = String(groupData.Com_Comercial || recC.Com_Comercial || '').trim().toUpperCase();
                         if (!commName) return '';
-                        const list = (window.globalConfig && window.globalConfig.system && window.globalConfig.system.commercials) || [];
-                        const found = list.find(c => c && typeof c === 'object' && String(c.name || '').trim().toUpperCase() === commName);
+                        const plain = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+                        const n = plain(commName);
+                        const dir = (window.globalConfig && window.globalConfig.system && window.globalConfig.system.staffDirectory) || [];
+                        const found = dir.find(u => plain(u.name) === n) || dir.find(u => plain(u.name).split(/\s+/)[0] === n.split(/\s+/)[0]);
                         return String((found && found.email) || '').trim();
                     })();
                     const proofEmail = commercialEmail || hotelEmail;

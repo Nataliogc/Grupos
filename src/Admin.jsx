@@ -996,53 +996,52 @@
         };
       }, [allHotelAlerts, selectedComercial]);
 
-      // Correos del equipo: se toman de Configuración > Agentes Comerciales (campo correo).
-      // Los valores fijos de abajo solo se usan si el comercial aún no tiene correo configurado.
-      const ADMIN_EMAIL = "comunicaciones@hotelguadiana.es";
+      // Correos del equipo: salen del directorio de usuarios (Usuarios y accesos), que se copia a
+      // settings/main.system.staffDirectory al abrir esa pantalla. "Administración" es solo un buzón receptor.
+      const ADMIN_EMAIL = "administracion@encumbria.es";
       const FALLBACK_STAFF_EMAILS = {
         sergio: "ssanchez@hotelguadiana.es",
         natalio: "comunicaciones@hotelguadiana.es",
         oscar: "osanchez@hotelguadiana.es",
         diana: "jrecepcion@hotelguadiana.es"
       };
-      const [configCommercials, setConfigCommercials] = React.useState([]);
+      const [staffDirectory, setStaffDirectory] = React.useState([]);
       React.useEffect(() => {
         if (!window.db) return;
         window.db.collection("settings").doc("main").get().then((doc) => {
-          const list = (doc.exists && doc.data()?.system?.commercials) || [];
-          setConfigCommercials(list.map((c) => (typeof c === "object" && c !== null)
-            ? { name: String(c.name || "").trim(), email: String(c.email || "").trim(), active: c.active !== false }
-            : { name: String(c || "").trim(), email: "", active: true }
-          ).filter((c) => c.name));
+          const list = (doc.exists && doc.data()?.system?.staffDirectory) || [];
+          setStaffDirectory(Array.isArray(list) ? list.filter((u) => u && u.email && u.name) : []);
         }).catch(() => {});
       }, []);
 
+      const plainName = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
       const getStaffEmail = (name) => {
-        const n = String(name || "").toLowerCase().trim();
+        const n = plainName(name);
         if (!n) return "";
-        const cfg = configCommercials.find((c) => c.email && (c.name.toLowerCase() === n || n.includes(c.name.toLowerCase()) || c.name.toLowerCase().includes(n)));
-        if (cfg) return cfg.email;
+        const first = n.split(/\s+/)[0];
+        const found = staffDirectory.find((u) => plainName(u.name) === n)
+          || staffDirectory.find((u) => plainName(u.name).split(/\s+/)[0] === first);
+        if (found) return found.email;
         const key = Object.keys(FALLBACK_STAFF_EMAILS).find((k) => n.includes(k));
         return key ? FALLBACK_STAFF_EMAILS[key] : "";
       };
 
       const STAFF_PRESETS = React.useMemo(() => {
-        const titleCase = (t) => t.toLowerCase().replace(/(^|\s)\S/g, (m) => m.toUpperCase());
-        const people = configCommercials.filter((c) => c.active).map((c) => ({ name: c.name, email: getStaffEmail(c.name) })).filter((c) => c.email);
+        const people = staffDirectory.filter((u) => u.active !== false && u.role !== "reception");
         const staff = people.length > 0
-          ? people.map((c) => ({ label: `👤 ${titleCase(c.name)}`, email: c.email, desc: "Comercial" }))
+          ? people.map((u) => ({ label: `👤 ${String(u.name).split(/\s+/)[0]}`, email: u.email, desc: u.roleLabel || "Equipo" }))
           : [
               { label: "👤 Sergio", email: FALLBACK_STAFF_EMAILS.sergio, desc: "Dirección / Comercial" },
               { label: "👤 Natalio", email: FALLBACK_STAFF_EMAILS.natalio, desc: "Administración" },
               { label: "👤 Diana", email: FALLBACK_STAFF_EMAILS.diana, desc: "Comercial" }
             ];
-        const teamEmails = Array.from(new Set([ADMIN_EMAIL, ...staff.map((p) => p.email)].map((e) => e.toLowerCase())));
+        const teamEmails = Array.from(new Set([ADMIN_EMAIL, ...staff.map((p) => p.email)].map((e) => String(e).toLowerCase())));
         return [
-          { label: "🏢 Administración", email: ADMIN_EMAIL, desc: "Administración / Control" },
+          { label: "🏢 Administración", email: ADMIN_EMAIL, desc: "Buzón de administración" },
           ...staff,
           { label: "👥 Todo el Equipo", email: teamEmails.join(", "), desc: "Equipo Completo" }
         ];
-      }, [configCommercials]);
+      }, [staffDirectory]);
 
       const availableCommercials = commercialList;
 
@@ -1060,7 +1059,7 @@
 
         setInternalReportTab("preview");
         const activeCom = selectedComercial !== "todos" && selectedComercial !== "sin_asignar" ? selectedComercial : "todos";
-        const defaultRecipient = activeCom !== "todos" ? (getStaffEmail(activeCom) || "comunicaciones@hotelguadiana.es") : "comunicaciones@hotelguadiana.es";
+        const defaultRecipient = activeCom !== "todos" ? (getStaffEmail(activeCom) || ADMIN_EMAIL) : ADMIN_EMAIL;
 
         setInternalReportModal({
           filterComercial: activeCom,
@@ -1810,7 +1809,7 @@
       const handleExecuteSendReport = () => {
         if (!reportData) return;
         const bodyText = internalReportModal?.customBody || internalReportText;
-        const to = internalReportModal?.emailTo || "comunicaciones@hotelguadiana.es";
+        const to = internalReportModal?.emailTo || ADMIN_EMAIL;
         const sub = internalReportModal?.subject || `[CONTROL INTERNO] Resumen de Alertas Operativas - ${reportData.hotelLabel}`;
 
         openVisualEmailDraft({ to, subject: sub, html: internalReportHtml, plain: bodyText });
@@ -1825,7 +1824,7 @@
         try {
           const now = new Date();
           const nowIso = now.toISOString();
-          const recipient = internalReportModal?.emailTo || "comunicaciones@hotelguadiana.es";
+          const recipient = internalReportModal?.emailTo || ADMIN_EMAIL;
           const updatedInternal = { ...notifiedInternalAlerts };
 
           const groupsToRecord = [];
@@ -2070,7 +2069,7 @@
         }
 
         // Email del comercial asignado o administración por defecto
-        const staffEmail = getStaffEmail(comercial) || "comunicaciones@hotelguadiana.es";
+        const staffEmail = getStaffEmail(comercial) || ADMIN_EMAIL;
 
         const isFinanciera = columnTitle.toLowerCase().includes("financ");
         const isRelease = /release|pendientes de confirmar/i.test(columnTitle);
@@ -3315,7 +3314,7 @@ ${comercial}`;
                           setSelectedEmailAlert({
                             ...selectedEmailAlert,
                             mode: "internal",
-                            emailTo: selectedEmailAlert.staffEmail || "comunicaciones@hotelguadiana.es",
+                            emailTo: selectedEmailAlert.staffEmail || ADMIN_EMAIL,
                             subject: selectedEmailAlert.internalSubject,
                             body: selectedEmailAlert.internalBody
                           });
@@ -3353,7 +3352,7 @@ ${comercial}`;
                     <div className="flex items-center gap-1 flex-wrap">
                       <span className="text-[9px] font-black uppercase text-slate-400">Para:</span>
                       {[
-                        { label: "🏢 Admin", email: "comunicaciones@hotelguadiana.es" },
+                        { label: "🏢 Admin", email: ADMIN_EMAIL },
                         { label: "👤 Sergio", email: "ssanchez@hotelguadiana.es" },
                         { label: "👤 Natalio", email: "comunicaciones@hotelguadiana.es" },
                         ...(selectedEmailAlert.comercial && selectedEmailAlert.comercial !== "Sin asignar" ? [{ label: `👤 ${selectedEmailAlert.comercial}`, email: selectedEmailAlert.staffEmail }] : []),
@@ -3783,7 +3782,7 @@ ${comercial}`;
                           type="text"
                           value={internalReportModal.emailTo}
                           onChange={(e) => setInternalReportModal({ ...internalReportModal, emailTo: e.target.value })}
-                          placeholder="comunicaciones@hotelguadiana.es"
+                          placeholder={ADMIN_EMAIL}
                           className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-indigo-500 transition-all"
                         />
                         <LucideIcon name="mail" size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -3961,7 +3960,7 @@ ${comercial}`;
 
           <footer className="text-center py-12">
             <p className="text-[9px] font-black text-slate-300 uppercase tracking-[0.5em]">
-              Nexus Gold Edition V2.5.180 • System Normal • Refreshed at{" "}
+              Nexus Gold Edition V2.5.181 • System Normal • Refreshed at{" "}
               {new Date().toLocaleTimeString()}
             </p>
           </footer>

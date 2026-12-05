@@ -707,31 +707,7 @@ var App = function App() {
         className: "text-sm font-bold truncate ".concat(isActive ? 'text-slate-700' : 'text-slate-400 line-through')
       }, name), !isActive && /*#__PURE__*/React.createElement("span", {
         className: "text-[10px] bg-slate-200 text-slate-500 px-2 py-0.5 rounded-full font-bold uppercase shrink-0"
-      }, "Inactivo"), /*#__PURE__*/React.createElement("input", {
-        type: "email",
-        key: "comm_email_".concat(idx, "_").concat(isObject ? comm.email || '' : ''),
-        defaultValue: isObject ? comm.email || '' : '',
-        placeholder: "correo@comercial.es",
-        title: "Correo del comercial (se usa para remitir justificantes en la proforma)",
-        className: "ml-auto w-48 min-w-0 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-600 focus:border-[#2d5a43] focus:bg-white outline-none",
-        onKeyDown: function onKeyDown(e) {
-          if (e.key === 'Enter') e.currentTarget.blur();
-        },
-        onBlur: function onBlur(e) {
-          var email = e.target.value.trim().toLowerCase();
-          var prevEmail = isObject ? comm.email || '' : '';
-          if (email === prevEmail) return;
-          var newList = _toConsumableArray(config.system.commercials);
-          var currentObj = isObject ? newList[idx] : {
-            name: comm,
-            active: true
-          };
-          newList[idx] = _objectSpread(_objectSpread({}, currentObj), {}, {
-            email: email
-          });
-          handleChange('system', 'commercials', newList);
-        }
-      })), /*#__PURE__*/React.createElement("div", {
+      }, "Inactivo")), /*#__PURE__*/React.createElement("div", {
         className: "flex items-center gap-1 shrink-0"
       }, /*#__PURE__*/React.createElement("button", {
         onClick: function onClick() {
