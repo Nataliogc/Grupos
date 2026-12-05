@@ -75,6 +75,44 @@
       );
     };
 
+    // Texto con estado local: escribir no recalcula ni reordena la ficha; se aplica al salir o con Enter.
+    const InlineTextInput = ({ value, onCommit, className, title, placeholder, list, autoFocus }) => {
+      const [localVal, setLocalVal] = useState(String(value ?? ""));
+      const focusedRef = useRef(false);
+      useEffect(() => {
+        if (!focusedRef.current) setLocalVal(String(value ?? ""));
+      }, [value]);
+      const commit = (raw) => {
+        const next = String(raw ?? "").toUpperCase();
+        if (next !== String(value ?? "")) onCommit(next);
+      };
+      return (
+        <input
+          type="text"
+          list={list}
+          autoFocus={autoFocus}
+          placeholder={placeholder}
+          className={className}
+          title={title}
+          value={localVal}
+          onFocus={() => { focusedRef.current = true; }}
+          onChange={(e) => setLocalVal(e.target.value.toUpperCase())}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+            if (e.key === "Escape") {
+              setLocalVal(String(value ?? ""));
+              focusedRef.current = false;
+              setTimeout(() => e.target && e.target.blur(), 0);
+            }
+          }}
+          onBlur={(e) => {
+            focusedRef.current = false;
+            commit(e.target.value);
+          }}
+        />
+      );
+    };
+
     const InlineNumberInput = ({ value, min = 1, onCommit, className, title }) => {
       const [localVal, setLocalVal] = useState(String(value ?? ""));
 
@@ -102,11 +140,8 @@
           title={title}
           onChange={(e) => {
             const nextVal = e.target.value;
-            setLocalVal(nextVal);
-            const parsed = parseInt(nextVal, 10);
-            if (!isNaN(parsed) && parsed >= min) {
-              onCommit(parsed);
-            }
+            // Solo estado local mientras se escribe; se guarda al salir o con Enter
+            setLocalVal(e.target.value);
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -1733,7 +1768,7 @@
                 <tr className="bg-slate-50/50 border-b border-slate-100">
                   <th className="px-6 py-4 text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[300px]">Grupo / Hotel</th>
                   <th className="px-6 py-4 text-[9px] font-black text-slate-400 uppercase tracking-widest text-center">Entrada</th>
-                  <th className="px-6 py-4 text-[9px] font-black text-slate-400 uppercase tracking-widest text-center">Límite 7d</th>
+                  <th className="px-6 py-4 text-[9px] font-black text-slate-400 uppercase tracking-widest text-center">Límite</th>
                   <th className="px-6 py-4 text-[9px] font-black text-slate-400 uppercase tracking-widest text-center">Pax / Hab</th>
                   <th className="px-6 py-4 text-[9px] font-black text-slate-400 uppercase tracking-widest text-center">Presupuesto</th>
                   <th className="px-6 py-4 text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[200px]">Gestión</th>
@@ -1776,20 +1811,46 @@
                         <span className="text-xs font-black text-slate-700">{formatDate(budget.Entrada)}</span>
                       </td>
 
-                      {/* Countdown 7d */}
+                      {/* Límite: fecha de seguimiento si existe; si no, 7 días desde la creación */}
                       <td className="px-6 py-4 text-center">
                         {(() => {
-                          const created = budget.createdAt?.seconds ? new Date(budget.createdAt.seconds * 1000) : (budget.createdAt ? new Date(budget.createdAt) : null);
-                          if (!created) return <span className="text-[10px] font-bold text-slate-300">N/A</span>;
-                          
-                          const diff = Math.floor((new Date() - created) / (1000 * 60 * 60 * 24));
-                          const daysLeft = 7 - diff;
+                          const toLocalDay = (raw) => {
+                            if (!raw) return null;
+                            if (raw?.seconds) raw = new Date(raw.seconds * 1000);
+                            const iso = typeof raw === "string" ? raw.slice(0, 10) : "";
+                            const d = /^\d{4}-\d{2}-\d{2}$/.test(iso)
+                              ? new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)))
+                              : new Date(raw);
+                            if (isNaN(d.getTime())) return null;
+                            d.setHours(0, 0, 0, 0);
+                            return d;
+                          };
+                          const followUp = toLocalDay(budget.Com_Seguimiento || budget.Contacto_Fecha);
+                          let deadline = followUp;
+                          if (!deadline) {
+                            const created = toLocalDay(budget.createdAt);
+                            if (created) {
+                              deadline = new Date(created);
+                              deadline.setDate(deadline.getDate() + 7);
+                            }
+                          }
+                          if (!deadline) return <span className="text-[10px] font-bold text-slate-300">N/A</span>;
+
+                          const today = new Date();
+                          today.setHours(0, 0, 0, 0);
+                          const daysLeft = Math.round((deadline - today) / 86400000);
+                          const deadlineTxt = `${String(deadline.getDate()).padStart(2, "0")}/${String(deadline.getMonth() + 1).padStart(2, "0")}/${deadline.getFullYear()}`;
                           const color = daysLeft <= 1 ? "text-rose-600 bg-rose-50" : (daysLeft <= 3 ? "text-amber-600 bg-amber-50" : "text-emerald-600 bg-emerald-50");
-                          
+                          const label = daysLeft < 0 ? "Vencido" : daysLeft === 0 ? "Hoy" : "Restantes";
+
                           return (
-                            <div className={`inline-flex flex-col items-center px-2 py-1 rounded-lg ${color}`}>
-                              <span className="text-xs font-black">{daysLeft}d</span>
-                              <span className="text-[7px] font-bold uppercase tracking-tighter">Restantes</span>
+                            <div
+                              className={`inline-flex flex-col items-center px-2 py-1 rounded-lg ${color}`}
+                              title={followUp ? `Seguimiento: ${deadlineTxt}` : `Sin seguimiento: 7 días desde la creación (${deadlineTxt})`}
+                            >
+                              <span className="text-xs font-black">{daysLeft < 0 ? `${Math.abs(daysLeft)}d` : `${daysLeft}d`}</span>
+                              <span className="text-[7px] font-bold uppercase tracking-tighter">{label}</span>
+                              <span className="text-[7px] font-bold opacity-70">{followUp ? "Seguim." : "7 días"} · {deadlineTxt}</span>
                             </div>
                           );
                         })()}
@@ -25639,8 +25700,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                                  </button>
                                                );
                                              })()}
-                                            <input
-                                              type="text"
+                                            <InlineTextInput
                                               list="room-types-list"
                                               autoFocus={item.id === newlyInsertedLineId || (Array.isArray(item.ids) && item.ids.includes(newlyInsertedLineId))}
                                               placeholder="CONCEPTO O HAB."
@@ -25650,8 +25710,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                                   : "bg-white/80 hover:bg-white focus:bg-white border-slate-200 focus:border-blue-400 text-slate-800"
                                               }`}
                                               value={item.type || ""}
-                                              onChange={(e) => handleInlineRoomItemUpdate(item, "type", e.target.value)}
-                                              onKeyDown={(e) => { if (e.key === "Enter") e.target.blur(); }}
+                                              onCommit={(val) => handleInlineRoomItemUpdate(item, "type", val)}
                                               title="Editar nombre de producto, concepto o tipo de habitación"
                                             />
                                           </div>

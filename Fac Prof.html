@@ -623,36 +623,33 @@
         <div id="tpl-confirmacion" class="template-content font-sans">
             <!-- Header removed and moved to universal container -->
 
-            <div class="grid grid-cols-2 gap-8 mb-6">
+            <div class="grid grid-cols-3 gap-6 mb-6">
+                <!-- Datos de facturación (Ficha de Empresa) -->
                 <div class="border-l-4 border-[#2d5a43] pl-4">
-                    <h4 class="text-[10px] font-normal text-gray-400 uppercase mb-1">Solicitante</h4>
-                    <div class="text-xs space-y-1">
-                        <p><span class="font-normal text-slate-500">Organismo:</span> <span
-                                class="editable font-normal text-slate-800" id="solicitante-org-1"
-                                contenteditable="true">---</span></p>
-                        <p><span class="text-slate-500">Dirección:</span> <span class="editable" id="client-address-1" contenteditable="true"></span></p>
-                        <p><span class="text-slate-500">Localidad:</span> <span class="editable" id="client-city-1" contenteditable="true"></span></p>
-                        <p><span class="text-slate-500">NIF / CIF:</span> <span class="editable" id="client-nif-1" contenteditable="true"></span></p>
-                        <p><span class="font-normal text-slate-500">Contacto:</span> <span
-                                class="editable font-normal text-slate-700" id="solicitante-nombre-1"
-                                contenteditable="true">---</span></p>
-                        <p><span class="font-normal text-slate-500">Email:</span> <span
-                                class="editable text-slate-600" id="solicitante-email-1"
-                                contenteditable="true">---</span></p>
-                        <p><span class="font-normal text-slate-500">Teléfono:</span> <span class="editable"
-                                id="solicitante-tel-1" contenteditable="true">-</span></p>
+                    <h4 class="text-[10px] font-normal text-gray-400 uppercase mb-1">Datos de facturación</h4>
+                    <div class="text-xs space-y-0.5">
+                        <p class="editable font-bold text-slate-800 uppercase leading-tight" id="solicitante-org-1" contenteditable="true">---</p>
+                        <p class="text-slate-600"><span class="text-slate-500">NIF / CIF:</span> <span class="editable font-semibold" id="client-nif-1" contenteditable="true"></span></p>
+                        <p class="editable text-slate-600" id="client-address-1" contenteditable="true"></p>
+                        <p class="editable text-slate-600" id="client-city-1" contenteditable="true"></p>
                     </div>
-
                 </div>
+                <!-- Contacto -->
+                <div class="border-l-4 border-[#2d5a43] pl-4">
+                    <h4 class="text-[10px] font-normal text-gray-400 uppercase mb-1">Contacto</h4>
+                    <div class="text-xs space-y-0.5">
+                        <p class="editable font-semibold text-slate-700" id="solicitante-nombre-1" contenteditable="true">---</p>
+                        <p><span class="text-slate-500">Email:</span> <span class="editable text-slate-600 break-all" id="solicitante-email-1" contenteditable="true">---</span></p>
+                        <p><span class="text-slate-500">Teléfono:</span> <span class="editable text-slate-600" id="solicitante-tel-1" contenteditable="true">-</span></p>
+                    </div>
+                </div>
+                <!-- Reserva -->
                 <div class="border-l-4 border-[#eab308] pl-4">
                     <h4 class="text-[10px] font-normal text-gray-400 uppercase mb-1">Reserva</h4>
-                    <div class="text-xs grid grid-cols-2 gap-x-1">
-                        <span class="text-gray-500">Personas:</span> <span class="editable font-normal"
-                            id="reserva-personas-1" contenteditable="true">---</span>
-                        <span class="text-gray-500">Entrada:</span> <span class="editable font-normal"
-                            id="reserva-entrada-1" contenteditable="true">---</span>
-                        <span class="text-gray-500">Salida:</span> <span class="editable font-normal"
-                            id="reserva-salida-1" contenteditable="true">---</span>
+                    <div class="text-xs" style="display:grid; grid-template-columns:auto 1fr; column-gap:8px; row-gap:2px;">
+                        <span class="text-gray-500">Personas:</span> <span class="editable font-normal" id="reserva-personas-1" contenteditable="true">---</span>
+                        <span class="text-gray-500">Entrada:</span> <span class="editable font-normal" id="reserva-entrada-1" contenteditable="true">---</span>
+                        <span class="text-gray-500">Salida:</span> <span class="editable font-normal" id="reserva-salida-1" contenteditable="true">---</span>
                     </div>
                 </div>
             </div>
@@ -1789,9 +1786,18 @@
                 if (customFields['f-pax-count']) customFields['f-pax-count'] = sanitize240(customFields['f-pax-count']);
                 const placeholders = ["-", "---", "Calle Dirección", "RAZÓN SOCIAL", "CP, Ciudad", "B00000000"];
 
+                // Datos de facturación: mandan los de la Ficha de Empresa (Fiscal_*) sobre lo guardado a mano en el documento
+                const fiscalVal = (f) => String(group[f] || rec[f] || '').trim();
+                const fiscalPriority = {
+                    'solicitante-org': !!fiscalVal('Fiscal_RazonSocial'),
+                    'client-address': !!fiscalVal('Fiscal_Direccion'),
+                    'client-city': !!(fiscalVal('Fiscal_CP') || fiscalVal('Fiscal_Poblacion')),
+                    'client-nif': !!fiscalVal('Fiscal_CIF')
+                };
                 Object.keys(mapping).forEach(k => {
                     const hasFichaData = mapping[k] && String(mapping[k]).trim() !== '' && !placeholders.includes(mapping[k]);
                     const hasCustomData = customFields[k] && String(customFields[k]).trim() !== '' && !placeholders.includes(customFields[k]);
+                    if (fiscalPriority[k] && hasFichaData) return;
                     if (hasCustomData) mapping[k] = customFields[k];
                     else if (!hasFichaData) mapping[k] = "";
                 });
