@@ -1027,7 +1027,8 @@
       };
 
       const STAFF_PRESETS = React.useMemo(() => {
-        const people = staffDirectory.filter((u) => u.active !== false && u.role !== "reception");
+        // Isabel (buzón de Administración) ya sale como "Administración": no se repite por nombre
+        const people = staffDirectory.filter((u) => u.active !== false && u.role !== "reception" && String(u.email || "").toLowerCase() !== ADMIN_EMAIL);
         const staff = people.length > 0
           ? people.map((u) => ({ label: `👤 ${String(u.name).split(/\s+/)[0]}`, email: u.email, desc: u.roleLabel || "Equipo" }))
           : [
@@ -1557,13 +1558,10 @@
                   </div>
                 </td>
                 <td valign="top" align="right" style="padding: 8px 12px; vertical-align: top; text-align: right; width: 1%; white-space: nowrap;">
-                  <table role="presentation" border="0" cellpadding="0" cellspacing="0" align="right">
-                    <tr>
-                      <td bgcolor="#e2e8f0" style="background-color: #e2e8f0; color: #334155; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 4px; white-space: nowrap;">
-                        👤 ${com}
-                      </td>
-                    </tr>
-                  </table>
+                  <div style="text-align: right; line-height: 1;">
+                    <span style="display: inline-block; background-color: #e2e8f0; color: #334155; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 4px; white-space: nowrap;">👤 ${com}</span>
+                  </div>
+                  <div style="clear: both; height: 0; line-height: 0; font-size: 0;">&nbsp;</div>
                   ${(sec.id === "financial" || sec.id === "release") ? `
                   <div style="font-size: 13px; font-weight: 900; color: #be123c; margin-top: 4px; white-space: nowrap;">
                     Pend: ${fmt(fin.pending)}
@@ -3960,7 +3958,7 @@ ${comercial}`;
 
           <footer className="text-center py-12">
             <p className="text-[9px] font-black text-slate-300 uppercase tracking-[0.5em]">
-              Nexus Gold Edition V2.5.186 • System Normal • Refreshed at{" "}
+              Nexus Gold Edition V2.5.188 • System Normal • Refreshed at{" "}
               {new Date().toLocaleTimeString()}
             </p>
           </footer>
