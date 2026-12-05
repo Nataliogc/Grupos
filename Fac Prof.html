@@ -1110,6 +1110,17 @@
             }
         };
 
+        function applyTradeNames() {
+            const defaults = { cumbria: 'Cumbria Spa&Hotel', guadiana: 'Sercotel Guadiana' };
+            Object.keys(defaults).forEach(k => {
+                const h = HOTELS[k];
+                if (!h) return;
+                h.name = String(h.tradeName || defaults[k]).trim();
+                h.subname = '';
+            });
+        }
+        applyTradeNames();
+
         // --- CARGAR CONFIGURACIÓN DESDE CLOUD ---
         async function refreshConfigFromCloud() {
             try {
@@ -1124,9 +1135,8 @@
                 if (cloudData) {
                     if (cloudData.guadiana) Object.assign(HOTELS.guadiana, cloudData.guadiana);
                     if (cloudData.cumbria) Object.assign(HOTELS.cumbria, cloudData.cumbria);
-                    // Nombre comercial oficial del hotel
-                    HOTELS.cumbria.name = "Cumbria";
-                    HOTELS.cumbria.subname = "Spa&Hotel";
+                    // Nombre comercial (Configuración > Nombre comercial); por defecto el oficial de cada hotel
+                    applyTradeNames();
                     // log
                     // Re-render si ya cargó
                     updateHotel(currentHotel);
@@ -2785,6 +2795,32 @@
 
                         const t = title.toLowerCase();
                         const isDepositOrPayment = t.includes("depósito") || t.includes("deposito") || t.includes("pago") || t.includes("confirmaci") || t.includes("release");
+
+                        // Condiciones de pago propias del grupo (Plan de pagos de la ficha)
+                        const OLD_PAYMENT_TEXT = 'Para garantizar la reserva, el cliente deberá abonar un **depósito del 30 % del importe total** en el momento de la confirmación. El **70 % restante deberá abonarse, como máximo, 7 días antes de la fecha de llegada** del grupo.';
+                        if (parsed.includes(OLD_PAYMENT_TEXT)) parsed = parsed.replace(OLD_PAYMENT_TEXT, 'Para garantizar la reserva, el cliente deberá realizar los pagos según las condiciones acordadas para este grupo: {PLAN_PAGOS}.');
+                        if (parsed.includes('{PLAN_PAGOS}')) {
+                            const fmtD = (v) => {
+                                const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+                                return m ? `${m[3]}/${m[2]}/${m[1]}` : String(v || '');
+                            };
+                            const tramos = (plan || []).filter(p => (parseFloat(p.amount) || 0) > 0 || (parseFloat(p.percent) || 0) > 0);
+                            let planText;
+                            if (tramos.length > 0) {
+                                const parts = tramos.map(p => {
+                                    const pct = (parseFloat(p.percent) || 0) > 0 ? `${String(parseFloat(p.percent)).replace('.', ',')} %` : '';
+                                    const amt = (parseFloat(p.amount) || 0) > 0 ? `${formatNum(p.amount)} EUR` : '';
+                                    const what = pct && amt ? `${pct} (${amt})` : (pct || amt);
+                                    const when = p.date ? ` antes del ${fmtD(p.date)}` : '';
+                                    const lbl = p.label ? `${p.label}: ` : '';
+                                    return `**${lbl}${what}${when}**`;
+                                });
+                                planText = parts.length > 1 ? parts.slice(0, -1).join(', ') + ' y ' + parts[parts.length - 1] : parts[0];
+                            } else {
+                                planText = '**depósito del 30 % del importe total** en el momento de la confirmación y el **70 % restante, como máximo, 7 días antes de la fecha de llegada**';
+                            }
+                            parsed = parsed.replace(/{PLAN_PAGOS}/g, planText);
+                        }
 
                         parsed = parsed.replace(/\b\d+\s*%\s*\(\{DEP_30\}\)/g, "{DEP_30}");
                         parsed = parsed.replace(/\b\d+\s*%\s*\(\{DEP_50\}\)/g, "{DEP_50}");

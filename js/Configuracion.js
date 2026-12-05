@@ -41,7 +41,7 @@ var CONF_MODEL_TEMPLATES = [{
   "body": "La reserva del grupo quedará confirmada una vez aceptada la propuesta por escrito y cumplidas las condiciones de confirmación establecidas por el hotel. Para mantener la reserva deberán respetarse los plazos de pago, condiciones de cancelación, fecha de release, envío de rooming list, confirmación de menús y demás condiciones recogidas en la presente propuesta."
 }, {
   "title": "Depósito, pagos y release",
-  "body": "Para garantizar la reserva, el cliente deberá abonar un **depósito del 30 % del importe total** en el momento de la confirmación. El **70 % restante deberá abonarse, como máximo, 7 días antes de la fecha de llegada** del grupo. El **release se establece en 30 días antes de la entrada**. En dicha fecha deberá quedar definido el número de habitaciones que el cliente desea mantener, así como el régimen y los principales servicios contratados. Las habitaciones liberadas dentro del plazo establecido podrán ser puestas nuevamente a la venta por el hotel."
+  "body": "Para garantizar la reserva, el cliente deberá realizar los pagos según las condiciones acordadas para este grupo: {PLAN_PAGOS}. El **release se establece en 30 días antes de la entrada**. En dicha fecha deberá quedar definido el número de habitaciones que el cliente desea mantener, así como el régimen y los principales servicios contratados. Las habitaciones liberadas dentro del plazo establecido podrán ser puestas nuevamente a la venta por el hotel."
 }, {
   "title": "Cancelaciones parciales o totales",
   "body": "Cualquier cancelación, ya sea total o parcial, deberá comunicarse siempre **por escrito**. Se aplicarán las siguientes penalizaciones: - **Hasta 15 días antes de la llegada (antes o después de la fecha de release):** pérdida de las cantidades entregadas a cuenta. - **De 14 a 8 días antes de la llegada:** 75 % de gastos sobre el importe de los servicios cancelados. - **Con 7 días o menos de antelación:** 100 % de gastos sobre el importe de los servicios cancelados. Estas condiciones serán aplicables tanto a la cancelación total del grupo como a reducciones parciales de habitaciones, regímenes o servicios previamente confirmados."
@@ -63,6 +63,8 @@ var CONF_MODEL_TEMPLATES = [{
 }];
 var OLD_CANCEL_TEXT = 'Una vez superada la fecha de release, se aplicarán las siguientes penalizaciones sobre el importe de los servicios cancelados: - **De 14 a 8 días antes de la llegada:** 75 % de gastos.';
 var NEW_CANCEL_TEXT = 'Se aplicarán las siguientes penalizaciones: - **Hasta 15 días antes de la llegada (antes o después de la fecha de release):** pérdida de las cantidades entregadas a cuenta. - **De 14 a 8 días antes de la llegada:** 75 % de gastos sobre el importe de los servicios cancelados.';
+var OLD_PAYMENT_TEXT = 'Para garantizar la reserva, el cliente deberá abonar un **depósito del 30 % del importe total** en el momento de la confirmación. El **70 % restante deberá abonarse, como máximo, 7 días antes de la fecha de llegada** del grupo.';
+var NEW_PAYMENT_TEXT = 'Para garantizar la reserva, el cliente deberá realizar los pagos según las condiciones acordadas para este grupo: {PLAN_PAGOS}.';
 var _React = React,
   useState = _React.useState,
   useEffect = _React.useEffect,
@@ -292,6 +294,12 @@ var App = function App() {
                   body: c.body.replace(OLD_CANCEL_TEXT, NEW_CANCEL_TEXT)
                 });
               }
+              if (c && typeof c.body === 'string' && c.body.includes(OLD_PAYMENT_TEXT)) {
+                changed = true;
+                return _objectSpread(_objectSpread({}, c), {}, {
+                  body: c.body.replace(OLD_PAYMENT_TEXT, NEW_PAYMENT_TEXT)
+                });
+              }
               return c;
             });
             var hasNoRefund = list.some(function (c) {
@@ -312,7 +320,7 @@ var App = function App() {
               setTimeout(function () {
                 return setMessage({
                   type: 'success',
-                  text: 'Cláusulas de confirmación actualizadas (no reembolso de pagos). Revisa y pulsa Guardar para aplicarlas.'
+                  text: 'Cláusulas de confirmación actualizadas (pagos según la ficha del grupo y no reembolso). Revisa y pulsa Guardar para aplicarlas.'
                 });
               }, 0);
             }
@@ -873,7 +881,7 @@ var App = function App() {
     className: "w-4 h-4 text-indigo-500 mt-0.5 shrink-0"
   }), /*#__PURE__*/React.createElement("div", {
     className: "text-xs text-indigo-700 leading-relaxed"
-  }, /*#__PURE__*/React.createElement("strong", null, "Variables disponibles:"), " Puedes usar ", /*#__PURE__*/React.createElement("code", null, '{DEP_30}'), " en el texto; el sistema lo reemplazar\xE1 autom\xE1ticamente por el 30% del presupuesto para indicarlo en la cl\xE1usula. Puedes a\xF1adir tantas cl\xE1usulas como consideres necesarias.")), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("strong", null, "Variables disponibles:"), " Puedes usar ", /*#__PURE__*/React.createElement("code", null, '{PLAN_PAGOS}'), " (condiciones de pago de la ficha de cada grupo: porcentajes, importes y fechas), ", /*#__PURE__*/React.createElement("code", null, '{RELEASE_30}'), " (fecha 30 d\xEDas antes de la entrada) o ", /*#__PURE__*/React.createElement("code", null, '{DEP_30}'), " (30% del presupuesto). Puedes a\xF1adir tantas cl\xE1usulas como consideres necesarias.")), /*#__PURE__*/React.createElement("div", {
     className: "space-y-6"
   }, (config['common'].clauses || []).map(function (clause, idx) {
     return /*#__PURE__*/React.createElement("div", {
@@ -1121,6 +1129,16 @@ var App = function App() {
     className: "space-y-6"
   }, /*#__PURE__*/React.createElement("h2", null, "Datos fiscales"), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
     className: "block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 ml-1"
+  }, "Nombre comercial"), /*#__PURE__*/React.createElement("input", {
+    type: "text",
+    value: config[activeHotel].tradeName || (activeHotel === 'cumbria' ? 'Cumbria Spa&Hotel' : activeHotel === 'guadiana' ? 'Sercotel Guadiana' : ''),
+    onChange: function onChange(e) {
+      return handleChange(activeHotel, 'tradeName', e.target.value);
+    },
+    className: "w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-700 font-semibold focus:border-[#2d5a43] outline-none transition-all",
+    placeholder: "Nombre que aparece en documentos y correos"
+  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
+    className: "block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 ml-1"
   }, "Raz\xF3n Social"), /*#__PURE__*/React.createElement("input", {
     type: "text",
     value: config[activeHotel].company,
@@ -1171,7 +1189,9 @@ var App = function App() {
     className: "min-w-0"
   }, /*#__PURE__*/React.createElement("label", {
     className: "block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 ml-1"
-  }, "Enlace Pasarela TPV (Banco)"), /*#__PURE__*/React.createElement("input", {
+  }, "Enlace TPV fijo (opcional)"), /*#__PURE__*/React.createElement("p", {
+    className: "text-[10px] text-slate-400 mb-2 ml-1"
+  }, "D\xE9jalo vac\xEDo: los cobros se hacen con el enlace PayGold de cada grupo. Solo se usar\xEDa si un grupo no tiene enlace propio."), /*#__PURE__*/React.createElement("input", {
     type: "text",
     value: config[activeHotel].paymentGateway || "",
     onChange: function onChange(e) {
