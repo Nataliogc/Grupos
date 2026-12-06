@@ -26069,9 +26069,9 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
                             {/* Tesorería - Horizontal Cards */}
 
-                            {/* Tesorería - DINÁMICA (4 de 12) */}
+                            {/* Tesorería - DINÁMICA (5 de 12) */}
 
-                            <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+                            <div className="lg:col-span-5 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
 
                               {(() => {
 
@@ -26502,23 +26502,22 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
                                         >
 
-                                          <div className="flex justify-between items-center mb-1.5 px-1 bg-white p-1 rounded border border-slate-100 shadow-sm">
+                                          <div className="mb-1.5 bg-white px-2 py-1.5 rounded border border-slate-100 shadow-sm flex flex-col gap-1.5">
+                                            <div className="flex items-center gap-2 min-w-0">
 
-                                            <div className="flex items-center gap-2">
-
-                                              <div className="bg-emerald-600 p-0.5 rounded text-white">
+                                              <div className="bg-emerald-600 p-0.5 rounded text-white shrink-0">
 
                                                 <IconPieChart size={10} />
 
                                               </div>
 
-                                              <span className="text-[10px] font-black text-slate-700 uppercase">
+                                              <span className="text-[10px] font-black text-slate-700 uppercase whitespace-nowrap truncate">
 
                                                 {hotelName}
 
                                               </span>
 
-                                              <span className="text-[9px] font-bold text-emerald-600 bg-emerald-50 px-1.5 rounded">
+                                              <span className="text-[9px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded whitespace-nowrap shrink-0">
                                                 {hotelTotal.toLocaleString(
                                                   "es-ES",
                                                   {
@@ -26533,29 +26532,29 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                                 const hasLink = !!(hotelRecord?.["Enlace_TPV"] || selectedGroupFicha.records[0]?.["Enlace_TPV"]);
                                                 if (pgEstado === "PAGADO" || pgEstado === "COBRADO") {
                                                   return (
-                                                    <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 border border-emerald-200">
+                                                    <span className="ml-auto shrink-0 whitespace-nowrap text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200">
                                                       ✓ Pagado PayGold
                                                     </span>
                                                   );
                                                 }
                                                 if (pgEstado === "DENEGADO") {
                                                   return (
-                                                    <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 border border-rose-200">
+                                                    <span className="ml-auto shrink-0 whitespace-nowrap text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200">
                                                       ✕ PayGold Denegado
                                                     </span>
                                                   );
                                                 }
                                                 if (pgEstado === "PENDIENTE" || hasLink) {
                                                   return (
-                                                    <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200">
-                                                      📤 PayGold Enviado{pgImporte > 0 ? ` (${pgImporte.toFixed(2)} €)` : ""}
+                                                    <span className="ml-auto shrink-0 whitespace-nowrap text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200" title="Enlace PayGold enviado, pendiente de cobro">
+                                                      📤 PayGold{pgImporte > 0 ? ` ${pgImporte.toFixed(2)} €` : ""}
                                                     </span>
                                                   );
                                                 }
                                                 return null;
                                               })()}
                                             </div>
-                                          
+                                            <div className="flex items-center justify-end gap-1.5 flex-wrap">
                                               {currentGroupAgencyDeposit && currentGroupAgencyDeposit.currentBalance > 0 && (
                                                 <button
                                                   type="button"
@@ -26566,11 +26565,11 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                                     setApplyDepositNotes("Cargo a cuenta de depósito de " + currentGroupAgencyDeposit.agencyName);
                                                     setShowApplyDepositModal(true);
                                                   }}
-                                                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[9px] font-black uppercase tracking-wider transition-all border bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100 shadow-xs"
+                                                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[9px] font-black uppercase tracking-wider whitespace-nowrap transition-all border bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100 shadow-xs"
                                                   title={"Saldo disponible en depósito de " + currentGroupAgencyDeposit.agencyName + ": " + currentGroupAgencyDeposit.currentBalance.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }) + ". Clic para descontar."}
                                                 >
                                                   <span className="text-[10px]">💰</span>
-                                                  <span>Descontar de Depósito ({currentGroupAgencyDeposit.currentBalance.toFixed(0)} € disp.)</span>
+                                                  <span>Usar depósito · {currentGroupAgencyDeposit.currentBalance.toFixed(0)} € disp.</span>
                                                 </button>
                                               )}
                                               <button
@@ -26579,7 +26578,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                                   const nextVal = !isGroupCredito;
                                                   updateGroupMetadata(selectedGroupFicha.id, "Es_Credito", nextVal);
                                                 }}
-                                                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[9px] font-black uppercase tracking-wider transition-all border ${
+                                                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[9px] font-black uppercase tracking-wider whitespace-nowrap transition-all border ${
                                                   isGroupCredito
                                                     ? "bg-indigo-50 border-indigo-200 text-indigo-700 shadow-sm"
                                                     : "bg-slate-50 border-slate-200 text-slate-500 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200"
@@ -26590,6 +26589,8 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                                 {isGroupCredito ? "A Crédito" : "Marcar Crédito"}
                                               </button>
                                             </div>
+                                          </div>
+
 
                                           {isGroupCredito && plan.length === 0 ? (
                                               <div className="bg-indigo-50/60 border border-indigo-100 rounded-xl p-3 text-center space-y-2 my-1 shadow-2xs">
@@ -26897,9 +26898,8 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
 
 
-                            {/* Bitácora / Notas Operativas (8 de 12) */}
-
-                            <div className="lg:col-span-8 bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex flex-col h-full relative overflow-hidden">
+                            {/* Bitácora / Notas Operativas (7 de 12) */}
+                            <div className="lg:col-span-7 bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex flex-col h-full relative overflow-hidden">
 
                               <div className="absolute top-0 right-0 p-2 opacity-5">
 
@@ -26917,11 +26917,11 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
                                   </div>
 
-                                  <h4 className="text-[10px] font-black text-slate-700 uppercase tracking-widest">
-
+                                  <h4 className="text-[10px] font-black text-slate-700 uppercase tracking-widest whitespace-nowrap">
                                     Notas de Control
-
                                   </h4>
+                                </div>
+                                <div className="flex items-center gap-2 w-full">
 
                                   {(() => {
 
@@ -26938,7 +26938,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
                                     return (
 
-                                      <div className="ml-auto flex items-center gap-2 flex-wrap justify-end">
+                                      <div className="flex items-center gap-2 w-full flex-wrap">
                                         {(pgEstado === "PAGADO" || pgEstado === "COBRADO") && (
                                           <span
                                             className="flex items-center gap-1 px-2.5 py-1 bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-full text-[9px] font-black uppercase tracking-wider"
@@ -26983,7 +26983,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
                                         placeholder="Pegue aquí el enlace de pasarela..."
 
-                                        className="bg-slate-50 border border-slate-200 rounded px-2 py-1 text-[9px] w-64 focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-600 transition-colors"
+                                        className="flex-1 min-w-[180px] bg-slate-50 border border-slate-200 rounded-full px-3 py-1 text-[9px] focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-600 transition-colors"
 
                                         defaultValue={specificLink || ""}
 
