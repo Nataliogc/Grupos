@@ -11437,6 +11437,36 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
         return undefined;
       };
 
+      // Enlace pegado a mano o distinto del último generado con PayGold: su importe/estado no es fiable
+      const isManualPayGoldLink = (rec) => {
+        if (!rec || !rec["Enlace_TPV"]) return false;
+        if (rec["PayGold_EnlaceManual"] === true) return true;
+        const gen = String(rec["PayGold_UltimoEnlace"] || "").trim();
+        return !!gen && gen !== String(rec["Enlace_TPV"]).trim();
+      };
+
+      // Corregir a mano el importe del enlace enviado (vacío = no se sabe → enlace manual sin importe)
+      const correctPayGoldLinkAmount = async (rec) => {
+        if (!selectedGroupFicha) return;
+        const current = parseFloat(rec?.["PayGold_UltimoImporte"] || 0) || 0;
+        const answer = window.prompt(
+          "Importe real del enlace enviado (€).\nDéjalo vacío si no lo sabes: quedará como enlace manual, sin importe y sin marcar ningún tramo.",
+          current > 0 ? current.toFixed(2) : ""
+        );
+        if (answer === null) return;
+        const val = parseFloat(String(answer).replace(",", "."));
+        if (String(answer).trim() === "" || !(val > 0)) {
+          await updateGroupMetadata(selectedGroupFicha.id, {
+            PayGold_UltimoImporte: "",
+            PayGold_UltimoEstado: "",
+            PayGold_UltimoPedido: "",
+            PayGold_EnlaceManual: true
+          });
+        } else {
+          await updateGroupMetadata(selectedGroupFicha.id, { PayGold_UltimoImporte: Math.round(val * 100) / 100 });
+        }
+      };
+
       const handleGeneratePayGold = async () => {
         if (!selectedGroupFicha) return;
         const record = selectedGroupFicha.records[0] || {};
@@ -11489,8 +11519,10 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
           // Actualizar metadata del grupo
           await updateGroupMetadata(selectedGroupFicha.id, {
             Enlace_TPV: res.paymentUrl,
+            PayGold_UltimoEnlace: res.paymentUrl,
+            PayGold_EnlaceManual: false,
             PayGold_UltimoPedido: res.orderId,
-            PayGold_UltimoImporte: finalAmount,
+            PayGold_UltimoImporte: parseFloat(res.amountEuros) > 0 ? parseFloat(res.amountEuros) : finalAmount,
             PayGold_UltimoEstado: "PENDIENTE",
             PayGold_UltimoFechaEnvio: new Date().toISOString()
           });
@@ -26540,6 +26572,14 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                                 const pgEstado = (hotelRecord?.["PayGold_UltimoEstado"] || selectedGroupFicha.records[0]?.["PayGold_UltimoEstado"] || "").toUpperCase();
                                                 const pgImporte = parseFloat(hotelRecord?.["PayGold_UltimoImporte"] || selectedGroupFicha.records[0]?.["PayGold_UltimoImporte"] || 0);
                                                 const hasLink = !!(hotelRecord?.["Enlace_TPV"] || selectedGroupFicha.records[0]?.["Enlace_TPV"]);
+                                                const manualLink = isManualPayGoldLink(hotelRecord?.["Enlace_TPV"] ? hotelRecord : selectedGroupFicha.records[0]);
+                                                if (manualLink && pgEstado !== "PAGADO" && pgEstado !== "COBRADO") {
+                                                  return (
+                                                    <span className="ml-auto shrink-0 whitespace-nowrap text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200" title="Enlace pegado a mano: importe desconocido">
+                                                      🔗 Enlace manual
+                                                    </span>
+                                                  );
+                                                }
                                                 if (pgEstado === "PAGADO" || pgEstado === "COBRADO") {
                                                   return (
                                                     <span className="ml-auto shrink-0 whitespace-nowrap text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200">
@@ -26684,7 +26724,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
                                               // Enlace PayGold enviado y aún sin cobrar: se marca en el primer tramo pendiente
                                               const pgRec = hotelRecord || selectedGroupFicha.records[0] || {};
-                                              const pgLinkPending = String(pgRec["PayGold_UltimoEstado"] || "").toUpperCase() === "PENDIENTE";
+                                              const pgLinkPending = String(pgRec["PayGold_UltimoEstado"] || "").toUpperCase() === "PENDIENTE" && !isManualPayGoldLink(pgRec);
                                               const pgLinkAmount = parseFloat(pgRec["PayGold_UltimoImporte"] || 0) || 0;
                                               const pgLinkOrder = pgRec["PayGold_UltimoPedido"] || "";
                                               const firstUnpaidIdx = plan.findIndex(p => p.status !== "Cobrado" && p.status !== "Pagado" && (parseFloat(p.amount) || 0) > 0.05);
@@ -26961,6 +27001,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                     // Enlace ya cobrado: no se muestra (no sirve para volver a cobrar), sí los datos del cobro
                                     const pgPaid = pgEstado === "PAGADO" || pgEstado === "COBRADO";
                                     const pgFecha = rec0["PayGold_FechaCobro"] ? new Date(rec0["PayGold_FechaCobro"]).toLocaleDateString("es-ES") : "";
+                                    const pgManual = !pgPaid && isManualPayGoldLink(rec0);
 
                                     return (
 
@@ -26981,13 +27022,25 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                             ✕ PayGold Denegado
                                           </span>
                                         )}
-                                        {(pgEstado === "PENDIENTE" || (!pgEstado && specificLink)) && (
-                                          <span
-                                            className="flex items-center gap-1 px-2.5 py-1 bg-amber-100 text-amber-800 border border-amber-200 rounded-full text-[9px] font-black uppercase tracking-wider"
-                                            title={`Enlace PayGold generado y pendiente de cobro${pgPedido ? ` · Pedido: ${pgPedido}` : ""}`}
+                                        {pgManual && (
+                                          <button
+                                            type="button"
+                                            onClick={() => correctPayGoldLinkAmount(rec0)}
+                                            className="flex items-center gap-1 px-2.5 py-1 bg-slate-100 text-slate-600 border border-slate-200 rounded-full text-[9px] font-black uppercase tracking-wider hover:bg-slate-200 transition"
+                                            title="Enlace pegado a mano: importe desconocido. Clic para indicar el importe"
                                           >
-                                            📤 PayGold Enviado{pgImporte > 0 ? ` (${pgImporte.toFixed(2)} €)` : ""}
-                                          </span>
+                                            🔗 Enlace manual ✎
+                                          </button>
+                                        )}
+                                        {!pgManual && (pgEstado === "PENDIENTE" || (!pgEstado && specificLink)) && (
+                                          <button
+                                            type="button"
+                                            onClick={() => correctPayGoldLinkAmount(rec0)}
+                                            className="flex items-center gap-1 px-2.5 py-1 bg-amber-100 text-amber-800 border border-amber-200 rounded-full text-[9px] font-black uppercase tracking-wider hover:bg-amber-200 transition"
+                                            title={`Enlace PayGold pendiente de cobro${pgPedido ? ` · Pedido: ${pgPedido}` : ""}. Clic si el importe no es correcto`}
+                                          >
+                                            📤 PayGold Enviado{pgImporte > 0 ? ` (${pgImporte.toFixed(2)} €)` : ""} ✎
+                                          </button>
                                         )}
                                         <button
                                           type="button"
@@ -27013,7 +27066,17 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
                                         defaultValue={specificLink || ""}
 
-                                        onBlur={(e) => updateGroupMetadata(selectedGroupFicha.id, "Enlace_TPV", e.target.value)}
+                                        onBlur={(e) => {
+                                          const v = e.target.value.trim();
+                                          if (v === String(specificLink || "").trim()) return;
+                                          updateGroupMetadata(selectedGroupFicha.id, {
+                                            Enlace_TPV: v,
+                                            PayGold_UltimoImporte: "",
+                                            PayGold_UltimoEstado: "",
+                                            PayGold_UltimoPedido: "",
+                                            PayGold_EnlaceManual: !!v
+                                          });
+                                        }}
 
                                       />
 

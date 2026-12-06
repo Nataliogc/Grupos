@@ -8463,6 +8463,44 @@ var App = function () {
         }
         return undefined;
     };
+    var isManualPayGoldLink = function (rec) {
+        if (!rec || !rec["Enlace_TPV"])
+            return false;
+        if (rec["PayGold_EnlaceManual"] === true)
+            return true;
+        var gen = String(rec["PayGold_UltimoEnlace"] || "").trim();
+        return !!gen && gen !== String(rec["Enlace_TPV"]).trim();
+    };
+    var correctPayGoldLinkAmount = function (rec) { return __awaiter(void 0, void 0, void 0, function () {
+        var current, answer, val;
+        return __generator(this, function (_a) {
+            switch (_a.label) {
+                case 0:
+                    if (!selectedGroupFicha)
+                        return [2];
+                    current = parseFloat((rec === null || rec === void 0 ? void 0 : rec["PayGold_UltimoImporte"]) || 0) || 0;
+                    answer = window.prompt("Importe real del enlace enviado (€).\nDéjalo vacío si no lo sabes: quedará como enlace manual, sin importe y sin marcar ningún tramo.", current > 0 ? current.toFixed(2) : "");
+                    if (answer === null)
+                        return [2];
+                    val = parseFloat(String(answer).replace(",", "."));
+                    if (!(String(answer).trim() === "" || !(val > 0))) return [3, 2];
+                    return [4, updateGroupMetadata(selectedGroupFicha.id, {
+                            PayGold_UltimoImporte: "",
+                            PayGold_UltimoEstado: "",
+                            PayGold_UltimoPedido: "",
+                            PayGold_EnlaceManual: true
+                        })];
+                case 1:
+                    _a.sent();
+                    return [3, 4];
+                case 2: return [4, updateGroupMetadata(selectedGroupFicha.id, { PayGold_UltimoImporte: Math.round(val * 100) / 100 })];
+                case 3:
+                    _a.sent();
+                    _a.label = 4;
+                case 4: return [2];
+            }
+        });
+    }); };
     var handleGeneratePayGold = function () { return __awaiter(void 0, void 0, void 0, function () {
         var record, hotelRaw, hotelKey, finalAmount, depositLabel, payGoldOverrides, suggested, opt, res, err_3;
         return __generator(this, function (_a) {
@@ -8516,8 +8554,10 @@ var App = function () {
                     res = _a.sent();
                     return [4, updateGroupMetadata(selectedGroupFicha.id, {
                             Enlace_TPV: res.paymentUrl,
+                            PayGold_UltimoEnlace: res.paymentUrl,
+                            PayGold_EnlaceManual: false,
                             PayGold_UltimoPedido: res.orderId,
-                            PayGold_UltimoImporte: finalAmount,
+                            PayGold_UltimoImporte: parseFloat(res.amountEuros) > 0 ? parseFloat(res.amountEuros) : finalAmount,
                             PayGold_UltimoEstado: "PENDIENTE",
                             PayGold_UltimoFechaEnvio: new Date().toISOString()
                         })];
@@ -17302,6 +17342,10 @@ var App = function () {
                                                             var pgEstado = ((hotelRecord === null || hotelRecord === void 0 ? void 0 : hotelRecord["PayGold_UltimoEstado"]) || ((_a = selectedGroupFicha.records[0]) === null || _a === void 0 ? void 0 : _a["PayGold_UltimoEstado"]) || "").toUpperCase();
                                                             var pgImporte = parseFloat((hotelRecord === null || hotelRecord === void 0 ? void 0 : hotelRecord["PayGold_UltimoImporte"]) || ((_b = selectedGroupFicha.records[0]) === null || _b === void 0 ? void 0 : _b["PayGold_UltimoImporte"]) || 0);
                                                             var hasLink = !!((hotelRecord === null || hotelRecord === void 0 ? void 0 : hotelRecord["Enlace_TPV"]) || ((_c = selectedGroupFicha.records[0]) === null || _c === void 0 ? void 0 : _c["Enlace_TPV"]));
+                                                            var manualLink = isManualPayGoldLink((hotelRecord === null || hotelRecord === void 0 ? void 0 : hotelRecord["Enlace_TPV"]) ? hotelRecord : selectedGroupFicha.records[0]);
+                                                            if (manualLink && pgEstado !== "PAGADO" && pgEstado !== "COBRADO") {
+                                                                return (React.createElement("span", { className: "ml-auto shrink-0 whitespace-nowrap text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200", title: "Enlace pegado a mano: importe desconocido" }, "\uD83D\uDD17 Enlace manual"));
+                                                            }
                                                             if (pgEstado === "PAGADO" || pgEstado === "COBRADO") {
                                                                 return (React.createElement("span", { className: "ml-auto shrink-0 whitespace-nowrap text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200" }, "\u2713 Pagado PayGold"));
                                                             }
@@ -17376,7 +17420,7 @@ var App = function () {
                                                             }
                                                         }
                                                         var pgRec = hotelRecord || selectedGroupFicha.records[0] || {};
-                                                        var pgLinkPending = String(pgRec["PayGold_UltimoEstado"] || "").toUpperCase() === "PENDIENTE";
+                                                        var pgLinkPending = String(pgRec["PayGold_UltimoEstado"] || "").toUpperCase() === "PENDIENTE" && !isManualPayGoldLink(pgRec);
                                                         var pgLinkAmount = parseFloat(pgRec["PayGold_UltimoImporte"] || 0) || 0;
                                                         var pgLinkOrder = pgRec["PayGold_UltimoPedido"] || "";
                                                         var firstUnpaidIdx = plan.findIndex(function (p) { return p.status !== "Cobrado" && p.status !== "Pagado" && (parseFloat(p.amount) || 0) > 0.05; });
@@ -17465,6 +17509,7 @@ var App = function () {
                                                 var pgError = rec0["PayGold_UltimoError"] || "";
                                                 var pgPaid = pgEstado === "PAGADO" || pgEstado === "COBRADO";
                                                 var pgFecha = rec0["PayGold_FechaCobro"] ? new Date(rec0["PayGold_FechaCobro"]).toLocaleDateString("es-ES") : "";
+                                                var pgManual = !pgPaid && isManualPayGoldLink(rec0);
                                                 return (React.createElement("div", { className: "flex items-center gap-2 w-full flex-wrap" },
                                                     (pgEstado === "PAGADO" || pgEstado === "COBRADO") && (React.createElement("span", { className: "flex items-center gap-1 px-2.5 py-1 bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-full text-[9px] font-black uppercase tracking-wider", title: "Pagado v\u00EDa PayGold".concat(pgPedido ? " \u00B7 Pedido: ".concat(pgPedido) : "").concat(pgAuth ? " \u00B7 Aut: ".concat(pgAuth) : "") },
                                                         "\u2713 Cobrado PayGold",
@@ -17472,9 +17517,11 @@ var App = function () {
                                                         pgFecha ? " \u00B7 ".concat(pgFecha) : "",
                                                         pgAuth ? " \u00B7 Aut. ".concat(pgAuth) : "")),
                                                     pgEstado === "DENEGADO" && (React.createElement("span", { className: "flex items-center gap-1 px-2.5 py-1 bg-rose-100 text-rose-800 border border-rose-200 rounded-full text-[9px] font-black uppercase tracking-wider", title: pgError || "Pago denegado por el banco" }, "\u2715 PayGold Denegado")),
-                                                    (pgEstado === "PENDIENTE" || (!pgEstado && specificLink)) && (React.createElement("span", { className: "flex items-center gap-1 px-2.5 py-1 bg-amber-100 text-amber-800 border border-amber-200 rounded-full text-[9px] font-black uppercase tracking-wider", title: "Enlace PayGold generado y pendiente de cobro".concat(pgPedido ? " \u00B7 Pedido: ".concat(pgPedido) : "") },
+                                                    pgManual && (React.createElement("button", { type: "button", onClick: function () { return correctPayGoldLinkAmount(rec0); }, className: "flex items-center gap-1 px-2.5 py-1 bg-slate-100 text-slate-600 border border-slate-200 rounded-full text-[9px] font-black uppercase tracking-wider hover:bg-slate-200 transition", title: "Enlace pegado a mano: importe desconocido. Clic para indicar el importe" }, "\uD83D\uDD17 Enlace manual \u270E")),
+                                                    !pgManual && (pgEstado === "PENDIENTE" || (!pgEstado && specificLink)) && (React.createElement("button", { type: "button", onClick: function () { return correctPayGoldLinkAmount(rec0); }, className: "flex items-center gap-1 px-2.5 py-1 bg-amber-100 text-amber-800 border border-amber-200 rounded-full text-[9px] font-black uppercase tracking-wider hover:bg-amber-200 transition", title: "Enlace PayGold pendiente de cobro".concat(pgPedido ? " \u00B7 Pedido: ".concat(pgPedido) : "", ". Clic si el importe no es correcto") },
                                                         "\uD83D\uDCE4 PayGold Enviado",
-                                                        pgImporte > 0 ? " (".concat(pgImporte.toFixed(2), " \u20AC)") : "")),
+                                                        pgImporte > 0 ? " (".concat(pgImporte.toFixed(2), " \u20AC)") : "",
+                                                        " \u270E")),
                                                     React.createElement("button", { type: "button", onClick: function () {
                                                             setShowPayGoldModal(true);
                                                             setPayGoldError("");
@@ -17483,7 +17530,18 @@ var App = function () {
                                                         React.createElement(IconCreditCard, { size: 12, stroke: 3 }),
                                                         "\u26A1 PayGold"),
                                                     !pgPaid && (React.createElement(React.Fragment, null,
-                                                        React.createElement("input", { type: "text", placeholder: "Pegue aqu\u00ED el enlace de pasarela...", className: "flex-1 min-w-[180px] bg-slate-50 border border-slate-200 rounded-full px-3 py-1 text-[9px] focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-600 transition-colors", defaultValue: specificLink || "", onBlur: function (e) { return updateGroupMetadata(selectedGroupFicha.id, "Enlace_TPV", e.target.value); } }),
+                                                        React.createElement("input", { type: "text", placeholder: "Pegue aqu\u00ED el enlace de pasarela...", className: "flex-1 min-w-[180px] bg-slate-50 border border-slate-200 rounded-full px-3 py-1 text-[9px] focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-600 transition-colors", defaultValue: specificLink || "", onBlur: function (e) {
+                                                                var v = e.target.value.trim();
+                                                                if (v === String(specificLink || "").trim())
+                                                                    return;
+                                                                updateGroupMetadata(selectedGroupFicha.id, {
+                                                                    Enlace_TPV: v,
+                                                                    PayGold_UltimoImporte: "",
+                                                                    PayGold_UltimoEstado: "",
+                                                                    PayGold_UltimoPedido: "",
+                                                                    PayGold_EnlaceManual: !!v
+                                                                });
+                                                            } }),
                                                         specificLink ? (React.createElement("a", { href: specificLink, target: "_blank", rel: "noopener noreferrer", className: "flex items-center gap-1.5 px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full text-[9px] font-black uppercase tracking-wider transition-all shadow-sm shadow-emerald-200" },
                                                             React.createElement(IconCreditCard, { size: 12, stroke: 3 }),
                                                             "Pasarela")) : (React.createElement("div", { className: "flex items-center gap-1.5 px-3 py-1 bg-slate-100 text-slate-400 rounded-full text-[9px] font-black uppercase tracking-wider opacity-50" },
