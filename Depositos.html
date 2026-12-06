@@ -91,7 +91,7 @@
   <script src="js/firebase-init.js"></script>
   <style>html:not(.nexus-auth-verified) body { visibility: hidden }</style>
   <script src="js/nexus-auth-guard.staging.js"></script>
-    <script src="js/services/agencyDepositService.js?v=2.5.194"></script>
+    <script src="js/services/agencyDepositService.js?v=2.5.195"></script>
     <script src="js/services/budgetStatus.js"></script>
   <script src="js/navigation.js?v=2-shared-listener"></script>
 
@@ -226,6 +226,13 @@
                             placeholder="Buscar agencia..."
                             class="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                         />
+                    </div>
+
+                    <!-- Filtro por estado del saldo (por defecto solo saldos abiertos) -->
+                    <div class="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-xl shrink-0 text-[10px] font-black uppercase tracking-wider">
+                        <button type="button" onclick="setAgencyStatusFilter('open')" id="agency-filter-open" class="py-1 rounded-lg transition">Con saldo</button>
+                        <button type="button" onclick="setAgencyStatusFilter('closed')" id="agency-filter-closed" class="py-1 rounded-lg transition">Cerradas</button>
+                        <button type="button" onclick="setAgencyStatusFilter('all')" id="agency-filter-all" class="py-1 rounded-lg transition">Todas</button>
                     </div>
 
                     <!-- Lista con scroll interno que llena el alto de pantalla -->
@@ -805,7 +812,6 @@
             document.getElementById('kpi-total-deposited').textContent = totalDeposited.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
             document.getElementById('kpi-total-consumed').textContent = totalConsumed.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
             document.getElementById('kpi-total-agencies').textContent = allAgencies.length;
-            document.getElementById('agencies-count-badge').textContent = allAgencies.length;
         }
 
         function populateDatalist() {
@@ -818,13 +824,45 @@
             });
         }
 
+        // 'open' = solo saldos abiertos (por defecto), 'closed' = saldo 0, 'all' = todas
+        let agencyStatusFilter = 'open';
+        const isAgencyClosed = (a) => Math.abs(Number(a.currentBalance || 0)) < 0.005;
+
+        function setAgencyStatusFilter(mode) {
+            agencyStatusFilter = mode;
+            renderAgenciesList();
+        }
+
+        function renderAgencyStatusFilterButtons() {
+            ['open', 'closed', 'all'].forEach(m => {
+                const btn = document.getElementById('agency-filter-' + m);
+                if (!btn) return;
+                btn.className = 'py-1 rounded-lg transition ' + (agencyStatusFilter === m
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-700');
+            });
+        }
+
         function renderAgenciesList() {
             const container = document.getElementById('agencies-list-container');
             const searchVal = (document.getElementById('agency-search-input').value || '').toLowerCase().trim();
+            renderAgencyStatusFilterButtons();
 
-            const filtered = allAgencies.filter(a => (a.agencyName || '').toLowerCase().includes(searchVal));
+            const bySearch = allAgencies.filter(a => (a.agencyName || '').toLowerCase().includes(searchVal));
+            const filtered = bySearch.filter(a => agencyStatusFilter === 'all'
+                ? true
+                : (agencyStatusFilter === 'closed' ? isAgencyClosed(a) : !isAgencyClosed(a)));
+            const hiddenClosed = agencyStatusFilter === 'open' ? bySearch.filter(isAgencyClosed).length : 0;
+            document.getElementById('agencies-count-badge').textContent = filtered.length;
+            const hiddenHint = hiddenClosed > 0
+                ? `<button type="button" onclick="setAgencyStatusFilter('all')" class="w-full py-2 text-[10px] font-bold text-slate-400 hover:text-slate-600 transition">${hiddenClosed} ${hiddenClosed === 1 ? 'agencia cerrada oculta' : 'agencias cerradas ocultas'} · Ver todas</button>`
+                : '';
 
             if (filtered.length === 0) {
+                if (hiddenClosed > 0) {
+                    container.innerHTML = `<div class="p-8 text-center text-xs text-slate-400">No hay agencias con saldo abierto.</div>${hiddenHint}`;
+                    return;
+                }
                 container.innerHTML = `
                     <div class="p-8 text-center text-xs text-slate-400 space-y-2">
                         <span class="text-3xl">📭</span>
@@ -838,6 +876,7 @@
 
             container.innerHTML = filtered.map(ag => {
                 const isSelected = selectedAgency && selectedAgency.agencyKey === ag.agencyKey;
+                const closed = isAgencyClosed(ag);
                 return `
                     <div
                         onclick="selectAgencyByKey('${ag.agencyKey}')"
@@ -845,12 +884,12 @@
                             isSelected
                                 ? 'bg-white border-emerald-500 shadow-md ring-2 ring-emerald-500/20'
                                 : 'bg-white hover:bg-slate-50 border-slate-200/80 shadow-2xs'
-                        }"
+                        } ${closed && !isSelected ? 'opacity-60' : ''}"
                     >
                         <div class="flex items-start justify-between gap-2">
                             <h4 class="font-black text-xs text-slate-900 line-clamp-1">${ag.agencyName}</h4>
-                            <span class="text-[11px] font-black px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0 font-outfit">
-                                ${ag.currentBalance.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })}
+                            <span class="text-[11px] font-black px-2 py-0.5 rounded-full shrink-0 font-outfit border ${closed ? 'bg-slate-100 text-slate-500 border-slate-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}">
+                                ${closed ? 'Cerrada' : ag.currentBalance.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })}
                             </span>
                         </div>
                         <div class="mt-1.5 flex items-center justify-between text-[10px] text-slate-400 font-medium">
@@ -858,7 +897,7 @@
                             <span>Consumido: ${ag.totalConsumed.toFixed(0)} €</span>
                         </div>
                     </div>`;
-            }).join('');
+            }).join('') + hiddenHint;
         }
 
         function filterAgenciesList() {
