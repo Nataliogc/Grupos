@@ -7,7 +7,7 @@
  * disponible cuando hay conexión y habilita la instalación PWA).
  */
 
-const CACHE_NAME = "nexus-groups-pwa-v2.5.191";
+const CACHE_NAME = "nexus-groups-pwa-v2.5.194";
 
 const PRECACHE_ASSETS = [
   "./",

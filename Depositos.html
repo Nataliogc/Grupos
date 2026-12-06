@@ -91,7 +91,7 @@
   <script src="js/firebase-init.js"></script>
   <style>html:not(.nexus-auth-verified) body { visibility: hidden }</style>
   <script src="js/nexus-auth-guard.staging.js"></script>
-    <script src="js/services/agencyDepositService.js"></script>
+    <script src="js/services/agencyDepositService.js?v=2.5.194"></script>
     <script src="js/services/budgetStatus.js"></script>
   <script src="js/navigation.js?v=2-shared-listener"></script>
 
@@ -271,6 +271,14 @@
                             >
                                 <span>↩️</span>
                                 <span>Devolución</span>
+                            </button>
+                            <button
+                                onclick="printAgencyReport()"
+                                class="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-black uppercase tracking-wider transition shadow-xs flex items-center gap-1.5"
+                                title="Imprimir o guardar en PDF el extracto de esta agencia"
+                            >
+                                <span>🖨️</span>
+                                <span>Imprimir</span>
                             </button>
                         </div>
                     </div>
@@ -651,7 +659,7 @@
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div class="flex items-center gap-2">
                     <span class="text-xl">↩️</span>
-                    <h3 class="text-base font-black text-slate-900 font-outfit">Devolución al Depósito de Agencia</h3>
+                    <h3 class="text-base font-black text-slate-900 font-outfit">Devolución / Reintegro</h3>
                 </div>
                 <button onclick="closeRefundModal()" class="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 font-bold text-xs">✕</button>
             </div>
@@ -668,6 +676,18 @@
             </div>
 
             <form onsubmit="handleSaveRefund(event)" class="space-y-3 text-xs">
+                <input type="hidden" id="refund-mode" value="return" />
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" id="refund-mode-return" onclick="setRefundMode('return')" class="px-3 py-2 rounded-xl border text-left transition">
+                        <div class="font-black text-[11px] uppercase tracking-wider">💸 Devolver a la agencia</div>
+                        <div class="text-[10px] font-medium opacity-80">Sale dinero del depósito · el saldo baja</div>
+                    </button>
+                    <button type="button" id="refund-mode-reintegro" onclick="setRefundMode('reintegro')" class="px-3 py-2 rounded-xl border text-left transition">
+                        <div class="font-black text-[11px] uppercase tracking-wider">↩ Reintegrar un cargo</div>
+                        <div class="text-[10px] font-medium opacity-80">Se anula un cargo · el saldo sube</div>
+                    </button>
+                </div>
+                <div id="refund-reintegro-fields" class="space-y-3">
                 <div id="refund-source-wrapper">
                     <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
                         Cargo / Reserva a Devolver (Selección Rápida)
@@ -692,9 +712,10 @@
                         class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                 </div>
+                </div>
 
                 <div>
-                    <label class="block text-[11px] font-bold text-blue-700 uppercase tracking-wider mb-1">
+                    <label id="refund-amount-label" class="block text-[11px] font-bold text-blue-700 uppercase tracking-wider mb-1">
                         Importe a Reintegrar al Depósito (€) *
                     </label>
                     <input
@@ -706,7 +727,7 @@
                         placeholder="0.00"
                         class="w-full px-3 py-2.5 bg-blue-50/40 border border-blue-300 rounded-xl font-black text-base text-blue-700 font-outfit focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
-                    <p class="text-[10px] text-slate-400 mt-1">Este importe volverá a sumarse al saldo disponible de la agencia.</p>
+                    <p id="refund-amount-help" class="text-[10px] text-slate-400 mt-1">Este importe volverá a sumarse al saldo disponible de la agencia.</p>
                 </div>
 
                 <div>
@@ -885,16 +906,21 @@
             renderMovements();
         }
 
+        // Cargo real a una reserva (no cuenta la devolución de saldo ni las anulaciones)
+        function isReservationCharge(m) {
+            return (m.amount || 0) < 0 && m.type !== 'BALANCE_RETURN' && m.type !== 'REFUND_ANNULMENT';
+        }
+
         function renderMovements() {
             const tbody = document.getElementById('movements-table-body');
             let list = [...currentMovements];
 
             if (activeFilter === 'charges') {
-                list = list.filter(m => (m.amount || 0) < 0);
+                list = list.filter(m => isReservationCharge(m));
             } else if (activeFilter === 'deposits') {
                 list = list.filter(m => m.type === 'DEPOSIT_IN' || (m.type !== 'RESERVATION_REFUND' && (m.amount || 0) > 0));
             } else if (activeFilter === 'refunds') {
-                list = list.filter(m => m.type === 'RESERVATION_REFUND');
+                list = list.filter(m => m.type === 'RESERVATION_REFUND' || m.type === 'BALANCE_RETURN' || m.type === 'REFUND_ANNULMENT');
             }
 
             document.getElementById('movements-count-label').textContent = `${list.length} movimientos`;
@@ -906,12 +932,21 @@
 
             tbody.innerHTML = list.map(m => {
                 const isRefund = m.type === 'RESERVATION_REFUND';
+                const isReturn = m.type === 'BALANCE_RETURN';
+                const isAnnulment = m.type === 'REFUND_ANNULMENT';
+                const isAnnulled = !!m.annulled;
                 const isIncome = m.type === 'DEPOSIT_IN' || (!isRefund && (m.amount || 0) > 0);
                 const isIndividual = m.isIndividual || m.type === 'INDIVIDUAL_RESERVATION';
-                const isCharge = (m.amount || 0) < 0;
+                const isCharge = isReservationCharge(m);
 
                 let typeBadge = '';
-                if (isRefund) {
+                if (isReturn) {
+                    typeBadge = '<span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-black uppercase">Devuelto a agencia</span>';
+                } else if (isAnnulment) {
+                    typeBadge = '<span class="px-2 py-0.5 rounded-md bg-slate-200 text-slate-700 text-[10px] font-black uppercase">Anulación</span>';
+                } else if (isRefund && isAnnulled) {
+                    typeBadge = '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10px] font-black uppercase line-through">Reintegro anulado</span>';
+                } else if (isRefund) {
                     typeBadge = '<span class="px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[10px] font-black uppercase">Devolución</span>';
                 } else if (isIncome) {
                     typeBadge = '<span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase">Ingreso</span>';
@@ -938,10 +973,14 @@
                 const ref = m.reservationId ? `#${m.reservationId}` : (m.reference || '—');
                 const amtFormatted = (m.amount || 0).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
                 const balFormatted = m.balanceAfter !== undefined ? Number(m.balanceAfter).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }) : '—';
-                const amountClass = isRefund ? 'text-blue-600' : (isIncome ? 'text-emerald-600' : 'text-rose-600');
-                const refundBtn = isCharge && m.id
-                    ? `<button type="button" onclick="openRefundModal('${String(m.id).replace(/'/g, "\\'")}')" class="ml-2 px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 text-[10px] font-black uppercase transition print:hidden" title="Devolver este cargo al depósito">↩ Devolver</button>`
+                const amountClass = isAnnulled ? 'text-slate-400 line-through' : (isReturn ? 'text-amber-600' : (isAnnulment ? 'text-slate-600' : (isRefund ? 'text-blue-600' : (isIncome ? 'text-emerald-600' : 'text-rose-600'))));
+                const safeId = String(m.id || '').replace(/'/g, "\\'");
+                let refundBtn = isCharge && m.id
+                    ? `<button type="button" onclick="openRefundModal('${safeId}')" class="ml-2 px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 text-[10px] font-black uppercase transition print:hidden" title="Reintegrar este cargo al depósito">↩ Reintegrar</button>`
                     : '';
+                if (isRefund && !isAnnulled && !m.reservationId && m.id) {
+                    refundBtn = `<button type="button" onclick="annulRefund('${safeId}')" class="ml-2 px-2 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-black uppercase transition print:hidden" title="Anular este reintegro (registrado por error)">✕ Anular</button>`;
+                }
 
                 return `
                     <tr class="hover:bg-slate-50/80 transition">
@@ -950,7 +989,7 @@
                         <td class="py-3 px-3">${detailHtml}${noteText ? `<div class="text-[10px] text-slate-400 italic">"${noteText}"</div>` : ''}</td>
                         <td class="py-3 px-3 text-slate-700 font-mono text-[11px] whitespace-nowrap">${ref}${refundBtn}</td>
                         <td class="py-3 px-3 text-right font-black font-outfit text-sm whitespace-nowrap ${amountClass}">
-                            ${(isIncome || isRefund) ? '+' : ''}${amtFormatted}
+                            ${((isIncome || isRefund) && (m.amount || 0) > 0) ? '+' : ''}${amtFormatted}
                         </td>
                         <td class="py-3 px-3 text-right font-black font-outfit text-slate-700 whitespace-nowrap">${balFormatted}</td>
                     </tr>`;
@@ -1161,7 +1200,7 @@
             document.getElementById('refund-agency-balance-display').textContent = selectedAgency.currentBalance.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
 
             const selectEl = document.getElementById('refund-source-movement');
-            const charges = (currentMovements || []).filter(m => (m.amount || 0) < 0);
+            const charges = (currentMovements || []).filter(m => isReservationCharge(m));
             selectEl.innerHTML = '<option value="">-- Introducir datos manualmente --</option>';
             charges.forEach(m => {
                 const absAmt = Math.abs(m.amount || 0).toFixed(2);
@@ -1178,12 +1217,50 @@
             document.getElementById('refund-amount').value = '';
             document.getElementById('refund-reason').value = '';
 
+            setRefundMode(movementId ? 'reintegro' : 'return');
             if (movementId) {
                 selectEl.value = movementId;
                 onRefundSourceChange();
             }
 
             document.getElementById('modal-refund').classList.remove('hidden');
+        }
+
+        function setRefundMode(mode) {
+            document.getElementById('refund-mode').value = mode;
+            const isReturn = mode === 'return';
+            const on = 'px-3 py-2 rounded-xl border text-left transition ';
+            document.getElementById('refund-mode-return').className = on + (isReturn ? 'bg-amber-50 border-amber-400 text-amber-800 ring-2 ring-amber-200' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50');
+            document.getElementById('refund-mode-reintegro').className = on + (!isReturn ? 'bg-blue-50 border-blue-400 text-blue-800 ring-2 ring-blue-200' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50');
+            document.getElementById('refund-reintegro-fields').classList.toggle('hidden', isReturn);
+            document.getElementById('refund-amount-label').textContent = isReturn ? 'Importe a devolver a la agencia (€) *' : 'Importe a reintegrar al depósito (€) *';
+            document.getElementById('refund-amount-help').textContent = isReturn
+                ? 'Este importe se resta del saldo disponible (máx. ' + (selectedAgency ? selectedAgency.currentBalance.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }) : '0 €') + ').'
+                : 'Este importe volverá a sumarse al saldo disponible de la agencia.';
+            if (isReturn) {
+                document.getElementById('refund-source-movement').value = '';
+                document.getElementById('refund-resid').value = '';
+            }
+        }
+
+        async function annulRefund(movementId) {
+            if (!selectedAgency) return;
+            const mov = (currentMovements || []).find(m => m.id === movementId);
+            const amt = mov ? Math.abs(mov.amount || 0).toFixed(2) : '';
+            if (!confirm(`¿Anular este reintegro de ${amt} €?\nSe restará del saldo de ${selectedAgency.agencyName} y quedará registrado como anulado.`)) return;
+            try {
+                const res = await window.AgencyDepositService.annulRefundMovement({
+                    db: window.db,
+                    agencyName: selectedAgency.agencyName,
+                    movementId
+                });
+                alert(`Reintegro anulado. Nuevo saldo: ${res.newAgencyBalance.toFixed(2)} €`);
+                await loadAllAgencies();
+                const updated = allAgencies.find(a => a.agencyKey === selectedAgency.agencyKey);
+                if (updated) selectAgency(updated);
+            } catch (err) {
+                alert("Error al anular el reintegro: " + err.message);
+            }
         }
 
         function closeRefundModal() {
@@ -1224,19 +1301,34 @@
                 return;
             }
 
+            const mode = document.getElementById('refund-mode').value;
+            if (mode === 'return' && amount > selectedAgency.currentBalance + 0.005) {
+                alert(`No puedes devolver más del saldo disponible (${selectedAgency.currentBalance.toFixed(2)} €).`);
+                return;
+            }
+
             btn.disabled = true;
             btn.textContent = "Procesando...";
 
             try {
-                const res = await window.AgencyDepositService.refundDepositToAgency({
-                    db: window.db,
-                    agencyName: selectedAgency.agencyName,
-                    reservationId,
-                    amount,
-                    reason
-                });
+                const res = mode === 'return'
+                    ? await window.AgencyDepositService.returnBalanceToAgency({
+                        db: window.db,
+                        agencyName: selectedAgency.agencyName,
+                        amount,
+                        reason
+                    })
+                    : await window.AgencyDepositService.refundDepositToAgency({
+                        db: window.db,
+                        agencyName: selectedAgency.agencyName,
+                        reservationId,
+                        amount,
+                        reason
+                    });
 
-                alert(`¡Devolución de ${amount.toFixed(2)} € registrada con éxito en el depósito de ${selectedAgency.agencyName}!\nNuevo saldo disponible: ${res.newAgencyBalance.toFixed(2)} €`);
+                alert(mode === 'return'
+                    ? `¡Devolución de ${amount.toFixed(2)} € a ${selectedAgency.agencyName} registrada!\nNuevo saldo disponible: ${res.newAgencyBalance.toFixed(2)} €`
+                    : `¡Reintegro de ${amount.toFixed(2)} € registrado en el depósito de ${selectedAgency.agencyName}!\nNuevo saldo disponible: ${res.newAgencyBalance.toFixed(2)} €`);
                 closeRefundModal();
                 document.getElementById('refund-resid').value = '';
                 document.getElementById('refund-amount').value = '';
@@ -1251,6 +1343,101 @@
                 btn.disabled = false;
                 btn.textContent = "Confirmar Devolución";
             }
+        }
+
+        // --- Informe imprimible del extracto de la agencia seleccionada ---
+        function printAgencyReport() {
+            if (!selectedAgency) {
+                alert("Selecciona primero una agencia.");
+                return;
+            }
+            const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const eur = (n) => Number(n || 0).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
+            const fmtDate = (d) => { if (!d) return '—'; const [y, m, dd] = String(d).split('T')[0].split('-'); return dd ? `${dd}/${m}/${y}` : d; };
+            const typeLabel = (m) => {
+                if (m.type === 'BALANCE_RETURN') return 'Devuelto a agencia';
+                if (m.type === 'REFUND_ANNULMENT') return 'Anulación';
+                if (m.type === 'RESERVATION_REFUND') return m.annulled ? 'Reintegro (anulado)' : 'Reintegro';
+                if (m.type === 'DEPOSIT_IN' || (m.amount || 0) > 0) return 'Ingreso';
+                if (m.isIndividual || m.type === 'INDIVIDUAL_RESERVATION') return 'Hab. individual';
+                return 'Cargo grupo';
+            };
+            const movs = [...(currentMovements || [])].sort((a, b) => String(a.timestamp || a.date || '').localeCompare(String(b.timestamp || b.date || '')));
+            let totIn = 0, totCharges = 0, totReint = 0, totReturned = 0;
+            movs.forEach(m => {
+                const a = Number(m.amount || 0);
+                if (m.type === 'BALANCE_RETURN') totReturned += -a;
+                else if (m.type === 'RESERVATION_REFUND' || m.type === 'REFUND_ANNULMENT') totReint += a;
+                else if (a > 0) totIn += a;
+                else totCharges += -a;
+            });
+            const rows = movs.map(m => {
+                const a = Number(m.amount || 0);
+                let detail = m.groupName || m.guestName || m.concept || 'Movimiento de saldo';
+                if (m.checkIn && m.checkOut) detail += ` · ${fmtDate(m.checkIn)} → ${fmtDate(m.checkOut)}`;
+                const note = m.notes || m.reason || '';
+                const ref = m.reservationId ? '#' + m.reservationId : (m.reference || '—');
+                return `<tr class="${m.annulled ? 'annulled' : ''}">
+                    <td>${esc(fmtDate(m.date || m.timestamp))}</td>
+                    <td>${esc(typeLabel(m))}</td>
+                    <td>${esc(detail)}${note ? `<div class="note">${esc(note)}</div>` : ''}</td>
+                    <td class="mono">${esc(ref)}</td>
+                    <td class="num ${a < 0 ? 'neg' : 'pos'}">${a > 0 ? '+' : ''}${esc(eur(a))}</td>
+                    <td class="num">${m.balanceAfter !== undefined ? esc(eur(m.balanceAfter)) : '—'}</td>
+                </tr>`;
+            }).join('');
+            const today = new Date().toLocaleDateString('es-ES');
+            const html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Extracto depósito - ${esc(selectedAgency.agencyName)}</title>
+            <style>
+                @page { size: A4; margin: 15mm; }
+                body { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; font-size: 11pt; margin: 0; }
+                .top { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 14px; }
+                .kicker { font-size: 8pt; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #64748b; }
+                h1 { font-size: 17pt; margin: 2px 0 0; }
+                .date { font-size: 9pt; color: #475569; text-align: right; }
+                .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 16px; }
+                .box { border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 8px; }
+                .box .l { font-size: 7.5pt; font-weight: 700; text-transform: uppercase; color: #64748b; }
+                .box .v { font-size: 12pt; font-weight: 800; margin-top: 2px; }
+                .box.saldo { border-color: #059669; background: #ecfdf5; }
+                .box.saldo .v { color: #047857; }
+                table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+                th { text-align: left; font-size: 7.5pt; text-transform: uppercase; color: #64748b; border-bottom: 1px solid #94a3b8; padding: 5px 4px; }
+                td { border-bottom: 1px solid #e2e8f0; padding: 6px 4px; vertical-align: top; }
+                tr { page-break-inside: avoid; }
+                .num { text-align: right; white-space: nowrap; font-weight: 700; }
+                .neg { color: #b91c1c; } .pos { color: #047857; }
+                .mono { font-family: Consolas, monospace; font-size: 8.5pt; }
+                .note { font-size: 8pt; color: #64748b; font-style: italic; }
+                .annulled td { color: #94a3b8 !important; text-decoration: line-through; }
+                .foot { margin-top: 18px; font-size: 8pt; color: #64748b; display: flex; justify-content: space-between; }
+            </style></head><body>
+                <div class="top">
+                    <div><div class="kicker">Extracto de cuenta de depósito</div><h1>${esc(selectedAgency.agencyName)}</h1></div>
+                    <div class="date">Fecha de emisión: ${esc(today)}<br>${movs.length} movimientos</div>
+                </div>
+                <div class="summary">
+                    <div class="box"><div class="l">Total ingresado</div><div class="v">${esc(eur(totIn))}</div></div>
+                    <div class="box"><div class="l">Total consumido</div><div class="v">${esc(eur(totCharges - totReint))}</div></div>
+                    <div class="box"><div class="l">Devuelto a la agencia</div><div class="v">${esc(eur(totReturned))}</div></div>
+                    <div class="box saldo"><div class="l">Saldo disponible</div><div class="v">${esc(eur(selectedAgency.currentBalance))}</div></div>
+                </div>
+                <table>
+                    <thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle / Estancia</th><th>Ref. / Localizador</th><th style="text-align:right">Importe</th><th style="text-align:right">Saldo</th></tr></thead>
+                    <tbody>${rows || '<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:20px">Sin movimientos</td></tr>'}</tbody>
+                </table>
+                <div class="foot"><span>Nexus Groups</span><span>Saldo a ${esc(today)}: <strong>${esc(eur(selectedAgency.currentBalance))}</strong></span></div>
+            </body></html>`;
+
+            let frame = document.getElementById('agency-print-frame');
+            if (frame) frame.remove();
+            frame = document.createElement('iframe');
+            frame.id = 'agency-print-frame';
+            frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+            document.body.appendChild(frame);
+            const doc = frame.contentWindow.document;
+            doc.open(); doc.write(html); doc.close();
+            setTimeout(() => { frame.contentWindow.focus(); frame.contentWindow.print(); }, 250);
         }
 
         window.addEventListener('DOMContentLoaded', initPage);

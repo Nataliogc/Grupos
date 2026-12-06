@@ -463,6 +463,117 @@
     });
   }
 
+  /* Devolver dinero a la agencia (sale del depósito): el saldo BAJA */
+  async function returnBalanceToAgency({
+    db,
+    agencyName,
+    amount,
+    reason = "Devolución de saldo a la agencia",
+    paymentMethod = "Transferencia",
+    reference = "",
+    timestamp = () => new Date().toISOString()
+  }) {
+    const cleanAgency = (agencyName || "").trim();
+    const key = normalizeAgencyKey(cleanAgency);
+    if (!key) throw new Error("Debes especificar la agencia.");
+    const numAmount = roundMoney(amount);
+    if (numAmount <= 0) throw new Error("El importe a devolver debe ser mayor que 0.");
+
+    const ts = timestamp();
+    const dateStr = ts.split("T")[0];
+    const agencyRef = db.collection("agency_deposits").doc(key);
+
+    return db.runTransaction(async (transaction) => {
+      const agencySnap = await transaction.get(agencyRef);
+      if (!agencySnap.exists) {
+        throw new Error(`La agencia "${cleanAgency}" no tiene cuenta de depósito.`);
+      }
+      const agencyData = agencySnap.data();
+      const currentBal = roundMoney(agencyData.currentBalance || 0);
+      if (numAmount > currentBal + 0.005) {
+        throw new Error(`No se puede devolver más del saldo disponible (${currentBal.toFixed(2)} €).`);
+      }
+      const newBal = roundMoney(currentBal - numAmount);
+
+      transaction.update(agencyRef, {
+        currentBalance: newBal,
+        totalReturned: roundMoney((agencyData.totalReturned || 0) + numAmount),
+        updatedAt: ts
+      });
+
+      const movRef = agencyRef.collection("movements").doc();
+      const movementData = {
+        id: movRef.id,
+        type: "BALANCE_RETURN",
+        amount: -numAmount,
+        concept: `Devolución a la agencia: ${reason}`,
+        reference: String(reference || "").trim(),
+        paymentMethod: String(paymentMethod || "").trim(),
+        balanceAfter: newBal,
+        date: dateStr,
+        timestamp: ts,
+        reason: String(reason || "").trim()
+      };
+      transaction.set(movRef, movementData);
+
+      return { success: true, newAgencyBalance: newBal, returnedAmount: numAmount, movement: movementData };
+    });
+  }
+
+  /* Anular un reintegro registrado por error (solo reintegros sin reserva asociada) */
+  async function annulRefundMovement({
+    db,
+    agencyName,
+    movementId,
+    timestamp = () => new Date().toISOString()
+  }) {
+    const cleanAgency = (agencyName || "").trim();
+    const key = normalizeAgencyKey(cleanAgency);
+    if (!key) throw new Error("Debes especificar la agencia.");
+    if (!movementId) throw new Error("Falta el movimiento a anular.");
+
+    const ts = timestamp();
+    const dateStr = ts.split("T")[0];
+    const agencyRef = db.collection("agency_deposits").doc(key);
+    const origRef = agencyRef.collection("movements").doc(movementId);
+
+    return db.runTransaction(async (transaction) => {
+      const [agencySnap, origSnap] = await Promise.all([transaction.get(agencyRef), transaction.get(origRef)]);
+      if (!agencySnap.exists) throw new Error(`La agencia "${cleanAgency}" no tiene cuenta de depósito.`);
+      if (!origSnap.exists) throw new Error("El movimiento ya no existe.");
+      const orig = origSnap.data();
+      if (orig.type !== "RESERVATION_REFUND") throw new Error("Solo se pueden anular reintegros.");
+      if (orig.annulled) throw new Error("Este reintegro ya está anulado.");
+      if (orig.reservationId) throw new Error("Este reintegro está ligado a una reserva: anúlalo desde la reserva.");
+
+      const amt = roundMoney(Math.abs(orig.amount || 0));
+      const agencyData = agencySnap.data();
+      const newBal = roundMoney((agencyData.currentBalance || 0) - amt);
+
+      transaction.update(agencyRef, {
+        currentBalance: newBal,
+        totalConsumed: roundMoney((agencyData.totalConsumed || 0) + amt),
+        updatedAt: ts
+      });
+      transaction.update(origRef, { annulled: true, annulledAt: ts });
+
+      const movRef = agencyRef.collection("movements").doc();
+      const movementData = {
+        id: movRef.id,
+        type: "REFUND_ANNULMENT",
+        amount: -amt,
+        annulsMovementId: movementId,
+        concept: `Anulación de reintegro erróneo (${orig.date || ""})`,
+        balanceAfter: newBal,
+        date: dateStr,
+        timestamp: ts
+      };
+      transaction.set(movRef, movementData);
+
+      return { success: true, newAgencyBalance: newBal, movement: movementData };
+    });
+  }
+
   const service = {
     normalizeAgencyKey,
     roundMoney,
@@ -472,7 +583,9 @@
     registerDepositPayment,
     deductIndividualReservation,
     applyDepositToReservation,
-    refundDepositToAgency
+    refundDepositToAgency,
+    returnBalanceToAgency,
+    annulRefundMovement
   };
 
   if (typeof module !== "undefined" && module.exports) {

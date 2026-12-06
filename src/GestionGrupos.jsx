@@ -11353,6 +11353,8 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
       const [currentGroupAgencyDeposit, setCurrentGroupAgencyDeposit] = useState(null);
       const [showApplyDepositModal, setShowApplyDepositModal] = useState(false);
       const [applyDepositAmount, setApplyDepositAmount] = useState("");
+      // Pendiente real de la reserva al abrir el modal: nunca se descuenta más de lo que falta por pagar
+      const [applyDepositMaxPending, setApplyDepositMaxPending] = useState(null);
       const [applyDepositNotes, setApplyDepositNotes] = useState("");
       const [isApplyingDeposit, setIsApplyingDeposit] = useState(false);
 
@@ -11625,6 +11627,14 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
         const amt = parseFloat(applyDepositAmount);
         if (!amt || amt <= 0) {
           alert("Por favor introduce un importe válido a descontar.");
+          return;
+        }
+        if (applyDepositMaxPending !== null && applyDepositMaxPending <= 0.05) {
+          alert("Esta reserva ya está saldada: no se puede descontar del depósito de la agencia.");
+          return;
+        }
+        if (applyDepositMaxPending !== null && amt > applyDepositMaxPending + 0.05) {
+          alert("El importe (" + amt.toFixed(2) + " €) supera lo pendiente de esta reserva (" + applyDepositMaxPending.toFixed(2) + " €).");
           return;
         }
         if (amt > currentGroupAgencyDeposit.currentBalance) {
@@ -26555,13 +26565,28 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                               })()}
                                             </div>
                                             <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                                              {currentGroupAgencyDeposit && currentGroupAgencyDeposit.currentBalance > 0 && (
+                                              {(() => {
+                                                const paidHotel = parseFloat(hotelRecord?.["Com_Pagado"] || 0) || 0;
+                                                const pendingHotel = Math.max(0, hotelTotal - paidHotel);
+                                                const payableRows = (plan || []).filter((p) => (parseFloat(p.amount) || 0) > 0);
+                                                const allRowsPaid = payableRows.length > 0 && payableRows.every((p) => ["COBRADO", "PAGADO"].includes(String(p.status || "").toUpperCase()));
+                                                const isHotelSaldado = (hotelTotal > 0 && pendingHotel <= 0.05) || allRowsPaid;
+                                                // Reserva saldada: no se ofrece el depósito de la agencia (no se mezcla con esta reserva)
+                                                if (isHotelSaldado) {
+                                                  return (
+                                                    <span className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[9px] font-black uppercase tracking-wider whitespace-nowrap border bg-emerald-50 border-emerald-200 text-emerald-700" title="Reserva totalmente pagada">
+                                                      ✓ Saldado
+                                                    </span>
+                                                  );
+                                                }
+                                                return currentGroupAgencyDeposit && currentGroupAgencyDeposit.currentBalance > 0 && (
                                                 <button
                                                   type="button"
                                                   onClick={() => {
                                                     const pending = Math.max(0, hotelTotal - (parseFloat(hotelRecord["Com_Pagado"] || 0) || 0));
                                                     const initialAmt = Math.min(pending, currentGroupAgencyDeposit.currentBalance);
                                                     setApplyDepositAmount(initialAmt > 0 ? initialAmt.toFixed(2) : "0.00");
+                                                    setApplyDepositMaxPending(pending);
                                                     setApplyDepositNotes("Cargo a cuenta de depósito de " + currentGroupAgencyDeposit.agencyName);
                                                     setShowApplyDepositModal(true);
                                                   }}
@@ -26571,7 +26596,8 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                                   <span className="text-[10px]">💰</span>
                                                   <span>Usar depósito · {currentGroupAgencyDeposit.currentBalance.toFixed(0)} € disp.</span>
                                                 </button>
-                                              )}
+                                                );
+                                              })()}
                                               <button
                                                 type="button"
                                                 onClick={() => {

@@ -8391,22 +8391,23 @@ var App = function () {
     var _54 = __read(useState(null), 2), currentGroupAgencyDeposit = _54[0], setCurrentGroupAgencyDeposit = _54[1];
     var _55 = __read(useState(false), 2), showApplyDepositModal = _55[0], setShowApplyDepositModal = _55[1];
     var _56 = __read(useState(""), 2), applyDepositAmount = _56[0], setApplyDepositAmount = _56[1];
-    var _57 = __read(useState(""), 2), applyDepositNotes = _57[0], setApplyDepositNotes = _57[1];
-    var _58 = __read(useState(false), 2), isApplyingDeposit = _58[0], setIsApplyingDeposit = _58[1];
-    var _59 = __read(useState(false), 2), showPayGoldModal = _59[0], setShowPayGoldModal = _59[1];
-    var _60 = __read(useState(false), 2), payGoldLoading = _60[0], setPayGoldLoading = _60[1];
-    var _61 = __read(useState(""), 2), payGoldError = _61[0], setPayGoldError = _61[1];
-    var _62 = __read(useState(""), 2), payGoldSuccess = _62[0], setPayGoldSuccess = _62[1];
-    var _63 = __read(useState("tramo"), 2), payGoldSelectedOption = _63[0], setPayGoldSelectedOption = _63[1];
-    var _64 = __read(useState(""), 2), payGoldCustomAmount = _64[0], setPayGoldCustomAmount = _64[1];
-    var _65 = __read(useState(function () {
+    var _57 = __read(useState(null), 2), applyDepositMaxPending = _57[0], setApplyDepositMaxPending = _57[1];
+    var _58 = __read(useState(""), 2), applyDepositNotes = _58[0], setApplyDepositNotes = _58[1];
+    var _59 = __read(useState(false), 2), isApplyingDeposit = _59[0], setIsApplyingDeposit = _59[1];
+    var _60 = __read(useState(false), 2), showPayGoldModal = _60[0], setShowPayGoldModal = _60[1];
+    var _61 = __read(useState(false), 2), payGoldLoading = _61[0], setPayGoldLoading = _61[1];
+    var _62 = __read(useState(""), 2), payGoldError = _62[0], setPayGoldError = _62[1];
+    var _63 = __read(useState(""), 2), payGoldSuccess = _63[0], setPayGoldSuccess = _63[1];
+    var _64 = __read(useState("tramo"), 2), payGoldSelectedOption = _64[0], setPayGoldSelectedOption = _64[1];
+    var _65 = __read(useState(""), 2), payGoldCustomAmount = _65[0], setPayGoldCustomAmount = _65[1];
+    var _66 = __read(useState(function () {
         var d = new Date(Date.now() + 3 * 86400000);
         return d.toISOString().split('T')[0];
-    }), 2), payGoldExpiryDate = _65[0], setPayGoldExpiryDate = _65[1];
-    var _66 = __read(useState(false), 2), payGoldSendSms = _66[0], setPayGoldSendSms = _66[1];
-    var _67 = __read(useState(false), 2), payGoldSendEmail = _67[0], setPayGoldSendEmail = _67[1];
-    var _68 = __read(useState(""), 2), payGoldMobile = _68[0], setPayGoldMobile = _68[1];
-    var _69 = __read(useState(""), 2), payGoldEmail = _69[0], setPayGoldEmail = _69[1];
+    }), 2), payGoldExpiryDate = _66[0], setPayGoldExpiryDate = _66[1];
+    var _67 = __read(useState(false), 2), payGoldSendSms = _67[0], setPayGoldSendSms = _67[1];
+    var _68 = __read(useState(false), 2), payGoldSendEmail = _68[0], setPayGoldSendEmail = _68[1];
+    var _69 = __read(useState(""), 2), payGoldMobile = _69[0], setPayGoldMobile = _69[1];
+    var _70 = __read(useState(""), 2), payGoldEmail = _70[0], setPayGoldEmail = _70[1];
     useEffect(function () {
         var _a;
         if (!showPayGoldModal || !selectedGroupFicha)
@@ -8726,6 +8727,14 @@ var App = function () {
                         alert("Por favor introduce un importe válido a descontar.");
                         return [2];
                     }
+                    if (applyDepositMaxPending !== null && applyDepositMaxPending <= 0.05) {
+                        alert("Esta reserva ya está saldada: no se puede descontar del depósito de la agencia.");
+                        return [2];
+                    }
+                    if (applyDepositMaxPending !== null && amt > applyDepositMaxPending + 0.05) {
+                        alert("El importe (" + amt.toFixed(2) + " €) supera lo pendiente de esta reserva (" + applyDepositMaxPending.toFixed(2) + " €).");
+                        return [2];
+                    }
                     if (amt > currentGroupAgencyDeposit.currentBalance) {
                         alert("El importe (" + amt.toFixed(2) + " €) supera el saldo disponible de la agencia (" + currentGroupAgencyDeposit.currentBalance.toFixed(2) + " €).");
                         return [2];
@@ -8841,11 +8850,11 @@ var App = function () {
         }
     }, [selectedGroupFicha === null || selectedGroupFicha === void 0 ? void 0 : selectedGroupFicha.id, data]);
     var lastRoomingListRef = useRef({ groupName: null, list: [] });
-    var _70 = __read(useState(false), 2), showCrmPanel = _70[0], setShowCrmPanel = _70[1];
-    var _71 = __read(useState(''), 2), crmNote = _71[0], setCrmNote = _71[1];
-    var _72 = __read(useState('nota'), 2), crmNoteType = _72[0], setCrmNoteType = _72[1];
-    var _73 = __read(useState('Email'), 2), crmNotifChannel = _73[0], setCrmNotifChannel = _73[1];
-    var _74 = __read(useState([]), 2), crmHistory = _74[0], setCrmHistory = _74[1];
+    var _71 = __read(useState(false), 2), showCrmPanel = _71[0], setShowCrmPanel = _71[1];
+    var _72 = __read(useState(''), 2), crmNote = _72[0], setCrmNote = _72[1];
+    var _73 = __read(useState('nota'), 2), crmNoteType = _73[0], setCrmNoteType = _73[1];
+    var _74 = __read(useState('Email'), 2), crmNotifChannel = _74[0], setCrmNotifChannel = _74[1];
+    var _75 = __read(useState([]), 2), crmHistory = _75[0], setCrmHistory = _75[1];
     var getGroupClientNotification = function (group) {
         var e_15, _a, e_16, _b, e_17, _c, e_18, _d;
         var _e, _f;
@@ -9250,7 +9259,7 @@ var App = function () {
             }
         });
     }); };
-    var _75 = __read(useState([
+    var _76 = __read(useState([
         { label: "Habitación Doble (DBL)", pax: 2, placeholder: "2 Pax" },
         { label: "Habitación Doble (GRATUIDAD)", pax: 2, placeholder: "2 Pax (Gratis)" },
         { label: "Habitación Individual (GRATUIDAD)", pax: 1, placeholder: "1 Pax (Gratis)" },
@@ -9277,7 +9286,7 @@ var App = function () {
         { label: "Servicio: Cena", pax: 1, isService: true },
         { label: "Servicio: Coffee Break", pax: 1, isService: true },
         { label: "Servicio: Alquiler Salón", pax: 0, isService: true },
-    ]), 2), ROOM_CONFIGURATIONS = _75[0], setRoomConfigurations = _75[1];
+    ]), 2), ROOM_CONFIGURATIONS = _76[0], setRoomConfigurations = _76[1];
     useEffect(function () {
         var fetchCommonConfig = function () { return __awaiter(void 0, void 0, void 0, function () {
             var doc, data_2, e_25;
@@ -9305,7 +9314,7 @@ var App = function () {
         }); };
         fetchCommonConfig();
     }, []);
-    var _76 = __read(useState({
+    var _77 = __read(useState({
         hotel: "",
         type: "Habitación Doble (DBL)",
         dateIn: "",
@@ -9317,14 +9326,14 @@ var App = function () {
         iva: 10,
         isService: false,
         isGratuity: false,
-    }), 2), roomManagerForm = _76[0], setRoomManagerForm = _76[1];
-    var _77 = __read(useState(null), 2), editingId = _77[0], setEditingId = _77[1];
-    var _78 = __read(useState(null), 2), newlyInsertedLineId = _78[0], setNewlyInsertedLineId = _78[1];
-    var _79 = __read(useState({
+    }), 2), roomManagerForm = _77[0], setRoomManagerForm = _77[1];
+    var _78 = __read(useState(null), 2), editingId = _78[0], setEditingId = _78[1];
+    var _79 = __read(useState(null), 2), newlyInsertedLineId = _79[0], setNewlyInsertedLineId = _79[1];
+    var _80 = __read(useState({
         isOpen: false,
         itemIdx: null,
         tempCom: null,
-    }), 2), commissionModal = _79[0], setCommissionModal = _79[1];
+    }), 2), commissionModal = _80[0], setCommissionModal = _80[1];
     useEffect(function () {
         if (!commissionModal.isOpen && !showClientData && !showBudgetLinkModal)
             return;
@@ -10404,7 +10413,7 @@ var App = function () {
             }
         });
     }); };
-    var _80 = __read(useState(""), 2), companyLookupMsg = _80[0], setCompanyLookupMsg = _80[1];
+    var _81 = __read(useState(""), 2), companyLookupMsg = _81[0], setCompanyLookupMsg = _81[1];
     var lookupCompanyByCif = function (cif) { return __awaiter(void 0, void 0, void 0, function () {
         var cifKey, doc, data_3, e_31;
         return __generator(this, function (_a) {
@@ -17307,18 +17316,29 @@ var App = function () {
                                                             return null;
                                                         })()),
                                                     React.createElement("div", { className: "flex items-center justify-end gap-1.5 flex-wrap" },
-                                                        currentGroupAgencyDeposit && currentGroupAgencyDeposit.currentBalance > 0 && (React.createElement("button", { type: "button", onClick: function () {
-                                                                var pending = Math.max(0, hotelTotal - (parseFloat(hotelRecord["Com_Pagado"] || 0) || 0));
-                                                                var initialAmt = Math.min(pending, currentGroupAgencyDeposit.currentBalance);
-                                                                setApplyDepositAmount(initialAmt > 0 ? initialAmt.toFixed(2) : "0.00");
-                                                                setApplyDepositNotes("Cargo a cuenta de depósito de " + currentGroupAgencyDeposit.agencyName);
-                                                                setShowApplyDepositModal(true);
-                                                            }, className: "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[9px] font-black uppercase tracking-wider whitespace-nowrap transition-all border bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100 shadow-xs", title: "Saldo disponible en depósito de " + currentGroupAgencyDeposit.agencyName + ": " + currentGroupAgencyDeposit.currentBalance.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }) + ". Clic para descontar." },
-                                                            React.createElement("span", { className: "text-[10px]" }, "\uD83D\uDCB0"),
-                                                            React.createElement("span", null,
-                                                                "Usar dep\u00F3sito \u00B7 ",
-                                                                currentGroupAgencyDeposit.currentBalance.toFixed(0),
-                                                                " \u20AC disp."))),
+                                                        (function () {
+                                                            var paidHotel = parseFloat((hotelRecord === null || hotelRecord === void 0 ? void 0 : hotelRecord["Com_Pagado"]) || 0) || 0;
+                                                            var pendingHotel = Math.max(0, hotelTotal - paidHotel);
+                                                            var payableRows = (plan || []).filter(function (p) { return (parseFloat(p.amount) || 0) > 0; });
+                                                            var allRowsPaid = payableRows.length > 0 && payableRows.every(function (p) { return ["COBRADO", "PAGADO"].includes(String(p.status || "").toUpperCase()); });
+                                                            var isHotelSaldado = (hotelTotal > 0 && pendingHotel <= 0.05) || allRowsPaid;
+                                                            if (isHotelSaldado) {
+                                                                return (React.createElement("span", { className: "flex items-center gap-1 px-2.5 py-1 rounded-md text-[9px] font-black uppercase tracking-wider whitespace-nowrap border bg-emerald-50 border-emerald-200 text-emerald-700", title: "Reserva totalmente pagada" }, "\u2713 Saldado"));
+                                                            }
+                                                            return currentGroupAgencyDeposit && currentGroupAgencyDeposit.currentBalance > 0 && (React.createElement("button", { type: "button", onClick: function () {
+                                                                    var pending = Math.max(0, hotelTotal - (parseFloat(hotelRecord["Com_Pagado"] || 0) || 0));
+                                                                    var initialAmt = Math.min(pending, currentGroupAgencyDeposit.currentBalance);
+                                                                    setApplyDepositAmount(initialAmt > 0 ? initialAmt.toFixed(2) : "0.00");
+                                                                    setApplyDepositMaxPending(pending);
+                                                                    setApplyDepositNotes("Cargo a cuenta de depósito de " + currentGroupAgencyDeposit.agencyName);
+                                                                    setShowApplyDepositModal(true);
+                                                                }, className: "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[9px] font-black uppercase tracking-wider whitespace-nowrap transition-all border bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100 shadow-xs", title: "Saldo disponible en depósito de " + currentGroupAgencyDeposit.agencyName + ": " + currentGroupAgencyDeposit.currentBalance.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }) + ". Clic para descontar." },
+                                                                React.createElement("span", { className: "text-[10px]" }, "\uD83D\uDCB0"),
+                                                                React.createElement("span", null,
+                                                                    "Usar dep\u00F3sito \u00B7 ",
+                                                                    currentGroupAgencyDeposit.currentBalance.toFixed(0),
+                                                                    " \u20AC disp.")));
+                                                        })(),
                                                         React.createElement("button", { type: "button", onClick: function () {
                                                                 var nextVal = !isGroupCredito;
                                                                 updateGroupMetadata(selectedGroupFicha.id, "Es_Credito", nextVal);
