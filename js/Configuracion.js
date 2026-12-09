@@ -41,7 +41,7 @@ var CONF_MODEL_TEMPLATES = [{
   "body": "La reserva del grupo quedará confirmada una vez aceptada la propuesta por escrito y cumplidas las condiciones de confirmación establecidas por el hotel. Para mantener la reserva deberán respetarse los plazos de pago, condiciones de cancelación, fecha de release, envío de rooming list, confirmación de menús y demás condiciones recogidas en la presente propuesta."
 }, {
   "title": "Depósito, pagos y release",
-  "body": "Para garantizar la reserva, el cliente deberá realizar los pagos según las condiciones acordadas para este grupo: {PLAN_PAGOS}. El **release se establece en 30 días antes de la entrada**. En dicha fecha deberá quedar definido el número de habitaciones que el cliente desea mantener, así como el régimen y los principales servicios contratados. Las habitaciones liberadas dentro del plazo establecido podrán ser puestas nuevamente a la venta por el hotel."
+  "body": "Para garantizar la reserva, el cliente deberá realizar los pagos en los importes y fechas límite establecidos en el apartado Condiciones de pago del presente documento. Los plazos de release y demás condiciones operativas serán los establecidos para cada grupo o estancia."
 }, {
   "title": "Cancelaciones parciales o totales",
   "body": "Cualquier cancelación, ya sea total o parcial, deberá comunicarse siempre **por escrito**. Se aplicarán las siguientes penalizaciones: - **Hasta 15 días antes de la llegada (antes o después de la fecha de release):** pérdida de las cantidades entregadas a cuenta. - **De 14 a 8 días antes de la llegada:** 75 % de gastos sobre el importe de los servicios cancelados. - **Con 7 días o menos de antelación:** 100 % de gastos sobre el importe de los servicios cancelados. Estas condiciones serán aplicables tanto a la cancelación total del grupo como a reducciones parciales de habitaciones, regímenes o servicios previamente confirmados."
@@ -64,7 +64,7 @@ var CONF_MODEL_TEMPLATES = [{
 var OLD_CANCEL_TEXT = 'Una vez superada la fecha de release, se aplicarán las siguientes penalizaciones sobre el importe de los servicios cancelados: - **De 14 a 8 días antes de la llegada:** 75 % de gastos.';
 var NEW_CANCEL_TEXT = 'Se aplicarán las siguientes penalizaciones: - **Hasta 15 días antes de la llegada (antes o después de la fecha de release):** pérdida de las cantidades entregadas a cuenta. - **De 14 a 8 días antes de la llegada:** 75 % de gastos sobre el importe de los servicios cancelados.';
 var OLD_PAYMENT_TEXT = 'Para garantizar la reserva, el cliente deberá abonar un **depósito del 30 % del importe total** en el momento de la confirmación. El **70 % restante deberá abonarse, como máximo, 7 días antes de la fecha de llegada** del grupo.';
-var NEW_PAYMENT_TEXT = 'Para garantizar la reserva, el cliente deberá realizar los pagos según las condiciones acordadas para este grupo: {PLAN_PAGOS}.';
+var NEW_PAYMENT_TEXT = 'Para garantizar la reserva, el cliente deberá realizar los pagos en los importes y fechas límite establecidos en el apartado Condiciones de pago del presente documento. Los plazos de release y demás condiciones operativas serán los establecidos para cada grupo o estancia.';
 var _React = React,
   useState = _React.useState,
   useEffect = _React.useEffect,

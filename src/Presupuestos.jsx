@@ -881,7 +881,7 @@
 
     const BUDGET_DEFAULT_CLAUSES = [{"title":"Validez de la oferta","body":"Cotización válida durante 7 días naturales desde la fecha de envío. Transcurrido este plazo, tarifas y disponibilidad deberán ser revisadas."},{"title":"Disponibilidad y bloqueo","body":"La disponibilidad indicada no supone reserva en firme. Las habitaciones solo quedarán bloqueadas mediante confirmación expresa por escrito del hotel."},{"title":"Condiciones comerciales","body":"Tarifas especiales aplicables exclusivamente a este grupo y no acumulables a otras ofertas, descuentos o comisiones, salvo acuerdo por escrito. Gratuidad: 1 habitación individual por cada 25 personas de pago."},{"title":"Modificaciones","body":"Cualquier cambio en fechas, número de habitaciones, régimen o servicios podrá implicar una revisión de tarifas, disponibilidad y condiciones."},{"title":"Confirmación definitiva","body":"Las condiciones de depósito, pago, cancelación, release y rooming list se detallarán en la confirmación definitiva de la reserva."}];
 
-    const CONF_DEFAULT_CLAUSES = [{"title":"Confirmación del grupo","body":"La reserva del grupo quedará confirmada una vez aceptada la propuesta por escrito y cumplidas las condiciones de confirmación establecidas por el hotel. Para mantener la reserva deberán respetarse los plazos de pago, condiciones de cancelación, fecha de release, envío de rooming list, confirmación de menús y demás condiciones recogidas en la presente propuesta."},{"title":"Depósito, pagos y release","body":"Para garantizar la reserva, el cliente deberá abonar un **depósito del 30 % del importe total** en el momento de la confirmación. El **70 % restante deberá abonarse, como máximo, 7 días antes de la fecha de llegada** del grupo. El **release se establece en 30 días antes de la entrada**. En dicha fecha deberá quedar definido el número de habitaciones que el cliente desea mantener, así como el régimen y los principales servicios contratados. Las habitaciones liberadas dentro del plazo establecido podrán ser puestas nuevamente a la venta por el hotel."},{"title":"Cancelaciones parciales o totales","body":"Cualquier cancelación, ya sea total o parcial, deberá comunicarse siempre **por escrito**. Una vez superada la fecha de release, se aplicarán las siguientes penalizaciones sobre el importe de los servicios cancelados: - **De 14 a 8 días antes de la llegada:** 75 % de gastos. - **Con 7 días o menos de antelación:** 100 % de gastos. Estas condiciones serán aplicables tanto a la cancelación total del grupo como a reducciones parciales de habitaciones, regímenes o servicios previamente confirmados."},{"title":"Reducción de habitaciones, no shows y salidas anticipadas","body":"Cualquier reducción del número de habitaciones deberá solicitarse **por escrito** y quedará sujeta a las condiciones de cancelación indicadas anteriormente. Las habitaciones canceladas dentro de los **7 días anteriores a la llegada** se facturarán al **100 % de la estancia confirmada**. Los **no shows** y las **salidas anticipadas** se facturarán igualmente al **100 % de la estancia y servicios previamente confirmados**, salvo acuerdo expreso y por escrito por parte del hotel."},{"title":"Rooming list y confirmación de menús","body":"La **rooming list definitiva** deberá enviarse al hotel como mínimo **7 días antes de la llegada**, incluyendo los nombres de los huéspedes, distribución de habitaciones y cualquier información necesaria para la correcta gestión del grupo. En caso de tener contratado régimen de **media pensión, pensión completa o servicios de restauración**, deberá confirmarse un **menú único para todo el grupo y para cada servicio contratado**, como mínimo **7 días antes de la llegada**. Las alergias, intolerancias alimentarias o necesidades dietéticas especiales deberán comunicarse igualmente dentro de dicho plazo."},{"title":"Modificaciones del grupo","body":"Cualquier modificación relativa a habitaciones, fechas, nombres de huéspedes, régimen contratado, menús, horarios, salas o servicios adicionales deberá solicitarse **por escrito**. Las modificaciones quedarán sujetas a disponibilidad, operativa del hotel y aceptación expresa por parte del establecimiento. El hotel no podrá garantizar cambios solicitados fuera de los plazos establecidos."},{"title":"Incumplimiento de condiciones","body":"El incumplimiento de los plazos de pago, condiciones de cancelación, envío de rooming list, confirmación de menús o cualquier otra condición pactada podrá dar lugar a la revisión de los servicios contratados y, en su caso, a la cancelación de la reserva. Cualquier excepción a estas condiciones deberá constar expresamente **por escrito y ser aceptada por ambas partes**."}];
+    const CONF_DEFAULT_CLAUSES = [{"title":"Confirmación del grupo","body":"La reserva del grupo quedará confirmada una vez aceptada la propuesta por escrito y cumplidas las condiciones de confirmación establecidas por el hotel. Para mantener la reserva deberán respetarse los plazos de pago, condiciones de cancelación, fecha de release, envío de rooming list, confirmación de menús y demás condiciones recogidas en la presente propuesta."},{"title":"Depósito, pagos y release","body":"Para garantizar la reserva, el cliente deberá realizar los pagos en los importes y fechas límite establecidos en el apartado Condiciones de pago del presente documento. Los plazos de release y demás condiciones operativas serán los establecidos para cada grupo o estancia."},{"title":"Cancelaciones parciales o totales","body":"Cualquier cancelación, ya sea total o parcial, deberá comunicarse siempre **por escrito**. Una vez superada la fecha de release, se aplicarán las siguientes penalizaciones sobre el importe de los servicios cancelados: - **De 14 a 8 días antes de la llegada:** 75 % de gastos. - **Con 7 días o menos de antelación:** 100 % de gastos. Estas condiciones serán aplicables tanto a la cancelación total del grupo como a reducciones parciales de habitaciones, regímenes o servicios previamente confirmados."},{"title":"Reducción de habitaciones, no shows y salidas anticipadas","body":"Cualquier reducción del número de habitaciones deberá solicitarse **por escrito** y quedará sujeta a las condiciones de cancelación indicadas anteriormente. Las habitaciones canceladas dentro de los **7 días anteriores a la llegada** se facturarán al **100 % de la estancia confirmada**. Los **no shows** y las **salidas anticipadas** se facturarán igualmente al **100 % de la estancia y servicios previamente confirmados**, salvo acuerdo expreso y por escrito por parte del hotel."},{"title":"Rooming list y confirmación de menús","body":"La **rooming list definitiva** deberá enviarse al hotel como mínimo **7 días antes de la llegada**, incluyendo los nombres de los huéspedes, distribución de habitaciones y cualquier información necesaria para la correcta gestión del grupo. En caso de tener contratado régimen de **media pensión, pensión completa o servicios de restauración**, deberá confirmarse un **menú único para todo el grupo y para cada servicio contratado**, como mínimo **7 días antes de la llegada**. Las alergias, intolerancias alimentarias o necesidades dietéticas especiales deberán comunicarse igualmente dentro de dicho plazo."},{"title":"Modificaciones del grupo","body":"Cualquier modificación relativa a habitaciones, fechas, nombres de huéspedes, régimen contratado, menús, horarios, salas o servicios adicionales deberá solicitarse **por escrito**. Las modificaciones quedarán sujetas a disponibilidad, operativa del hotel y aceptación expresa por parte del establecimiento. El hotel no podrá garantizar cambios solicitados fuera de los plazos establecidos."},{"title":"Incumplimiento de condiciones","body":"El incumplimiento de los plazos de pago, condiciones de cancelación, envío de rooming list, confirmación de menús o cualquier otra condición pactada podrá dar lugar a la revisión de los servicios contratados y, en su caso, a la cancelación de la reserva. Cualquier excepción a estas condiciones deberá constar expresamente **por escrito y ser aceptada por ambas partes**."}];
 
     const calculateDefaultCommission = (price, regime, qty, nights, type = "") => {
       return 0;
@@ -1475,60 +1475,59 @@
     const getPaymentLimitDate = (groupData, days = 7) => {
       const entry = toInputDate(groupData.Entrada);
       if (!entry) return "";
-      const date = new Date(entry);
-      if (isNaN(date.getTime())) return "";
-      date.setDate(date.getDate() - days);
-      return date.toISOString().split("T")[0];
+      const date = new Date(entry + "T00:00:00Z");
+      if (Number.isNaN(date.getTime())) return "";
+      date.setUTCDate(date.getUTCDate() - (Number(days) || 0));
+      return date.toISOString().slice(0, 10);
     };
 
+    const OPERATIONAL_TERMS = [
+      ["deposit", "Depósito inicial", 60],
+      ["release", "Release de habitaciones", 30],
+      ["balance", "Pago restante", 7],
+      ["rooming", "Rooming list definitiva", 7],
+      ["menus", "Confirmación de menús", 7],
+      ["allergies", "Comunicación de alergias e intolerancias", 7]
+    ];
+
+    const defaultOperationalTerms = () => Object.fromEntries(
+      OPERATIONAL_TERMS.map(([key, , days]) => [key, days])
+    );
+
+    const operationalTermsForForm = groupData => groupData.operationalTerms ||
+      (!groupData.uid ? defaultOperationalTerms() : null);
+
     const buildPaymentPlan = (percent, total, groupData) => {
-      const p = Math.max(0, Math.min(100, parseFloat(percent) || 0));
-      if (p >= 100) {
-        return [
-          {
-            id: Date.now(),
-            label: "Anticipo / depósito para confirmar la reserva",
-            percent: 100,
-            amount: cents(total).toFixed(2),
-            date: new Date().toISOString().split("T")[0],
-            status: "Pendiente",
-            releaseDays: 0,
-            observations: "Al confirmar la reserva",
-            manual: false
-          }
-        ];
-      }
-      const advanceAmount = cents(total * (p / 100));
-      const remainingPercent = cents(100 - p);
-      const remainingAmount = cents(total - advanceAmount);
-      return [
-        {
-          id: Date.now(),
-          label: "Anticipo / depósito para confirmar la reserva",
-          percent: p,
-          amount: advanceAmount.toFixed(2),
-          date: new Date().toISOString().split("T")[0],
-          status: "Pendiente",
-          releaseDays: 0,
-          observations: "",
-          manual: false
-        },
-        {
-          id: Date.now() + 1,
-          label: "Resto pendiente",
-          percent: remainingPercent,
-          amount: remainingAmount.toFixed(2),
-          date: getPaymentLimitDate(groupData, 7),
-          status: "Pendiente",
-          releaseDays: 7,
-          observations: "Antes de la llegada",
-          manual: false
-        }
-      ];
+      const advance = Math.max(0, Math.min(100, Number(percent) || 0));
+      const totalCents = Math.round(total * 100);
+      const depositCents = Math.round(totalCents * advance / 100);
+      const id = Date.now();
+      const row = (offset, label, share, amount, days) => ({
+        id: id + offset, label, percent: share, amount: (amount / 100).toFixed(2),
+        date: getPaymentLimitDate(groupData, days), status: "Pendiente",
+        releaseDays: days, observations: "", manual: false, dateMode: "automatic"
+      });
+      const deposit = row(0, "Anticipo / depósito para confirmar la reserva", advance, depositCents, 60);
+      if (advance === 100) return [deposit];
+      return [deposit, row(1, "Resto pendiente", cents(100 - advance), totalCents - depositCents, 7)];
+    };
+
+    const resolvePaymentDates = (plan, groupData) => {
+      const rows = parsePaymentPlan(plan);
+      if (!Array.isArray(rows)) return [];
+      return rows.map(row => row.dateMode === "automatic" && (row.status || "Pendiente") === "Pendiente"
+        ? { ...row, date: getPaymentLimitDate(groupData, row.releaseDays) }
+        : row);
+    };
+
+    const paymentPlanForForm = (groupData, total) => {
+      if (groupData.Es_Credito) return resolvePaymentDates(groupData.PaymentPlan_JSON, groupData);
+      if (!groupData.uid && !groupData.PaymentPlan_JSON) return buildPaymentPlan(30, total, groupData);
+      return resolvePaymentDates(groupData.PaymentPlan_JSON, groupData);
     };
 
     const normalizePaymentPlan = (plan, total, groupData) => {
-      const rawRows = parsePaymentPlan(plan);
+      const rawRows = resolvePaymentDates(plan, groupData);
       if (!Array.isArray(rawRows) || rawRows.length === 0) return [];
 
       // Si viene de versiones anteriores donde al seleccionar 100% se creaba una 2da fila vacía con 0% y 0€:
@@ -1565,7 +1564,7 @@
         }
         if (!item.status) item.status = "Pendiente";
         if (item.releaseDays === undefined) item.releaseDays = i === 0 ? 0 : 7;
-        if (!item.date) item.date = i === 0 ? new Date().toISOString().split("T")[0] : getPaymentLimitDate(groupData, 7);
+        if (!item.date && !item.dateMode) item.date = i === 0 ? new Date().toISOString().split("T")[0] : getPaymentLimitDate(groupData, 7);
         return item;
       });
 
@@ -2656,9 +2655,15 @@
           if (autoCom) normalizedFormData.Com_Comercial = autoCom;
         }
         const finalTotal = calculateTotal(normalizedFormData);
-        normalizedFormData.PaymentPlan_JSON = JSON.stringify(
-          normalizePaymentPlan(normalizedFormData.PaymentPlan_JSON, finalTotal, normalizedFormData)
-        );
+        const operationalTerms = operationalTermsForForm(normalizedFormData);
+        if (operationalTerms) normalizedFormData.operationalTerms = operationalTerms;
+        const plan = paymentPlanForForm(normalizedFormData, finalTotal);
+        const originalPlan = oldRec?.PaymentPlan_JSON;
+        const unchangedLegacyPlan = oldRec && originalPlan === normalizedFormData.PaymentPlan_JSON &&
+          plan.every(row => !row.dateMode);
+        if (!unchangedLegacyPlan) {
+          normalizedFormData.PaymentPlan_JSON = JSON.stringify(normalizePaymentPlan(plan, finalTotal, normalizedFormData));
+        }
 
         if (Number(normalizedFormData.agencyCommissionPercent) > 0 &&
             (!(normalizedFormData.agencyCommissionServices || []).length ||
@@ -5730,12 +5735,12 @@ ${emailContent}`;
               <div className="bg-white rounded-3xl shadow-sm border border-slate-200/60 p-6 space-y-4">
                 {(() => {
                   const total = calculateTotal(formData);
-                  const plan = normalizePaymentPlan(formData.PaymentPlan_JSON, total, formData);
+                  const plan = normalizePaymentPlan(paymentPlanForForm(formData, total), total, formData);
                   const updatePlan = (nextPlan) => {
-                    setFormData({ ...formData, PaymentPlan_JSON: JSON.stringify(normalizePaymentPlan(nextPlan, total, formData)) });
+                    setFormData({ ...formData, Es_Credito: false, PaymentPlan_JSON: JSON.stringify(normalizePaymentPlan(nextPlan, total, formData)) });
                   };
                   const setQuickPercent = (percent) => {
-                    setFormData({ ...formData, PaymentPlan_JSON: JSON.stringify(buildPaymentPlan(percent, total, formData)) });
+                    setFormData({ ...formData, Es_Credito: false, PaymentPlan_JSON: JSON.stringify(buildPaymentPlan(percent, total, formData)) });
                   };
                   const addRow = () => {
                     const currentPlan = plan.length > 0 ? [...plan] : [];
@@ -5755,6 +5760,7 @@ ${emailContent}`;
                       date: getPaymentLimitDate(formData, 7),
                       status: "Pendiente",
                       releaseDays: 7,
+                      dateMode: "automatic",
                       observations: currentPlan.length === 0 ? "" : "Antes de la llegada",
                       manual: false
                     };
@@ -5768,6 +5774,7 @@ ${emailContent}`;
                     const nextPlan = plan.length > 0 ? [...plan] : buildPaymentPlan(30, total, formData);
                     if (!nextPlan[idx]) return;
                     nextPlan[idx] = { ...nextPlan[idx], [field]: value };
+                    if (field === "date") nextPlan[idx].dateMode = "manual";
                     if (field === "amount") {
                       nextPlan[idx].manual = true;
                       const valNum = parseFloat(value) || 0;
@@ -5808,7 +5815,6 @@ ${emailContent}`;
                         <div className="flex flex-wrap items-center gap-2">
                           {[20, 30, 50, 100].map(percent => (
                             <button key={percent} type="button" onClick={() => {
-                              setFormData({ ...formData, Es_Credito: false });
                               setQuickPercent(percent);
                             }} className="px-3 py-2 bg-slate-50 hover:bg-indigo-50 text-slate-500 hover:text-indigo-600 border border-slate-100 rounded-xl text-[9px] font-black transition-all">
                               {percent}%
@@ -5834,7 +5840,6 @@ ${emailContent}`;
                           <button
                             type="button"
                             onClick={() => {
-                              setFormData({ ...formData, Es_Credito: false });
                               addRow();
                             }}
                             className="bg-indigo-50 hover:bg-indigo-100 text-indigo-600 px-3 py-2 rounded-xl border border-indigo-100 flex items-center gap-1.5 text-[9px] font-black uppercase tracking-widest transition-all shadow-sm"
@@ -5856,7 +5861,7 @@ ${emailContent}`;
                       ) : (
                         <div className="space-y-3">
                           {plan.map((row, idx) => (
-                            <div key={row.id || idx} className="grid grid-cols-1 md:grid-cols-[1.5fr_80px_110px_140px_1.2fr_75px_36px] gap-2 items-end bg-slate-50 p-3 rounded-xl border border-slate-100">
+                            <div key={row.id || idx} className="grid grid-cols-1 lg:grid-cols-[1.5fr_60px_90px_70px_135px_1.2fr_90px_36px] gap-2 items-end bg-slate-50 p-3 rounded-xl border border-slate-100">
                               <div className="space-y-1">
                                 <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Concepto</label>
                                 <input type="text" value={row.label || ""} onChange={e => updateRow(idx, "label", e.target.value)} className="w-full bg-white border border-slate-200 rounded-lg px-2 py-2 text-[10px] font-bold text-slate-700 outline-none focus:border-indigo-400" />
@@ -5869,17 +5874,23 @@ ${emailContent}`;
                                 <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Importe</label>
                                 <input type="number" step="0.01" value={row.amount || 0} onChange={e => updateRow(idx, "amount", e.target.value)} className="w-full bg-white border border-slate-200 rounded-lg px-2 py-2 text-[10px] font-black text-slate-700 outline-none focus:border-indigo-400 text-right" />
                               </div>
+                              <label className="space-y-1 text-[8px] font-black text-slate-400 uppercase">
+                                Días antes
+                                <input type="number" min="0" step="1" value={row.releaseDays ?? 7}
+                                  onChange={e => updateRow(idx, "releaseDays", Math.max(0, Math.trunc(Number(e.target.value) || 0)))}
+                                  className="w-full bg-white border border-slate-200 rounded-lg px-2 py-2 text-[10px] text-slate-700" />
+                              </label>
                               <div className="space-y-1">
                                 <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Fecha límite</label>
-                                <input type="date" value={toInputDate(row.date)} onChange={e => updateRow(idx, "date", e.target.value)} className="w-full bg-white border border-slate-200 rounded-lg px-2 py-2 text-[10px] font-bold text-slate-700 outline-none focus:border-indigo-400" />
+                                <input type="date" readOnly={row.dateMode === "automatic"} value={toInputDate(row.date)} onChange={e => updateRow(idx, "date", e.target.value)} className="w-full bg-white border border-slate-200 rounded-lg px-2 py-2 text-[10px] font-bold text-slate-700 outline-none focus:border-indigo-400" />
                               </div>
                               <div className="space-y-1">
                                 <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Observaciones</label>
                                 <input type="text" value={row.observations || ""} onChange={e => updateRow(idx, "observations", e.target.value)} className="w-full bg-white border border-slate-200 rounded-lg px-2 py-2 text-[10px] font-bold text-slate-700 outline-none focus:border-indigo-400" />
                               </div>
                               <label className="flex items-center justify-center gap-1.5 h-9 bg-white border border-slate-200 rounded-lg text-[8px] font-black uppercase tracking-widest text-slate-400 cursor-pointer hover:border-slate-300">
-                                <input type="checkbox" checked={!!row.manual} onChange={e => updateRow(idx, "manual", e.target.checked)} />
-                                Manual
+                                <input type="checkbox" checked={row.dateMode !== "automatic"} onChange={e => updateRow(idx, "dateMode", e.target.checked ? "manual" : "automatic")} />
+                                Fecha manual
                               </label>
                               <button
                                 type="button"
@@ -5896,7 +5907,6 @@ ${emailContent}`;
                             <button
                               type="button"
                               onClick={() => {
-                                setFormData({ ...formData, Es_Credito: false });
                                 addRow();
                               }}
                               className="text-[9px] font-black uppercase tracking-wider text-indigo-600 hover:text-indigo-800 flex items-center gap-1.5 py-1.5 px-3 rounded-lg hover:bg-indigo-50 transition-all"
@@ -5922,6 +5932,30 @@ ${emailContent}`;
               </div>
 
               </div>
+
+              <section className="bg-white rounded-3xl shadow-sm border border-slate-200/60 p-6 space-y-4">
+                <h3 className="text-[10px] font-black text-slate-800 uppercase tracking-widest">Release y plazos operativos</h3>
+                {operationalTermsForForm(formData) ? OPERATIONAL_TERMS.map(([key, label]) => {
+                  const terms = operationalTermsForForm(formData);
+                  return (
+                    <div key={key} className="grid grid-cols-3 gap-3 items-center text-xs">
+                      <label htmlFor={`term-${key}`}>{label}</label>
+                      <input id={`term-${key}`} aria-label={`Días de antelación: ${label}`} type="number" min="0" step="1"
+                        value={terms[key]}
+                        className="w-full border border-slate-200 rounded-lg p-2"
+                        onChange={e => setFormData({ ...formData, operationalTerms: {
+                          ...terms, [key]: Math.max(0, Math.trunc(Number(e.target.value) || 0))
+                        } })} />
+                      <span>{getPaymentLimitDate(formData, terms[key]) || "Entrada pendiente"}</span>
+                    </div>
+                  );
+                }) : (
+                  <button type="button" className="text-xs font-bold text-indigo-600"
+                    onClick={() => setFormData({ ...formData, operationalTerms: defaultOperationalTerms() })}>
+                    Aplicar plazos predeterminados
+                  </button>
+                )}
+              </section>
 
               {/* Bloque 4.5: Otros Cargos / Extras y Suplementos Detallados */}
               <div className="bg-white rounded-3xl shadow-sm border border-slate-200/60 p-6 space-y-4">
@@ -6445,7 +6479,7 @@ ${emailContent}`;
           email: hotelCfg.email || hotelDefaults.email || '',
           web: hotelCfg.web || hotelDefaults.web || ''
         };
-        const isConfirmationDoc = docMode === 'confirmacion';
+        const isConfirmationDoc = docMode === 'confirmacion' && getBudgetLockedDetails(g).isConfirmed;
         const brandHex = g.includeBothHotels ? '#1e293b' : (isCumbria ? '#1e3a8a' : '#9a3412');
         const docHotelLabel = g.includeBothHotels ? 'nuestros hoteles' : hotelName;
         const getBoardFullName = (board) => {
@@ -6455,7 +6489,7 @@ ${emailContent}`;
         };
         const modeKey = docMode === 'confirmacion' ? 'confirmationClauses' : 'clauses';
         const groupKey = docMode === 'confirmacion' ? 'clauses_conf' : 'clauses';
-        const documentPaymentPlan = normalizePaymentPlan(g.PaymentPlan_JSON, calculatedTotal, g);
+        const documentPaymentPlan = resolvePaymentDates(g.PaymentPlan_JSON, g);
 
         const isCustomBudget = !!g.hasCustomClauses;
         const isCustomConf = !!g.hasCustomClausesConf;
@@ -6542,7 +6576,11 @@ ${emailContent}`;
         // Función auxiliar para reemplazo de variables
         const parseClauseVariables = (text, title = "") => {
           if (!text) return "";
-          let parsed = text;
+          if (/^dep[oó]sito, pagos y release$/i.test(title.trim())) return 'Para garantizar la reserva, el cliente deberá realizar los pagos en los importes y fechas límite establecidos en el apartado Condiciones de pago del presente documento. Los plazos de release y demás condiciones operativas serán los establecidos para cada grupo o estancia.';
+          if (g.operationalTerms && /^rooming list y confirmación de menús$/i.test(title.trim())) {
+            return "La rooming list definitiva, la confirmación de menús y la comunicación de alergias e intolerancias deberán remitirse en las fechas indicadas en Release y plazos operativos.";
+          }
+          let parsed = text.replace(/{PLAN_PAGOS}/g, "véase el apartado Condiciones de pago");
 
           // Cargar plan de pagos
           let plan = [];
@@ -6598,13 +6636,11 @@ ${emailContent}`;
           }
           
           const getRelDate = (days) => {
-            if (!g.Entrada) return "[FECHA]";
-            const d = new Date(g.Entrada);
-            d.setDate(d.getDate() - days);
-            return d.toLocaleDateString('es-ES');
+            const date = getPaymentLimitDate(g, days);
+            return date ? date.split("-").reverse().join("/") : "Pendiente de fijar";
           };
 
-          parsed = parsed.replace(/{RELEASE_30}/g, getRelDate(30));
+          parsed = parsed.replace(/{RELEASE_30}/g, getRelDate(g.operationalTerms?.release ?? 30));
           parsed = parsed.replace(/{RELEASE_15}/g, getRelDate(15));
           parsed = parsed.replace(/{RELEASE_7}/g, getRelDate(7));
           return parsed;
@@ -6931,7 +6967,7 @@ ${emailContent}`;
                       )}
                       <div className="text-right">
                         <h1 className={`text-xl md:text-2xl print:text-lg font-black uppercase tracking-tighter ${g.includeBothHotels ? 'text-slate-900' : (isCumbria ? 'text-blue-900' : 'text-orange-800')}`}>
-                          {docMode === 'confirmacion'
+                          {isConfirmationDoc
                             ? 'Confirmación de Grupo'
                             : (g.includeBothHotels ? 'Propuesta Conjunta de Alojamiento' : 'Propuesta de Alojamiento')}
                         </h1>
@@ -7441,6 +7477,18 @@ ${emailContent}`;
                             ))}
                           </div>
                         </div>
+                      )}
+
+                      {g.operationalTerms && (
+                        <section className="space-y-2 break-inside-avoid">
+                          <h4 className="text-[10px] font-black uppercase">Release y plazos operativos</h4>
+                          <ul className="grid grid-cols-2 gap-1 text-[9px]">
+                            {OPERATIONAL_TERMS.map(([key, label]) => {
+                              const date = getPaymentLimitDate(g, g.operationalTerms[key]);
+                              return <li key={key}>{label} · {date ? formatDate(date) : "Entrada pendiente"}</li>;
+                            })}
+                          </ul>
+                        </section>
                       )}
 
                       <div id="quote-clauses" className="quote-clauses space-y-8 print:space-y-4">
