@@ -3755,21 +3755,41 @@ ${comercial}`;
                     <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider mr-1">
                       Destinatarios Rápidos:
                     </span>
-                    {STAFF_PRESETS.map((p, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setInternalReportModal({ ...internalReportModal, emailTo: p.email })}
-                        className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border transition-all cursor-pointer ${
-                          internalReportModal.emailTo === p.email
-                            ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
-                            : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
-                        }`}
-                        title={p.desc}
-                      >
-                        {p.label}
-                      </button>
-                    ))}
+                    {(() => {
+                      // Selección múltiple: cada persona se marca/desmarca; "Todo el Equipo" marca o vacía a todos
+                      const splitEmails = (v) => String(v || "").split(/[,;]/).map((e) => e.trim().toLowerCase()).filter(Boolean);
+                      const current = splitEmails(internalReportModal.emailTo);
+                      const isSelected = (p) => {
+                        const target = splitEmails(p.email);
+                        return target.length > 0 && target.every((e) => current.includes(e));
+                      };
+                      const togglePreset = (p) => {
+                        const target = splitEmails(p.email);
+                        const isTeam = target.length > 1;
+                        let next;
+                        if (isSelected(p)) {
+                          next = isTeam ? [] : current.filter((e) => !target.includes(e));
+                        } else {
+                          next = Array.from(new Set([...current, ...target]));
+                        }
+                        setInternalReportModal({ ...internalReportModal, emailTo: next.join(", ") });
+                      };
+                      return STAFF_PRESETS.map((p, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => togglePreset(p)}
+                          className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border transition-all cursor-pointer ${
+                            isSelected(p)
+                              ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                              : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
+                          }`}
+                          title={p.desc}
+                        >
+                          {isSelected(p) ? "✓ " : ""}{p.label}
+                        </button>
+                      ));
+                    })()}
                   </div>
 
                   {/* Fila 2: Inputs de Para y Asunto */}
@@ -3958,7 +3978,7 @@ ${comercial}`;
 
           <footer className="text-center py-12">
             <p className="text-[9px] font-black text-slate-300 uppercase tracking-[0.5em]">
-              Nexus Gold Edition V2.5.201 • System Normal • Refreshed at{" "}
+              Nexus Gold Edition V2.5.202 • System Normal • Refreshed at{" "}
               {new Date().toLocaleTimeString()}
             </p>
           </footer>

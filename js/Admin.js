@@ -3450,19 +3450,47 @@ var Dashboard = function Dashboard(_ref) {
     className: "flex items-center gap-1.5 flex-wrap"
   }, /*#__PURE__*/React.createElement("span", {
     className: "text-[10px] font-black uppercase text-slate-400 tracking-wider mr-1"
-  }, "Destinatarios R\xE1pidos:"), STAFF_PRESETS.map(function (p, idx) {
-    return /*#__PURE__*/React.createElement("button", {
-      key: idx,
-      type: "button",
-      onClick: function onClick() {
-        return setInternalReportModal(_objectSpread(_objectSpread({}, internalReportModal), {}, {
-          emailTo: p.email
-        }));
-      },
-      className: "text-[10px] font-bold px-2.5 py-1 rounded-lg border transition-all cursor-pointer ".concat(internalReportModal.emailTo === p.email ? "bg-indigo-600 text-white border-indigo-600 shadow-xs" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"),
-      title: p.desc
-    }, p.label);
-  })), /*#__PURE__*/React.createElement("div", {
+  }, "Destinatarios R\xE1pidos:"), function () {
+    // Selección múltiple: cada persona se marca/desmarca; "Todo el Equipo" marca o vacía a todos
+    var splitEmails = function splitEmails(v) {
+      return String(v || "").split(/[,;]/).map(function (e) {
+        return e.trim().toLowerCase();
+      }).filter(Boolean);
+    };
+    var current = splitEmails(internalReportModal.emailTo);
+    var isSelected = function isSelected(p) {
+      var target = splitEmails(p.email);
+      return target.length > 0 && target.every(function (e) {
+        return current.includes(e);
+      });
+    };
+    var togglePreset = function togglePreset(p) {
+      var target = splitEmails(p.email);
+      var isTeam = target.length > 1;
+      var next;
+      if (isSelected(p)) {
+        next = isTeam ? [] : current.filter(function (e) {
+          return !target.includes(e);
+        });
+      } else {
+        next = Array.from(new Set([].concat(_toConsumableArray(current), _toConsumableArray(target))));
+      }
+      setInternalReportModal(_objectSpread(_objectSpread({}, internalReportModal), {}, {
+        emailTo: next.join(", ")
+      }));
+    };
+    return STAFF_PRESETS.map(function (p, idx) {
+      return /*#__PURE__*/React.createElement("button", {
+        key: idx,
+        type: "button",
+        onClick: function onClick() {
+          return togglePreset(p);
+        },
+        className: "text-[10px] font-bold px-2.5 py-1 rounded-lg border transition-all cursor-pointer ".concat(isSelected(p) ? "bg-indigo-600 text-white border-indigo-600 shadow-xs" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"),
+        title: p.desc
+      }, isSelected(p) ? "✓ " : "", p.label);
+    });
+  }()), /*#__PURE__*/React.createElement("div", {
     className: "grid grid-cols-1 sm:grid-cols-12 gap-3 items-center"
   }, /*#__PURE__*/React.createElement("div", {
     className: "sm:col-span-5"
@@ -3640,7 +3668,7 @@ var Dashboard = function Dashboard(_ref) {
     className: "text-center py-12"
   }, /*#__PURE__*/React.createElement("p", {
     className: "text-[9px] font-black text-slate-300 uppercase tracking-[0.5em]"
-  }, "Nexus Gold Edition V2.5.198 \u2022 System Normal \u2022 Refreshed at", " ", new Date().toLocaleTimeString())));
+  }, "Nexus Gold Edition V2.5.202 \u2022 System Normal \u2022 Refreshed at", " ", new Date().toLocaleTimeString())));
 };
 var GroupsManager = function GroupsManager(_ref8) {
   var data = _ref8.data,
