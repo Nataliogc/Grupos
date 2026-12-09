@@ -567,6 +567,154 @@ var Dashboard = function Dashboard(_ref) {
     });
   }, [consolidatedData, selectedHotel]);
 
+  // Avisos de un grupo. ÚNICA regla para el panel, sus contadores y el informe por correo.
+  // Cada tipo de aviso tiene su propio plazo (no hay un corte general por fecha de llegada):
+  //  · Pagos: vencimiento en ≤ 5 días o vencido   · Confirmación: plazo en ≤ 5 días o vencido
+  //  · Tentativas: llegada en < 20 días            · Datos faltantes: confirmados con llegada en ≤ 15 días
+  //  · Seguimientos CRM: fecha de seguimiento en ≤ 15 días o pasada (también presupuestos)
+  var buildGroupAlerts = function buildGroupAlerts(g, startOfToday) {
+    var fiveDaysFromNow = new Date(startOfToday);
+    fiveDaysFromNow.setDate(fiveDaysFromNow.getDate() + 5);
+    var fifteenDaysFromNow = new Date(startOfToday);
+    fifteenDaysFromNow.setDate(fifteenDaysFromNow.getDate() + 15);
+    var twentyDaysFromNow = new Date(startOfToday);
+    twentyDaysFromNow.setDate(twentyDaysFromNow.getDate() + 20);
+    var isBudget = isDashboardBudget(g);
+    var status = ((g.Com_Estado_Interno || g["Segment."] || "") + " " + (g.Estado || "")).toUpperCase();
+    var isCancelled = ["CANCEL", "ANUL", "BAJA", "DESESTIMADO", "GASTOS", "DESGLOSADO", "CADUC"].some(function (st) {
+      return status.includes(st);
+    }) || g.excludeFromStatistics === true;
+    var departureDate = parseDate(g.Salida || g.Entrada);
+    var isPast = departureDate && departureDate < startOfToday;
+    if (isCancelled || isPast) return [];
+    var entryDate = parseDate(g.Entrada);
+    if (!entryDate || isNaN(entryDate.getTime())) return [];
+    var isTentative = isBudget || status.includes("BLOQ") || status.includes("OPCI") || status.includes("TENTAT") || status.includes("TANTEO");
+    var isConfirmed = !isTentative && (status.includes("CONF") || status.includes("OK") || status.includes("GARANT") || status.includes("RESERVA") || status.includes("GRUPO"));
+    var fin = getGroupFinancialInfo(g);
+    var pending = fin.pending;
+    var isCredito = _isCreditoGroup(g);
+
+    // Recopilar TODOS los avisos que aplican a este grupo
+    var groupAlerts = [];
+
+    // 1. Alertas Financieras (ignorar si es crédito)
+    if (!isBudget && !isCredito && (isConfirmed || isTentative) && pending > 0.1) {
+      try {
+        var notice = getPaymentNotice(g, startOfToday);
+        if (notice && notice.days <= 5) {
+          groupAlerts.push({
+            categoryKey: "financial",
+            categoryName: "Financiera",
+            icon: "alert-triangle",
+            label: notice.label,
+            detail: "".concat(notice.label, ": ").concat(fmt(pending), " pendiente. Fecha de vencimiento: ").concat(formatDate(notice.date)),
+            text: "".concat(notice.label, ": ").concat(fmt(pending), " pendiente. Fecha de vencimiento: ").concat(formatDate(notice.date)),
+            type: notice.days < 0 ? "danger" : "warning",
+            priority: 1
+          });
+        }
+      } catch (e) {}
+    }
+
+    // 2. Release / Plazo de Confirmación (independiente del saldo y forma de pago)
+    if (!isBudget && !isConfirmed) {
+      var dRel = parseDate(g.Com_Vencimiento_Rel);
+      if (dRel && dRel <= fiveDaysFromNow) {
+        var diffTime = dRel - startOfToday;
+        var diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        var isOverdue = dRel < startOfToday;
+        groupAlerts.push({
+          categoryKey: "release",
+          categoryName: "Confirmación",
+          icon: "clock",
+          label: isOverdue ? "Plazo de confirmación vencido" : diffDays === 0 ? "Confirmación vence hoy" : "Confirmación próxima a vencer",
+          detail: isOverdue ? "Confirmaci\xF3n pendiente: el plazo venci\xF3 hace ".concat(Math.abs(diffDays), " d\xEDas (").concat(formatDate(dRel), ")") : diffDays === 0 ? "Confirmaci\xF3n pendiente: el plazo vence hoy (".concat(formatDate(dRel), ")") : "Confirmaci\xF3n pendiente: el plazo vence en ".concat(diffDays, " d\xEDas (").concat(formatDate(dRel), ")"),
+          text: isOverdue ? "Confirmaci\xF3n pendiente: el plazo venci\xF3 hace ".concat(Math.abs(diffDays), " d\xEDas (").concat(formatDate(dRel), ")") : diffDays === 0 ? "Confirmaci\xF3n pendiente: el plazo vence hoy (".concat(formatDate(dRel), ")") : "Confirmaci\xF3n pendiente: el plazo vence en ".concat(diffDays, " d\xEDas (").concat(formatDate(dRel), ")"),
+          type: isOverdue ? "danger" : "warning",
+          priority: 2
+        });
+      }
+    }
+
+    // 3. Tentativas Urgentes (< 20 días para la llegada)
+    if (isTentative && entryDate && entryDate >= startOfToday && entryDate < twentyDaysFromNow) {
+      var _diffDays = Math.ceil((entryDate - startOfToday) / (1000 * 60 * 60 * 24));
+      var urgency = _diffDays <= 7 ? "danger" : _diffDays <= 14 ? "warning" : "info";
+      groupAlerts.push({
+        categoryKey: "tentative",
+        categoryName: isBudget ? "Presupuesto" : "Tentativa",
+        icon: "calendar-clock",
+        label: isBudget ? "Presupuesto" : _diffDays <= 7 ? "Llegada Crítica" : _diffDays <= 14 ? "Confirmar Pronto" : "Confirmar Antes de Plazo",
+        detail: "Entrada en ".concat(_diffDays, " d\xEDa").concat(_diffDays !== 1 ? 's' : '', " (").concat(formatDate(entryDate), ") \u2014 ").concat(isBudget ? "Presupuesto pendiente" : "aún en Tentativa"),
+        text: "Entrada en ".concat(_diffDays, " d\xEDa").concat(_diffDays !== 1 ? 's' : '', " (").concat(formatDate(entryDate), ") \u2014 ").concat(isBudget ? "Presupuesto pendiente" : "aún en Tentativa"),
+        type: urgency,
+        priority: 3
+      });
+    }
+
+    // 4. Datos Operativos Faltantes (solo grupos confirmados próximos a llegada)
+    if (isConfirmed && entryDate && entryDate >= startOfToday && entryDate <= fifteenDaysFromNow) {
+      var missingDetails = [];
+      if (!g.Logistica_Rooming) {
+        missingDetails.push({
+          text: "Falta Rooming List",
+          icon: "file-text"
+        });
+      }
+      var regime = (g["Régimen"] || "").toUpperCase();
+      if (regime.includes("MP") && !g.Logistica_MenuMP) {
+        missingDetails.push({
+          text: "Falta Menú MP",
+          icon: "utensils"
+        });
+      }
+      if (regime.includes("PC") && !g.Logistica_MenuPC) {
+        missingDetails.push({
+          text: "Falta Menú PC",
+          icon: "utensils"
+        });
+      }
+      if (missingDetails.length > 0) {
+        groupAlerts.push({
+          categoryKey: "logistics",
+          categoryName: "Datos Faltantes",
+          icon: "file-warning",
+          label: "Datos Faltantes",
+          detail: missingDetails.map(function (d) {
+            return d.text;
+          }).join(", "),
+          text: missingDetails.map(function (d) {
+            return d.text;
+          }).join(", "),
+          subDetails: missingDetails,
+          type: "warning",
+          priority: 4
+        });
+      }
+    }
+
+    // 5. CRM Tasks / Seguimientos
+    var dFollow = parseDate(g.Com_Seguimiento || g.Contacto_Fecha);
+    var followDay = dFollow && new Date(dFollow.getFullYear(), dFollow.getMonth(), dFollow.getDate());
+    if (followDay && followDay <= fifteenDaysFromNow) {
+      var isPastDue = dFollow < startOfToday;
+      var isToday = followDay.getTime() === startOfToday.getTime();
+      var daysUntil = Math.round((followDay - startOfToday) / (1000 * 60 * 60 * 24));
+      groupAlerts.push({
+        categoryKey: "crm",
+        categoryName: "Seguimiento CRM",
+        icon: "phone-call",
+        label: isPastDue ? "CRM Retrasado" : isToday ? "CRM Hoy" : "CRM Próximo",
+        detail: isPastDue ? "Planificado para el ".concat(formatDate(dFollow)) : isToday ? "Programado para hoy (".concat(formatDate(dFollow), ")") : "Seguimiento en ".concat(daysUntil, " d\xEDa").concat(daysUntil === 1 ? "" : "s", " (").concat(formatDate(dFollow), ")"),
+        text: isPastDue ? "Planificado para el ".concat(formatDate(dFollow)) : isToday ? "Programado para hoy (".concat(formatDate(dFollow), ")") : "Seguimiento en ".concat(daysUntil, " d\xEDa").concat(daysUntil === 1 ? "" : "s", " (").concat(formatDate(dFollow), ")"),
+        type: isPastDue ? "danger" : "info",
+        priority: 5
+      });
+    }
+    return groupAlerts;
+  };
+
   // Cálculo de contadores para las pestañas de hotel (sobre el total sin filtrar por hotel)
   var counts = React.useMemo(function () {
     var total = 0;
@@ -590,61 +738,7 @@ var Dashboard = function Dashboard(_ref) {
           return;
         }
       }
-      var isBudget = isDashboardBudget(g);
-      var status = ((g.Com_Estado_Interno || g["Segment."] || "") + " " + (g.Estado || "")).toUpperCase();
-      var isCancelled = ["CANCEL", "ANUL", "BAJA", "DESESTIMADO", "GASTOS", "DESGLOSADO"].some(function (s) {
-        return status.includes(s);
-      }) || g.excludeFromStatistics === true;
-      var departureDate = parseDate(g.Salida || g.Entrada);
-      var isPast = departureDate && departureDate < startOfToday;
-      if (isCancelled || isPast) return;
-      var entryDate = parseDate(g.Entrada);
-      if (!entryDate || isNaN(entryDate.getTime())) return;
-      var entryDay = new Date(entryDate.getFullYear(), entryDate.getMonth(), entryDate.getDate());
-      var daysToArrival = Math.round((entryDay - startOfToday) / (1000 * 60 * 60 * 24));
-      // Solo alertas con menos de 20 días de aviso (días para la llegada < 20)
-      if (daysToArrival >= 20) return;
-      var isTentative = isBudget || status.includes("BLOQ") || status.includes("OPCI") || status.includes("TENTAT") || status.includes("TANTEO");
-      var isConfirmed = !isTentative && (status.includes("CONFIRM") || status.includes("OK") || status.includes("GARANT") || status.includes("RESERVA") || status.includes("GRUPO"));
-      var fin = getGroupFinancialInfo(g);
-      var totalAmt = fin.total;
-      var paid = fin.paid;
-      var pending = fin.pending;
-      var hasAlert = false;
-      var isCredito = _isCreditoGroup(g);
-
-      // 1. Financial (ignorar si es crédito)
-      if (!isBudget && !isCredito && (isConfirmed || isTentative) && pending > 0.1) {
-        try {
-          var notice = getPaymentNotice(g, startOfToday);
-          if (notice && notice.days <= 5) hasAlert = true;
-        } catch (e) {}
-      }
-
-      // 2. Release (sólo para reservas NO confirmadas y que no sean crédito)
-      var dRel = parseDate(g.Com_Vencimiento_Rel);
-      if (!hasAlert && !isBudget && !isConfirmed && !isCredito && pending > 0.1 && dRel && dRel <= fiveDaysFromNow) {
-        hasAlert = true;
-      }
-
-      // 3. Logistics
-      if (!hasAlert && isConfirmed && entryDate && entryDate >= startOfToday && entryDate <= fifteenDaysFromNow) {
-        if (!g.Logistica_Rooming) hasAlert = true;
-        var regime = (g["Régimen"] || "").toUpperCase();
-        if (regime.includes("MP") && !g.Logistica_MenuMP) hasAlert = true;
-        if (regime.includes("PC") && !g.Logistica_MenuPC) hasAlert = true;
-      }
-
-      // 4. CRM
-      var dFollow = parseDate(g.Com_Seguimiento);
-      if (!hasAlert && dFollow && dFollow <= endOfToday) {
-        hasAlert = true;
-      }
-
-      // 5. Tentativa Urgente (< 20 días para la llegada)
-      if (!hasAlert && isTentative && entryDate && entryDate >= startOfToday && entryDate < twentyDaysFromNow) {
-        hasAlert = true;
-      }
+      var hasAlert = buildGroupAlerts(g, startOfToday).length > 0;
       if (hasAlert) {
         total++;
         var hotel = (g.Hotel_Asignado || g.Hotel || "").toLowerCase();
@@ -674,143 +768,7 @@ var Dashboard = function Dashboard(_ref) {
       var resId = String(g.Reserva || g.Com_Id || g.id || "").trim();
       if (!resId || seenReservas.has(resId)) return;
       seenReservas.add(resId);
-      var isBudget = isDashboardBudget(g);
-      var status = ((g.Com_Estado_Interno || g["Segment."] || "") + " " + (g.Estado || "")).toUpperCase();
-      var isCancelled = ["CANCEL", "ANUL", "BAJA", "DESESTIMADO", "GASTOS", "DESGLOSADO", "CADUC"].some(function (s) {
-        return status.includes(s);
-      }) || g.excludeFromStatistics === true;
-      var departureDate = parseDate(g.Salida || g.Entrada);
-      var isPast = departureDate && departureDate < startOfToday;
-      if (isCancelled || isPast) return;
-      var entryDate = parseDate(g.Entrada);
-      if (!entryDate || isNaN(entryDate.getTime())) return;
-      var entryDay = new Date(entryDate.getFullYear(), entryDate.getMonth(), entryDate.getDate());
-      var daysToArrival = Math.round((entryDay - startOfToday) / (1000 * 60 * 60 * 24));
-      // Solo alertas con menos de 20 días de aviso (días a la llegada < 20)
-      if (daysToArrival >= 20) return;
-      var isTentative = isBudget || status.includes("BLOQ") || status.includes("OPCI") || status.includes("TENTAT") || status.includes("TANTEO");
-      var isConfirmed = !isTentative && (status.includes("CONF") || status.includes("OK") || status.includes("GARANT") || status.includes("RESERVA") || status.includes("GRUPO"));
-      var fin = getGroupFinancialInfo(g);
-      var pending = fin.pending;
-      var isCredito = _isCreditoGroup(g);
-
-      // Recopilar TODOS los avisos que aplican a este grupo
-      var groupAlerts = [];
-
-      // 1. Alertas Financieras (ignorar si es crédito)
-      if (!isBudget && !isCredito && (isConfirmed || isTentative) && pending > 0.1) {
-        try {
-          var notice = getPaymentNotice(g, startOfToday);
-          if (notice && notice.days <= 5) {
-            groupAlerts.push({
-              categoryKey: "financial",
-              categoryName: "Financiera",
-              icon: "alert-triangle",
-              label: notice.label,
-              detail: "".concat(notice.label, ": ").concat(fmt(pending), " pendiente. Fecha de vencimiento: ").concat(formatDate(notice.date)),
-              text: "".concat(notice.label, ": ").concat(fmt(pending), " pendiente. Fecha de vencimiento: ").concat(formatDate(notice.date)),
-              type: notice.days < 0 ? "danger" : "warning",
-              priority: 1
-            });
-          }
-        } catch (e) {}
-      }
-
-      // 2. Release / Plazo de Confirmación (independiente del saldo y forma de pago)
-      if (!isBudget && !isConfirmed) {
-        var dRel = parseDate(g.Com_Vencimiento_Rel);
-        if (dRel && dRel <= fiveDaysFromNow) {
-          var diffTime = dRel - startOfToday;
-          var diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-          var isOverdue = dRel < startOfToday;
-          groupAlerts.push({
-            categoryKey: "release",
-            categoryName: "Confirmación",
-            icon: "clock",
-            label: isOverdue ? "Plazo de confirmación vencido" : diffDays === 0 ? "Confirmación vence hoy" : "Confirmación próxima a vencer",
-            detail: isOverdue ? "Confirmaci\xF3n pendiente: el plazo venci\xF3 hace ".concat(Math.abs(diffDays), " d\xEDas (").concat(formatDate(dRel), ")") : diffDays === 0 ? "Confirmaci\xF3n pendiente: el plazo vence hoy (".concat(formatDate(dRel), ")") : "Confirmaci\xF3n pendiente: el plazo vence en ".concat(diffDays, " d\xEDas (").concat(formatDate(dRel), ")"),
-            text: isOverdue ? "Confirmaci\xF3n pendiente: el plazo venci\xF3 hace ".concat(Math.abs(diffDays), " d\xEDas (").concat(formatDate(dRel), ")") : diffDays === 0 ? "Confirmaci\xF3n pendiente: el plazo vence hoy (".concat(formatDate(dRel), ")") : "Confirmaci\xF3n pendiente: el plazo vence en ".concat(diffDays, " d\xEDas (").concat(formatDate(dRel), ")"),
-            type: isOverdue ? "danger" : "warning",
-            priority: 2
-          });
-        }
-      }
-
-      // 3. Tentativas Urgentes (< 20 días para la llegada)
-      if (isTentative && entryDate && entryDate >= startOfToday && entryDate < twentyDaysFromNow) {
-        var _diffDays = Math.ceil((entryDate - startOfToday) / (1000 * 60 * 60 * 24));
-        var urgency = _diffDays <= 7 ? "danger" : _diffDays <= 14 ? "warning" : "info";
-        groupAlerts.push({
-          categoryKey: "tentative",
-          categoryName: isBudget ? "Presupuesto" : "Tentativa",
-          icon: "calendar-clock",
-          label: isBudget ? "Presupuesto" : _diffDays <= 7 ? "Llegada Crítica" : _diffDays <= 14 ? "Confirmar Pronto" : "Confirmar Antes de Plazo",
-          detail: "Entrada en ".concat(_diffDays, " d\xEDa").concat(_diffDays !== 1 ? 's' : '', " (").concat(formatDate(entryDate), ") \u2014 ").concat(isBudget ? "Presupuesto pendiente" : "aún en Tentativa"),
-          text: "Entrada en ".concat(_diffDays, " d\xEDa").concat(_diffDays !== 1 ? 's' : '', " (").concat(formatDate(entryDate), ") \u2014 ").concat(isBudget ? "Presupuesto pendiente" : "aún en Tentativa"),
-          type: urgency,
-          priority: 3
-        });
-      }
-
-      // 4. Datos Operativos Faltantes (solo grupos confirmados próximos a llegada)
-      if (isConfirmed && entryDate && entryDate >= startOfToday && entryDate <= fifteenDaysFromNow) {
-        var missingDetails = [];
-        if (!g.Logistica_Rooming) {
-          missingDetails.push({
-            text: "Falta Rooming List",
-            icon: "file-text"
-          });
-        }
-        var regime = (g["Régimen"] || "").toUpperCase();
-        if (regime.includes("MP") && !g.Logistica_MenuMP) {
-          missingDetails.push({
-            text: "Falta Menú MP",
-            icon: "utensils"
-          });
-        }
-        if (regime.includes("PC") && !g.Logistica_MenuPC) {
-          missingDetails.push({
-            text: "Falta Menú PC",
-            icon: "utensils"
-          });
-        }
-        if (missingDetails.length > 0) {
-          groupAlerts.push({
-            categoryKey: "logistics",
-            categoryName: "Datos Faltantes",
-            icon: "file-warning",
-            label: "Datos Faltantes",
-            detail: missingDetails.map(function (d) {
-              return d.text;
-            }).join(", "),
-            text: missingDetails.map(function (d) {
-              return d.text;
-            }).join(", "),
-            subDetails: missingDetails,
-            type: "warning",
-            priority: 4
-          });
-        }
-      }
-
-      // 5. CRM Tasks / Seguimientos
-      var dFollow = parseDate(g.Com_Seguimiento);
-      var followDay = dFollow && new Date(dFollow.getFullYear(), dFollow.getMonth(), dFollow.getDate());
-      if (followDay && followDay <= fifteenDaysFromNow) {
-        var isPastDue = dFollow < startOfToday;
-        var isToday = followDay.getTime() === startOfToday.getTime();
-        var daysUntil = Math.round((followDay - startOfToday) / (1000 * 60 * 60 * 24));
-        groupAlerts.push({
-          categoryKey: "crm",
-          categoryName: "Seguimiento CRM",
-          icon: "phone-call",
-          label: isPastDue ? "CRM Retrasado" : isToday ? "CRM Hoy" : "CRM Próximo",
-          detail: isPastDue ? "Planificado para el ".concat(formatDate(dFollow)) : isToday ? "Programado para hoy (".concat(formatDate(dFollow), ")") : "Seguimiento en ".concat(daysUntil, " d\xEDa").concat(daysUntil === 1 ? "" : "s", " (").concat(formatDate(dFollow), ")"),
-          text: isPastDue ? "Planificado para el ".concat(formatDate(dFollow)) : isToday ? "Programado para hoy (".concat(formatDate(dFollow), ")") : "Seguimiento en ".concat(daysUntil, " d\xEDa").concat(daysUntil === 1 ? "" : "s", " (").concat(formatDate(dFollow), ")"),
-          type: isPastDue ? "danger" : "info",
-          priority: 5
-        });
-      }
+      var groupAlerts = buildGroupAlerts(g, startOfToday);
       if (groupAlerts.length === 0) return;
 
       // Ordenar por prioridad: el grupo se ubicará en la columna de mayor urgencia
@@ -3705,7 +3663,7 @@ var Dashboard = function Dashboard(_ref) {
     className: "text-center py-12"
   }, /*#__PURE__*/React.createElement("p", {
     className: "text-[9px] font-black text-slate-300 uppercase tracking-[0.5em]"
-  }, "Nexus Gold Edition V2.5.203 \u2022 System Normal \u2022 Refreshed at", " ", new Date().toLocaleTimeString())));
+  }, "Nexus Gold Edition V2.5.211 \u2022 System Normal \u2022 Refreshed at", " ", new Date().toLocaleTimeString())));
 };
 var GroupsManager = function GroupsManager(_ref8) {
   var data = _ref8.data,

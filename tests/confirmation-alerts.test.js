@@ -5,8 +5,8 @@ const vm = require('node:vm');
 const source = fs.readFileSync(require('node:path').join(__dirname, '../src/Admin.jsx'), 'utf8');
 
 function evaluateReleaseAlert(options = {}) {
-  const start = source.indexOf('          // 2. Release / Plazo de Confirmación');
-  const end = source.indexOf('          // 3. Tentativas Urgentes', start);
+  const start = source.indexOf('        // 2. Release / Plazo de Confirmación');
+  const end = source.indexOf('        // 3. Tentativas Urgentes', start);
   const releaseBlock = source.slice(start, end);
 
   const ctx = {
@@ -53,8 +53,8 @@ test('the confirmation deadline today generates a clear alert', () => {
 });
 
 test('a tentative group segment is not mistaken for confirmed', () => {
-  const start = source.indexOf('          const isTentative =');
-  const end = source.indexOf('          const fin =', start);
+  const start = source.indexOf('        const isTentative =');
+  const end = source.indexOf('        const fin =', start);
   const ctx = { isBudget: false, status: 'TENTATIVA GRUPO TANTEO' };
   vm.runInNewContext(source.slice(start, end) + '\nthis.confirmed = isConfirmed; this.tentative = isTentative;', ctx);
   assert.equal(ctx.confirmed, false);
@@ -149,35 +149,32 @@ test('no genera alerta si el pago se registro manualmente con Com_Pagado', () =>
   assert.equal(ctx.notice(group, new Date(2026, 10, 14)), null);
 });
 
-test('filtra grupos con 20 dias o mas de aviso (antelacion a llegada)', () => {
-  const start = source.indexOf('          const entryDate = parseDate(g.Entrada);');
-  const end = source.indexOf('          const isTentative =', start);
-  const filterBlock = source.slice(start, end);
+test('no hay corte general por llegada: un seguimiento CRM próximo de un grupo de 2027 sí avisa', () => {
+  const start = source.indexOf('      const buildGroupAlerts =');
+  const end = source.indexOf('      // Cálculo de contadores para las pestañas de hotel', start);
+  assert.ok(start > 0 && end > start, 'buildGroupAlerts debe existir');
+  const fnSource = source.slice(start, end).replace('const buildGroupAlerts =', 'this.buildGroupAlerts =');
+  const parseDate = value => (value ? new Date(value + 'T00:00:00') : null);
+  const ctx = {
+    parseDate,
+    formatDate: d => d.toISOString().slice(0, 10),
+    fmt: n => String(n),
+    isDashboardBudget: g => /^PRES-/.test(g.Reserva || ''),
+    isCreditoGroup: () => false,
+    getGroupFinancialInfo: () => ({ total: 0, paid: 0, pending: 0 }),
+    getPaymentNotice: () => null
+  };
+  vm.runInNewContext(fnSource, ctx);
+  const today = new Date(2026, 11, 9); // 09/12/2026
 
-  const startOfToday = new Date(2026, 9, 30); // 30/10/2026
+  // Presupuesto con llegada en 2027 y seguimiento en 2 días -> aviso CRM
+  const crm = ctx.buildGroupAlerts({ Reserva: 'PRES-1', Estado: 'Presupuesto', Com_Estado_Interno: 'SEGUIMIENTO', Entrada: '2027-10-09', Salida: '2027-10-10', Com_Seguimiento: '2026-12-11' }, today);
+  assert.equal(crm.length, 1);
+  assert.equal(crm[0].categoryKey, 'crm');
 
-  function checkArrival(entradaStr) {
-    const ctx = {
-      g: { Entrada: entradaStr },
-      startOfToday,
-      parseDate: value => (value ? new Date(value + 'T00:00:00') : null)
-    };
-    const code = `(function() {\n${filterBlock}\nreturn false;\n})()`;
-    // If it hit return before reaching `return false`, the return in filterBlock returns undefined (falsy) unless we return true.
-    const codeWithTrue = `(function() {\n${filterBlock.replace(/return;/g, 'return true;')}\nreturn false;\n})()`;
-    return vm.runInNewContext(codeWithTrue, ctx);
-  }
+  // Mismo presupuesto sin seguimiento -> ningún aviso (la llegada lejana no genera tentativa)
+  assert.equal(ctx.buildGroupAlerts({ Reserva: 'PRES-2', Estado: 'Presupuesto', Entrada: '2027-10-09', Salida: '2027-10-10' }, today).length, 0);
 
-  // 10 dias a la llegada (< 20) -> no se descarta
-  assert.equal(checkArrival('2026-11-09'), false);
-  // 19 dias a la llegada (< 20) -> no se descarta
-  assert.equal(checkArrival('2026-11-18'), false);
-  // 20 dias a la llegada (>= 20) -> se descarta
-  assert.equal(checkArrival('2026-11-19'), true);
-  // 26 dias a la llegada (>= 20) -> se descarta
-  assert.equal(checkArrival('2026-11-25'), true);
-  // 72 dias a la llegada (>= 20) -> se descarta
-  assert.equal(checkArrival('2027-01-10'), true);
-  // 309 dias a la llegada (>= 20) -> se descarta
-  assert.equal(checkArrival('2027-09-04'), true);
+  // Desestimado -> nunca avisa
+  assert.equal(ctx.buildGroupAlerts({ Reserva: 'PRES-3', Com_Estado_Interno: 'DESESTIMADO', Entrada: '2027-10-09', Salida: '2027-10-10', Com_Seguimiento: '2026-12-11' }, today).length, 0);
 });
