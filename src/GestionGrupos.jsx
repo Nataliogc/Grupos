@@ -5774,6 +5774,33 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
       }, [data]);
 
+      // --- Unificación de nombres de comercial (p. ej. "DIANA" y "DIANA MARTINEZ" son la misma persona) ---
+      // Si un nombre es el principio (por palabras) de exactamente otro, se agrupan. Se prefiere el nombre
+      // configurado en Ajustes; si ninguno o ambos lo están, se usa el más completo.
+      const commAliasMap = useMemo(() => {
+        const clean = (v) => (v || "").toString().trim().toUpperCase().replace(/\s+/g, " ");
+        const configured = new Set((commercials || []).map((c) => clean(c.name)).filter(Boolean));
+        const all = new Set(configured);
+        (normalizedData || []).forEach((row) => {
+          const n = clean(row["Com_Comercial"] || row["Comercial"]);
+          if (n) all.add(n);
+        });
+        const names = Array.from(all);
+        const map = {};
+        names.forEach((short) => {
+          const longer = names.filter((o) => o !== short && o.startsWith(short + " "));
+          if (longer.length !== 1) return;
+          const long = longer[0];
+          if (configured.has(short) && !configured.has(long)) map[long] = short;
+          else map[short] = long;
+        });
+        return map;
+      }, [normalizedData, commercials]);
+      const canonComm = (v) => {
+        const n = (v || "").toString().trim().toUpperCase().replace(/\s+/g, " ");
+        return commAliasMap[n] || n;
+      };
+
 
 
       // Años disponibles detectados para el Panel de Estudio
@@ -5836,8 +5863,8 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
           }
 
           if (filterDirCommercial) {
-            const com = (row["Com_Comercial"] || "").toString().trim().toUpperCase();
-            const filterUpper = filterDirCommercial.toString().trim().toUpperCase();
+            const com = canonComm(row["Com_Comercial"]);
+            const filterUpper = filterDirCommercial.toString().trim().toUpperCase() === "SIN_ASIGNAR" ? "SIN_ASIGNAR" : canonComm(filterDirCommercial);
             if (filterUpper === "SIN_ASIGNAR") {
               if (com !== "") return false;
             } else if (com !== filterUpper) {
@@ -5854,7 +5881,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
           return true;
         });
-      }, [normalizedData, filterDirHotel, filterDirCommercial, studyYear]);
+      }, [normalizedData, filterDirHotel, filterDirCommercial, studyYear, commAliasMap]);
 
 
 
@@ -6434,7 +6461,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
             }
 
-            return rawC === filterDirCommercial.toUpperCase();
+            return canonComm(rawC) === canonComm(filterDirCommercial);
 
           });
 
@@ -6456,6 +6483,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
         showOnlyChanges,
         startDate,
         endDate,
+        commAliasMap,
       ]);
 
 
@@ -8472,8 +8500,8 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
           }
 
           if (filterDirCommercial) {
-            const com = (row["Com_Comercial"] || "").toString().trim().toUpperCase();
-            const filterUpper = filterDirCommercial.toString().trim().toUpperCase();
+            const com = canonComm(row["Com_Comercial"]);
+            const filterUpper = filterDirCommercial.toString().trim().toUpperCase() === "SIN_ASIGNAR" ? "SIN_ASIGNAR" : canonComm(filterDirCommercial);
             if (filterUpper === "SIN_ASIGNAR") {
               if (com !== "") return;
             } else if (com !== filterUpper) {
@@ -8511,7 +8539,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
         });
 
         return map;
-      }, [normalizedData, filterDirHotel, filterDirCommercial]);
+      }, [normalizedData, filterDirHotel, filterDirCommercial, commAliasMap]);
 
       // --- Datos para Gráficos Globales (Filtrados) y Comparativa YoY ---
       const chartData = useMemo(() => {
@@ -10198,7 +10226,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
 
             const rawCom = (row["Com_Comercial"] || row["Comercial"] || "").toString().trim();
-            const comercial = rawCom.toUpperCase();
+            const comercial = canonComm(rawCom);
             if (comercial && !isCancelled) {
               if (!commercialsCount[comercial])
                 commercialsCount[comercial] = 0;
@@ -10553,7 +10581,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
         };
 
-      }, [processedData]);
+      }, [processedData, commAliasMap]);
 
 
 
@@ -16543,13 +16571,13 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                 .map(([name, count]) => {
                   const isSelected =
                     filterDirCommercial &&
-                    filterDirCommercial.toString().trim().toUpperCase() === name.toUpperCase();
+                    canonComm(filterDirCommercial) === canonComm(name);
                   return (
                     <div
                       key={name}
                       onClick={() => {
                         setFilterDirCommercial((prev) =>
-                          (prev || "").toString().trim().toUpperCase() === name.toUpperCase() ? "" : name
+                          canonComm(prev) === canonComm(name) ? "" : name
                         );
                       }}
                       className={`min-w-[140px] flex-1 p-3 rounded-2xl shadow-sm border flex flex-col justify-center cursor-pointer transition-all ${
@@ -27044,63 +27072,6 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                           <IconCreditCard size={12} stroke={3} />
                                           ⚡ PayGold
                                         </button>
-                                        {!pgPaid && (<>
-                                        <input
-
-                                        type="text"
-
-                                        placeholder="Pegue aquí el enlace de pasarela..."
-
-                                        className="flex-1 min-w-[180px] bg-slate-50 border border-slate-200 rounded-full px-3 py-1 text-[9px] focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-600 transition-colors"
-
-                                        defaultValue={specificLink || ""}
-
-                                        onBlur={(e) => {
-                                          const v = e.target.value.trim();
-                                          if (v === String(specificLink || "").trim()) return;
-                                          updateGroupMetadata(selectedGroupFicha.id, {
-                                            Enlace_TPV: v,
-                                            PayGold_UltimoImporte: "",
-                                            PayGold_UltimoEstado: "",
-                                            PayGold_UltimoPedido: "",
-                                            PayGold_EnlaceManual: !!v
-                                          });
-                                        }}
-
-                                      />
-
-                                      {specificLink ? (
-
-                                        <a
-
-                                          href={specificLink}
-
-                                          target="_blank"
-
-                                          rel="noopener noreferrer"
-
-                                          className="flex items-center gap-1.5 px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full text-[9px] font-black uppercase tracking-wider transition-all shadow-sm shadow-emerald-200"
-
-                                        >
-
-                                          <IconCreditCard size={12} stroke={3} />
-
-                                          Pasarela
-
-                                        </a>
-
-                                      ) : (
-
-                                        <div className="flex items-center gap-1.5 px-3 py-1 bg-slate-100 text-slate-400 rounded-full text-[9px] font-black uppercase tracking-wider opacity-50">
-
-                                          <IconCreditCard size={12} stroke={3} />
-
-                                          Sin Enlace TPV
-
-                                        </div>
-
-                                      )}
-                                        </>)}
 
                                     </div>
 
@@ -30904,6 +30875,59 @@ const base =
                         </div>
                       )}
 
+                      {!(pgEstado === "PAGADO" || pgEstado === "COBRADO") && (
+                        <div className="p-3 rounded-2xl border border-slate-200 bg-slate-50 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-slate-700">
+                              🔗 Enlace enviado
+                            </span>
+                            {!currentLink && (
+                              <span className="text-[10px] text-slate-400">Aún no se ha enviado ningún enlace</span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <input
+                              key={currentLink}
+                              type="text"
+                              placeholder="Pegue aquí el enlace de pasarela..."
+                              className="flex-1 min-w-[220px] bg-white border border-slate-200 rounded-full px-3 py-1.5 text-[11px] focus:outline-none focus:ring-1 focus:ring-emerald-500 text-slate-600"
+                              defaultValue={currentLink}
+                              onBlur={(e) => {
+                                const v = e.target.value.trim();
+                                if (v === String(currentLink || "").trim()) return;
+                                updateGroupMetadata(selectedGroupFicha.id, {
+                                  Enlace_TPV: v,
+                                  PayGold_UltimoImporte: "",
+                                  PayGold_UltimoEstado: "",
+                                  PayGold_UltimoPedido: "",
+                                  PayGold_EnlaceManual: !!v
+                                });
+                              }}
+                            />
+                            {currentLink && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => { if (navigator.clipboard) navigator.clipboard.writeText(currentLink).catch(() => {}); }}
+                                  className="px-3 py-1.5 bg-slate-700 hover:bg-slate-800 text-white rounded-full text-[10px] font-black uppercase tracking-wider cursor-pointer"
+                                  title="Copiar el enlace al portapapeles"
+                                >
+                                  Copiar
+                                </button>
+                                <a
+                                  href={currentLink}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full text-[10px] font-black uppercase tracking-wider"
+                                >
+                                  <IconCreditCard size={12} stroke={3} />
+                                  Pasarela
+                                </a>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      )}
                       <div className="grid lg:grid-cols-[1.25fr_1fr] gap-6 items-start">
                       <div>
                         <label className="text-[11px] font-black uppercase tracking-wider text-slate-700 block mb-2">
