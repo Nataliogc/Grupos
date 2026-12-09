@@ -879,9 +879,9 @@
       return normalizeGroupData(copy);
     };
 
-    const BUDGET_DEFAULT_CLAUSES = [{"title":"Validez de la oferta","body":"Cotización válida durante 7 días naturales desde la fecha de envío. Transcurrido este plazo, tarifas y disponibilidad deberán ser revisadas."},{"title":"Disponibilidad y bloqueo","body":"La disponibilidad indicada no supone reserva en firme. Las habitaciones solo quedarán bloqueadas mediante confirmación expresa por escrito del hotel."},{"title":"Condiciones comerciales","body":"Tarifas especiales aplicables exclusivamente a este grupo y no acumulables a otras ofertas, descuentos o comisiones, salvo acuerdo por escrito. Gratuidad: 1 habitación individual por cada 25 personas de pago."},{"title":"Modificaciones","body":"Cualquier cambio en fechas, número de habitaciones, régimen o servicios podrá implicar una revisión de tarifas, disponibilidad y condiciones."},{"title":"Confirmación definitiva","body":"Las condiciones de depósito, pago, cancelación, release y rooming list se detallarán en la confirmación definitiva de la reserva."}];
+    const BUDGET_DEFAULT_CLAUSES = [{"title":"Validez de la oferta","body":"Cotización válida durante 7 días naturales desde la fecha de envío. Transcurrido este plazo, tarifas y disponibilidad deberán ser revisadas."},{"title":"Disponibilidad y bloqueo","body":"La disponibilidad indicada no supone reserva en firme. Las habitaciones solo quedarán bloqueadas mediante confirmación expresa por escrito del hotel."},{"title":"Condiciones comerciales","body":"Tarifas especiales aplicables exclusivamente a este grupo y no acumulables a otras ofertas, descuentos o comisiones, salvo acuerdo por escrito. Gratuidad: 1 habitación individual por cada 25 personas de pago."},{"title":"Modificaciones","body":"Cualquier cambio en fechas, número de habitaciones, régimen o servicios podrá implicar una revisión de tarifas, disponibilidad y condiciones."},{"title":"Confirmación definitiva","body":"Las condiciones de pago, release y plazos operativos indicadas en esta propuesta son las que se aplicarán a la reserva. Las condiciones de cancelación, no show y modificaciones se detallarán en la confirmación definitiva."}];
 
-    const CONF_DEFAULT_CLAUSES = [{"title":"Confirmación del grupo","body":"La reserva del grupo quedará confirmada una vez aceptada la propuesta por escrito y cumplidas las condiciones de confirmación establecidas por el hotel. Para mantener la reserva deberán respetarse los plazos de pago, condiciones de cancelación, fecha de release, envío de rooming list, confirmación de menús y demás condiciones recogidas en la presente propuesta."},{"title":"Depósito, pagos y release","body":"Para garantizar la reserva, el cliente deberá realizar los pagos en los importes y fechas límite establecidos en el apartado Condiciones de pago del presente documento. Los plazos de release y demás condiciones operativas serán los establecidos para cada grupo o estancia."},{"title":"Cancelaciones parciales o totales","body":"Cualquier cancelación, ya sea total o parcial, deberá comunicarse siempre **por escrito**. Una vez superada la fecha de release, se aplicarán las siguientes penalizaciones sobre el importe de los servicios cancelados: - **De 14 a 8 días antes de la llegada:** 75 % de gastos. - **Con 7 días o menos de antelación:** 100 % de gastos. Estas condiciones serán aplicables tanto a la cancelación total del grupo como a reducciones parciales de habitaciones, regímenes o servicios previamente confirmados."},{"title":"Reducción de habitaciones, no shows y salidas anticipadas","body":"Cualquier reducción del número de habitaciones deberá solicitarse **por escrito** y quedará sujeta a las condiciones de cancelación indicadas anteriormente. Las habitaciones canceladas dentro de los **7 días anteriores a la llegada** se facturarán al **100 % de la estancia confirmada**. Los **no shows** y las **salidas anticipadas** se facturarán igualmente al **100 % de la estancia y servicios previamente confirmados**, salvo acuerdo expreso y por escrito por parte del hotel."},{"title":"Rooming list y confirmación de menús","body":"La **rooming list definitiva** deberá enviarse al hotel como mínimo **7 días antes de la llegada**, incluyendo los nombres de los huéspedes, distribución de habitaciones y cualquier información necesaria para la correcta gestión del grupo. En caso de tener contratado régimen de **media pensión, pensión completa o servicios de restauración**, deberá confirmarse un **menú único para todo el grupo y para cada servicio contratado**, como mínimo **7 días antes de la llegada**. Las alergias, intolerancias alimentarias o necesidades dietéticas especiales deberán comunicarse igualmente dentro de dicho plazo."},{"title":"Modificaciones del grupo","body":"Cualquier modificación relativa a habitaciones, fechas, nombres de huéspedes, régimen contratado, menús, horarios, salas o servicios adicionales deberá solicitarse **por escrito**. Las modificaciones quedarán sujetas a disponibilidad, operativa del hotel y aceptación expresa por parte del establecimiento. El hotel no podrá garantizar cambios solicitados fuera de los plazos establecidos."},{"title":"Incumplimiento de condiciones","body":"El incumplimiento de los plazos de pago, condiciones de cancelación, envío de rooming list, confirmación de menús o cualquier otra condición pactada podrá dar lugar a la revisión de los servicios contratados y, en su caso, a la cancelación de la reserva. Cualquier excepción a estas condiciones deberá constar expresamente **por escrito y ser aceptada por ambas partes**."}];
+    const CONF_DEFAULT_CLAUSES = [{"title":"Confirmación del grupo","body":"La reserva del grupo quedará confirmada una vez aceptada la propuesta por escrito y cumplidas las condiciones de confirmación establecidas por el hotel. Para mantener la reserva deberán respetarse los plazos de pago, condiciones de cancelación, fecha de release, envío de rooming list, confirmación de menús y demás condiciones recogidas en la presente propuesta."},{"title":"Depósito, pagos y release","body":"Para garantizar la reserva, el cliente deberá realizar los pagos en los importes y fechas límite indicados en el apartado Condiciones de pago. La **fecha de release coincide con la del depósito**: en ella el cliente confirma el **número definitivo de habitaciones** y abona el depósito sobre esas habitaciones; las habitaciones no confirmadas se liberan **sin gastos**. Las fechas concretas de cada grupo o estancia figuran en Release y plazos operativos."},{"title":"Cancelaciones parciales o totales","body":"Cualquier cancelación, ya sea total o parcial, deberá comunicarse siempre **por escrito**. Se aplicarán las siguientes penalizaciones: - **Hasta la fecha de release:** sin gastos. En esa fecha, que coincide con la del depósito, se confirma el número definitivo de habitaciones y se liberan las no confirmadas. - **Desde la fecha de release hasta 15 días antes de la llegada:** pérdida de las cantidades entregadas a cuenta. - **De 14 a 8 días antes de la llegada:** 75 % de gastos sobre el importe de los servicios cancelados. - **Con 7 días o menos de antelación:** 100 % de gastos. Estas condiciones serán aplicables tanto a la cancelación total del grupo como a reducciones parciales de habitaciones, regímenes o servicios previamente confirmados."},{"title":"Reducción de habitaciones, no shows y salidas anticipadas","body":"Cualquier reducción del número de habitaciones deberá solicitarse **por escrito** y quedará sujeta a las condiciones de cancelación indicadas anteriormente. Las habitaciones canceladas dentro de los **7 días anteriores a la llegada** se facturarán al **100 % de la estancia confirmada**. Los **no shows** y las **salidas anticipadas** se facturarán igualmente al **100 % de la estancia y servicios previamente confirmados**, salvo acuerdo expreso y por escrito por parte del hotel."},{"title":"Rooming list y confirmación de menús","body":"La **rooming list definitiva** deberá enviarse al hotel como mínimo **7 días antes de la llegada**, incluyendo los nombres de los huéspedes, distribución de habitaciones y cualquier información necesaria para la correcta gestión del grupo. En caso de tener contratado régimen de **media pensión, pensión completa o servicios de restauración**, deberá confirmarse un **menú único para todo el grupo y para cada servicio contratado**, como mínimo **7 días antes de la llegada**. Las alergias, intolerancias alimentarias o necesidades dietéticas especiales deberán comunicarse igualmente dentro de dicho plazo."},{"title":"Modificaciones del grupo","body":"Cualquier modificación relativa a habitaciones, fechas, nombres de huéspedes, régimen contratado, menús, horarios, salas o servicios adicionales deberá solicitarse **por escrito**. Las modificaciones quedarán sujetas a disponibilidad, operativa del hotel y aceptación expresa por parte del establecimiento. El hotel no podrá garantizar cambios solicitados fuera de los plazos establecidos."},{"title":"Incumplimiento de condiciones","body":"El incumplimiento de los plazos de pago, condiciones de cancelación, envío de rooming list, confirmación de menús o cualquier otra condición pactada podrá dar lugar a la revisión de los servicios contratados y, en su caso, a la cancelación de la reserva. Cualquier excepción a estas condiciones deberá constar expresamente **por escrito y ser aceptada por ambas partes**."}];
 
     const calculateDefaultCommission = (price, regime, qty, nights, type = "") => {
       return 0;
@@ -1379,11 +1379,15 @@
       const services = groupData.agencyCommissionServices || [];
       dates.forEach(date => {
         const config = groupData.dailyConfig?.[date] || {};
-        const allTypes = new Set([
-          ...Object.keys(groupData.roomCounts || {}),
-          ...Object.keys(config.counts || {})
-        ]);
-        allTypes.forEach(type => {
+        const allTypes = new Map();
+        [...Object.keys(groupData.roomCounts || {}), ...Object.keys(config.counts || {})].forEach(t => {
+          if (!allTypes.has(t.toLowerCase())) allTypes.set(t.toLowerCase(), t);
+        });
+        allTypes.forEach((type) => {
+          // Si el cupo general tiene este tipo a 0, no se factura aunque quede un número antiguo
+          // en la noche (igual que en la tabla y el PDF, que no lo muestran).
+          const cupoKey = Object.keys(groupData.roomCounts || {}).find(k => k.toLowerCase() === type.toLowerCase());
+          if (cupoKey && !(Number(groupData.roomCounts[cupoKey]) > 0)) return;
           let count = groupData.roomCounts?.[type] || 0;
           if (config.counts) {
             const countKey = Object.keys(config.counts).find(k => k.toLowerCase() === type.toLowerCase());
@@ -1484,7 +1488,7 @@
 
     const OPERATIONAL_TERMS = [
       ["deposit", "Depósito inicial", 60],
-      ["release", "Release de habitaciones", 30],
+      ["release", "Release de habitaciones", 60],
       ["balance", "Pago restante", 7],
       ["rooming", "Rooming list definitiva", 7],
       ["menus", "Confirmación de menús", 7],
@@ -1495,8 +1499,14 @@
       OPERATIONAL_TERMS.map(([key, , days]) => [key, days])
     );
 
-    const operationalTermsForForm = groupData => groupData.operationalTerms ||
-      (!groupData.uid ? defaultOperationalTerms() : null);
+    // Coherencia: el release (confirmación del cupo definitivo) nunca puede ser posterior al depósito.
+    const coherentTerms = terms => terms ? {
+      ...terms,
+      release: Math.max(Number(terms.release) || 0, Number(terms.deposit) || 0)
+    } : terms;
+
+    const operationalTermsForForm = groupData => coherentTerms(groupData.operationalTerms ||
+      (!groupData.uid ? defaultOperationalTerms() : null));
 
     const buildPaymentPlan = (percent, total, groupData) => {
       const advance = Math.max(0, Math.min(100, Number(percent) || 0));
@@ -2216,9 +2226,26 @@
           }
           return sum;
         }, 0);
+        // Sincronizar las noches: si una noche tenía el mismo cupo que antes (no se había
+        // personalizado), pasa al nuevo número. Así el desglose y el total cuadran con el cupo.
+        const oldValue = Number((formData.roomCounts || {})[type]) || 0;
+        const newValue = Number(value) || 0;
+        let dailyConfig = formData.dailyConfig;
+        if (!formData.isMultiSegment && dailyConfig && typeof dailyConfig === "object") {
+          dailyConfig = Object.fromEntries(Object.entries(dailyConfig).map(([date, day]) => {
+            if (!day || typeof day !== "object") return [date, day];
+            const counts = { ...(day.counts || {}) };
+            const key = Object.keys(counts).find(k => k.trim().toLowerCase() === String(type).trim().toLowerCase()) || type;
+            const current = Number(counts[key]) || 0;
+            if (current !== oldValue) return [date, day];
+            if (newValue > 0) counts[key] = newValue; else delete counts[key];
+            return [date, { ...day, counts }];
+          }));
+        }
         setFormData({
           ...formData,
           roomCounts: newRoomCounts,
+          dailyConfig,
           "Pax.": totalPax
         });
       };
@@ -2746,7 +2773,7 @@
             ));
           }
           normalizedFormData.seriesOperationalTerms = Object.fromEntries(paymentScopes.map(scope => [
-            scope.key, normalizedFormData.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms()
+            scope.key, coherentTerms(normalizedFormData.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms())
           ]));
         } else {
           const plan = paymentPlanForForm(normalizedFormData, finalTotal);
@@ -2841,15 +2868,18 @@
         const reservaId = normalizedFormData.Reserva || `PRES-${Math.floor(100000 + Math.random() * 900000)}`;
         const isNew = !normalizedFormData.uid;
 
-        let releaseDate = operationalTerms && paymentScopes.length === 1 && !paymentScopes[0].key
-          ? getPaymentLimitDate(normalizedFormData, operationalTerms.release)
-          : normalizedFormData.Com_Vencimiento_Rel || "";
+        // Release del grupo = el de sus condiciones operativas (en series, el de la primera estancia)
+        let releaseDate = "";
+        if (operationalTerms && paymentScopes.length === 1 && !paymentScopes[0].key) {
+          releaseDate = getPaymentLimitDate(normalizedFormData, operationalTerms.release);
+        } else if (paymentScopes[0]?.key && normalizedFormData.seriesOperationalTerms) {
+          releaseDate = paymentScopes
+            .map(scope => getPaymentLimitDate(scope.data, (normalizedFormData.seriesOperationalTerms[scope.key] || defaultOperationalTerms()).release))
+            .filter(Boolean).sort()[0] || "";
+        }
+        if (!releaseDate) releaseDate = normalizedFormData.Com_Vencimiento_Rel || "";
         if (!releaseDate && entrada) {
-          const d = new Date(entrada);
-          if (!isNaN(d.getTime())) {
-            d.setDate(d.getDate() - 15);
-            releaseDate = d.toISOString().split("T")[0];
-          }
+          releaseDate = getPaymentLimitDate({ Entrada: entrada }, defaultOperationalTerms().release);
         }
 
         const uidToUpdateForExtras = isNew ? null : normalizedFormData.uid;
@@ -3374,6 +3404,7 @@ ${emailContent}`;
               : [{ roomType: seg.roomType || "DOBLE", rooms: Number(seg.rooms || 1), pax: Number(seg.pax || 2) }];
             return {
               segId: String(seg.id || idx + 1),
+              stayKey: String(seg.contractKey || seg.id || idx + 1),
               in: seg.in,
               out: seg.out,
               pax: Number(seg.pax || 0),
@@ -3491,14 +3522,13 @@ ${emailContent}`;
               : "";
             const groupName = acceptedRows.length > 1 ? `${baseName}${dateSuffix}` : baseName;
 
-            let releaseDate = sourceGroup.Com_Vencimiento_Rel || "";
-            if (row.in) {
-              const d = new Date(row.in);
-              if (!isNaN(d.getTime())) {
-                d.setDate(d.getDate() - 15);
-                releaseDate = d.toISOString().split("T")[0];
-              }
-            }
+            // Condiciones operativas de ESTA estancia (no las de la serie completa)
+            const rawTerms = (row.stayKey && sourceGroup.seriesOperationalTerms?.[row.stayKey])
+              || sourceGroup.operationalTerms || defaultOperationalTerms();
+            // El release no puede ser posterior al depósito: se confirma el cupo cuando se paga
+            const stayTerms = coherentTerms({ deposit: 60, ...rawTerms });
+            const releaseDate = getPaymentLimitDate({ Entrada: row.in }, stayTerms.release ?? 60)
+              || sourceGroup.Com_Vencimiento_Rel || "";
 
             const habitacionesResumen = Object.entries(normalizedRoomCounts)
               .filter(([_, c]) => Number(c) > 0)
@@ -3526,6 +3556,8 @@ ${emailContent}`;
               "segmentRatesOnlyGrids": {},
               "secondaryRatesOnlyGrid": {},
               "averageStayCondition": null,
+              "seriesPaymentMode": "joint",
+              "operationalTerms": { ...stayTerms },
               "Reserva": newReservaId,
               "Presupuesto_Origen": sourceGroup.Reserva,
               "sourceQuoteId": sourceGroup.Reserva,
@@ -3541,9 +3573,27 @@ ${emailContent}`;
               "updatedAt": firebase.firestore.FieldValue.serverTimestamp()
             };
             delete draftGroup.uid;
+            delete draftGroup.seriesContractTotals;
+            delete draftGroup.seriesOperationalTerms;
+            delete draftGroup.emptySeriesPaymentScopes;
+            Object.keys(draftGroup).forEach(k => { if (k.startsWith("PayGold_")) delete draftGroup[k]; });
 
             const finalTotal = calculateTotal(draftGroup);
             draftGroup["Importe(*)"] = formatNum(finalTotal);
+
+            // Plan de pagos SOLO de la estancia aceptada: se conservan sus porcentajes y plazos,
+            // pero los importes se recalculan sobre el total de la opción aceptada.
+            const sourceRows = parsePaymentPlan(sourceGroup.PaymentPlan_JSON) || [];
+            let stayRows = sourceRows.filter(r => r.stayId && r.stayId === row.stayKey);
+            if (!stayRows.length) stayRows = sourceRows.filter(r => !r.stayId);
+            const basePlan = stayRows.length
+              ? stayRows.map((r, i) => {
+                  const { stayId, ...rest } = r;
+                  return { ...rest, id: Date.now() + idx * 10 + i, status: "Pendiente", manual: false,
+                    dateMode: r.dateMode || "automatic" };
+                })
+              : buildPaymentPlan(30, finalTotal, draftGroup);
+            draftGroup["PaymentPlan_JSON"] = JSON.stringify(normalizePaymentPlan(basePlan, finalTotal, draftGroup));
             draftGroup["RoomingList_JSON"] = JSON.stringify(buildRoomingList(draftGroup, "[]"));
 
             await db.collection("groups").doc(newReservaId).set(draftGroup);
@@ -3558,11 +3608,21 @@ ${emailContent}`;
           if (sourceGroup.uid) {
             const summaryText = createdDocs.map(d => `${d.Reserva} (${d.Hotel_Asignado} · ${d["Régimen"]} · ${formatDate(d.Entrada)}-${formatDate(d.Salida)})`).join(" | ");
             const updatedTracking = [
+              { id: Date.now() + 100, date: formattedDate, text: `Estado -> DESESTIMADO | Sustituido por la opción aceptada: ${createdDocs.map(d => d.Reserva).join(", ")}` },
               { id: Date.now() + 99, date: formattedDate, text: `🎯 Opción aceptada generada: ${summaryText}` },
               ...(Array.isArray(sourceGroup.tracking) ? sourceGroup.tracking : [])
             ];
+            // La propuesta conjunta queda sustituida por el presupuesto cerrado: pasa a Desestimado
+            // para que no siga contando como presupuesto activo ni duplique importes.
+            const sourceUpdates = {
+              tracking: updatedTracking,
+              Com_Estado_Interno: "DESESTIMADO",
+              Estado: "ANULADA",
+              acceptedOptionIds: createdDocs.map(d => d.Reserva)
+            };
             try {
-              await db.collection("groups").doc(sourceGroup.uid).update({ tracking: updatedTracking });
+              await db.collection("groups").doc(sourceGroup.uid).update(sourceUpdates);
+              setGroups(prev => (prev || []).map(item => item.uid === sourceGroup.uid ? { ...item, ...sourceUpdates } : item));
             } catch (err) {
               console.warn("No se pudo actualizar el tracking del presupuesto origen:", err);
             }
@@ -6632,7 +6692,7 @@ ${emailContent}`;
           rows: resolvePaymentDates(g.PaymentPlan_JSON, scope.data).filter(row =>
             scope.key ? row.stayId === scope.key : true
           ),
-          terms: scope.key ? g.seriesOperationalTerms?.[scope.key] : g.operationalTerms
+          terms: coherentTerms(scope.key ? g.seriesOperationalTerms?.[scope.key] : g.operationalTerms)
         }));
         const independentConditions = documentPaymentScopes.some(scope => scope.key);
 
@@ -6721,7 +6781,7 @@ ${emailContent}`;
         // Función auxiliar para reemplazo de variables
         const parseClauseVariables = (text, title = "") => {
           if (!text) return "";
-          if (/^dep[oó]sito, pagos y release$/i.test(title.trim())) return 'Para garantizar la reserva, el cliente deberá realizar los pagos en los importes y fechas límite establecidos en el apartado Condiciones de pago del presente documento. Los plazos de release y demás condiciones operativas serán los establecidos para cada grupo o estancia.';
+          if (/^dep[oó]sito, pagos y release$/i.test(title.trim())) return 'Para garantizar la reserva, el cliente deberá realizar los pagos en los importes y fechas límite indicados en el apartado Condiciones de pago. La **fecha de release coincide con la del depósito**: en ella el cliente confirma el **número definitivo de habitaciones** y abona el depósito sobre esas habitaciones; las habitaciones no confirmadas se liberan **sin gastos**. Las fechas concretas de cada grupo o estancia figuran en Release y plazos operativos.';
           if ((g.operationalTerms || independentConditions) && /^rooming list y confirmación de menús$/i.test(title.trim())) {
             return "La rooming list definitiva, la confirmación de menús y la comunicación de alergias e intolerancias deberán remitirse en las fechas indicadas en Release y plazos operativos.";
           }
@@ -6785,7 +6845,7 @@ ${emailContent}`;
             return date ? date.split("-").reverse().join("/") : "Pendiente de fijar";
           };
 
-          parsed = parsed.replace(/{RELEASE_30}/g, getRelDate(g.operationalTerms?.release ?? 30));
+          parsed = parsed.replace(/{RELEASE_30}/g, getRelDate(coherentTerms(g.operationalTerms || { release: 60 }).release));
           parsed = parsed.replace(/{RELEASE_15}/g, getRelDate(15));
           parsed = parsed.replace(/{RELEASE_7}/g, getRelDate(7));
           return parsed;
@@ -8225,7 +8285,7 @@ Y del 21 de junio al..."
                   <>
                     <div className="p-6 space-y-4 max-h-[65vh] overflow-y-auto">
                       <p className="text-xs text-slate-600 leading-relaxed">
-                        Marca las estancias que ha aceptado el cliente y elige el <strong>hotel</strong> y el <strong>régimen</strong> ganador para cada una. Se creará automáticamente el presupuesto cerrado con su importe total listo para confirmar.
+                        Marca las estancias que ha aceptado el cliente y elige el <strong>hotel</strong> y el <strong>régimen</strong> ganador para cada una. Se creará automáticamente el presupuesto cerrado con su importe y su plan de pagos, y la propuesta original pasará a <strong>Desestimado</strong>.
                       </p>
 
                       <div className="space-y-3">

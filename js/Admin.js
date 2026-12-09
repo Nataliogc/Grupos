@@ -1119,12 +1119,49 @@ var Dashboard = function Dashboard(_ref) {
       if (!bDate) return -1;
       return aDate - bDate;
     });
+
+    // Listas para el informe por correo: un grupo aparece en TODAS las secciones en las que
+    // tiene un aviso (no solo en la de mayor urgencia), mostrando el detalle de esa sección.
+    var report = {
+      financial: [],
+      release: [],
+      logistics: [],
+      crm: [],
+      tentative: []
+    };
+    filtered.forEach(function (item) {
+      (item.allAlerts || []).forEach(function (a) {
+        if (!report[a.categoryKey]) return;
+        report[a.categoryKey].push(_objectSpread(_objectSpread({}, item), {}, {
+          icon: a.icon,
+          label: a.label,
+          detail: a.detail,
+          details: a.subDetails && a.subDetails.length ? a.subDetails : null,
+          type: a.type
+        }));
+      });
+    });
+    var byDate = function byDate(field) {
+      return function (a, b) {
+        var aDate = parseDate(a.group[field]);
+        var bDate = parseDate(b.group[field]);
+        if (!aDate) return 1;
+        if (!bDate) return -1;
+        return aDate - bDate;
+      };
+    };
+    report.financial.sort(byDate("Entrada"));
+    report.release.sort(byDate("Com_Vencimiento_Rel"));
+    report.logistics.sort(byDate("Entrada"));
+    report.crm.sort(byDate("Com_Seguimiento"));
+    report.tentative.sort(byDate("Entrada"));
     return {
       financialAlerts: financialAlerts,
       releaseAlerts: releaseAlerts,
       logisticsAlerts: logisticsAlerts,
       crmAlerts: crmAlerts,
-      tentativeAlerts: tentativeAlerts
+      tentativeAlerts: tentativeAlerts,
+      reportAlerts: report
     };
   }, [allHotelAlerts, selectedComercial]);
 
@@ -1265,7 +1302,7 @@ var Dashboard = function Dashboard(_ref) {
       badgeColor: "bg-rose-100 text-rose-700 border-rose-200",
       headerBg: "#ffe4e6",
       headerColor: "#9f1239",
-      alerts: internalReportModal.sections.financial ? filterAlerts(columnsData.financialAlerts) : []
+      alerts: internalReportModal.sections.financial ? filterAlerts(columnsData.reportAlerts.financial) : []
     }, {
       id: "release",
       title: "Reservas pendientes de confirmar",
@@ -1275,7 +1312,7 @@ var Dashboard = function Dashboard(_ref) {
       badgeColor: "bg-amber-100 text-amber-800 border-amber-200",
       headerBg: "#fef3c7",
       headerColor: "#92400e",
-      alerts: internalReportModal.sections.release ? filterAlerts(columnsData.releaseAlerts) : []
+      alerts: internalReportModal.sections.release ? filterAlerts(columnsData.reportAlerts.release) : []
     }, {
       id: "logistics",
       title: "Datos Operativos Faltantes",
@@ -1285,7 +1322,7 @@ var Dashboard = function Dashboard(_ref) {
       badgeColor: "bg-orange-100 text-orange-800 border-orange-200",
       headerBg: "#ffedd5",
       headerColor: "#9a3412",
-      alerts: internalReportModal.sections.logistics ? filterAlerts(columnsData.logisticsAlerts) : []
+      alerts: internalReportModal.sections.logistics ? filterAlerts(columnsData.reportAlerts.logistics) : []
     }, {
       id: "crm",
       title: "Seguimientos CRM y Tareas Comerciales",
@@ -1295,7 +1332,7 @@ var Dashboard = function Dashboard(_ref) {
       badgeColor: "bg-indigo-100 text-indigo-800 border-indigo-200",
       headerBg: "#e0e7ff",
       headerColor: "#3730a3",
-      alerts: internalReportModal.sections.crm ? filterAlerts(columnsData.crmAlerts) : []
+      alerts: internalReportModal.sections.crm ? filterAlerts(columnsData.reportAlerts.crm) : []
     }, {
       id: "tentative",
       title: "Tentativas Urgentes (< 20 días a llegada)",
@@ -1305,7 +1342,7 @@ var Dashboard = function Dashboard(_ref) {
       badgeColor: "bg-violet-100 text-violet-800 border-violet-200",
       headerBg: "#ede9fe",
       headerColor: "#5b21b6",
-      alerts: internalReportModal.sections.tentative ? filterAlerts(columnsData.tentativeAlerts) : []
+      alerts: internalReportModal.sections.tentative ? filterAlerts(columnsData.reportAlerts.tentative) : []
     }];
     var totalAlerts = 0;
     var totalFinancialPending = 0;
@@ -3536,27 +3573,27 @@ var Dashboard = function Dashboard(_ref) {
   }, "Secciones a Incluir:"), [{
     key: "financial",
     label: "💳 Financieras",
-    count: columnsData.financialAlerts.length,
+    count: columnsData.reportAlerts.financial.length,
     color: "text-rose-700 bg-rose-50 border-rose-200"
   }, {
     key: "release",
     label: "⏰ Confirmaciones",
-    count: columnsData.releaseAlerts.length,
+    count: columnsData.reportAlerts.release.length,
     color: "text-amber-700 bg-amber-50 border-amber-200"
   }, {
     key: "logistics",
     label: "📄 Datos Faltantes",
-    count: columnsData.logisticsAlerts.length,
+    count: columnsData.reportAlerts.logistics.length,
     color: "text-orange-700 bg-orange-50 border-orange-200"
   }, {
     key: "crm",
     label: "📞 CRM",
-    count: columnsData.crmAlerts.length,
+    count: columnsData.reportAlerts.crm.length,
     color: "text-indigo-700 bg-indigo-50 border-indigo-200"
   }, {
     key: "tentative",
     label: "⏱️ Tentativas",
-    count: columnsData.tentativeAlerts.length,
+    count: columnsData.reportAlerts.tentative.length,
     color: "text-violet-700 bg-violet-50 border-violet-200"
   }].map(function (sec) {
     var isChecked = internalReportModal.sections[sec.key];
@@ -3668,7 +3705,7 @@ var Dashboard = function Dashboard(_ref) {
     className: "text-center py-12"
   }, /*#__PURE__*/React.createElement("p", {
     className: "text-[9px] font-black text-slate-300 uppercase tracking-[0.5em]"
-  }, "Nexus Gold Edition V2.5.202 \u2022 System Normal \u2022 Refreshed at", " ", new Date().toLocaleTimeString())));
+  }, "Nexus Gold Edition V2.5.203 \u2022 System Normal \u2022 Refreshed at", " ", new Date().toLocaleTimeString())));
 };
 var GroupsManager = function GroupsManager(_ref8) {
   var data = _ref8.data,

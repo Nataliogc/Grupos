@@ -34,17 +34,17 @@ var BUDGET_MODEL_TEMPLATES = [{
   "body": "Cualquier cambio en fechas, número de habitaciones, régimen o servicios podrá implicar una revisión de tarifas, disponibilidad y condiciones."
 }, {
   "title": "Confirmación definitiva",
-  "body": "Las condiciones de depósito, pago, cancelación, release y rooming list se detallarán en la confirmación definitiva de la reserva."
+  "body": "Las condiciones de pago, release y plazos operativos indicadas en esta propuesta son las que se aplicarán a la reserva. Las condiciones de cancelación, no show y modificaciones se detallarán en la confirmación definitiva."
 }];
 var CONF_MODEL_TEMPLATES = [{
   "title": "Confirmación del grupo",
   "body": "La reserva del grupo quedará confirmada una vez aceptada la propuesta por escrito y cumplidas las condiciones de confirmación establecidas por el hotel. Para mantener la reserva deberán respetarse los plazos de pago, condiciones de cancelación, fecha de release, envío de rooming list, confirmación de menús y demás condiciones recogidas en la presente propuesta."
 }, {
   "title": "Depósito, pagos y release",
-  "body": "Para garantizar la reserva, el cliente deberá realizar los pagos en los importes y fechas límite establecidos en el apartado Condiciones de pago del presente documento. Los plazos de release y demás condiciones operativas serán los establecidos para cada grupo o estancia."
+  "body": "Para garantizar la reserva, el cliente deberá realizar los pagos en los importes y fechas límite indicados en el apartado Condiciones de pago. La **fecha de release coincide con la del depósito**: en ella el cliente confirma el **número definitivo de habitaciones** y abona el depósito sobre esas habitaciones; las habitaciones no confirmadas se liberan **sin gastos**. Las fechas concretas de cada grupo o estancia figuran en Release y plazos operativos."
 }, {
   "title": "Cancelaciones parciales o totales",
-  "body": "Cualquier cancelación, ya sea total o parcial, deberá comunicarse siempre **por escrito**. Se aplicarán las siguientes penalizaciones: - **Hasta 15 días antes de la llegada (antes o después de la fecha de release):** pérdida de las cantidades entregadas a cuenta. - **De 14 a 8 días antes de la llegada:** 75 % de gastos sobre el importe de los servicios cancelados. - **Con 7 días o menos de antelación:** 100 % de gastos sobre el importe de los servicios cancelados. Estas condiciones serán aplicables tanto a la cancelación total del grupo como a reducciones parciales de habitaciones, regímenes o servicios previamente confirmados."
+  "body": "Cualquier cancelación, ya sea total o parcial, deberá comunicarse siempre **por escrito**. Se aplicarán las siguientes penalizaciones: - **Hasta la fecha de release:** sin gastos. En esa fecha, que coincide con la del depósito, se confirma el número definitivo de habitaciones y se liberan las no confirmadas. - **Desde la fecha de release hasta 15 días antes de la llegada:** pérdida de las cantidades entregadas a cuenta. - **De 14 a 8 días antes de la llegada:** 75 % de gastos sobre el importe de los servicios cancelados. - **Con 7 días o menos de antelación:** 100 % de gastos sobre el importe de los servicios cancelados. Estas condiciones serán aplicables tanto a la cancelación total del grupo como a reducciones parciales de habitaciones, regímenes o servicios previamente confirmados."
 }, {
   "title": "Carácter no reembolsable de los pagos",
   "body": "Todas las cantidades entregadas a cuenta (**depósito y pagos posteriores**) tienen carácter de garantía y **no serán reembolsables** en caso de cancelación total o parcial, cualquiera que sea la fecha en que se produzca. Dichas cantidades se aplicarán a las penalizaciones que correspondan según la cláusula de cancelaciones; **en ningún caso se devolverán importes ya abonados**."
@@ -62,9 +62,44 @@ var CONF_MODEL_TEMPLATES = [{
   "body": "El incumplimiento de los plazos de pago, condiciones de cancelación, envío de rooming list, confirmación de menús o cualquier otra condición pactada podrá dar lugar a la revisión de los servicios contratados y, en su caso, a la cancelación de la reserva. Cualquier excepción a estas condiciones deberá constar expresamente **por escrito y ser aceptada por ambas partes**."
 }];
 var OLD_CANCEL_TEXT = 'Una vez superada la fecha de release, se aplicarán las siguientes penalizaciones sobre el importe de los servicios cancelados: - **De 14 a 8 días antes de la llegada:** 75 % de gastos.';
-var NEW_CANCEL_TEXT = 'Se aplicarán las siguientes penalizaciones: - **Hasta 15 días antes de la llegada (antes o después de la fecha de release):** pérdida de las cantidades entregadas a cuenta. - **De 14 a 8 días antes de la llegada:** 75 % de gastos sobre el importe de los servicios cancelados.';
+var NEW_CANCEL_TEXT = 'Se aplicarán las siguientes penalizaciones: - **Hasta la fecha de release:** sin gastos. En esa fecha, que coincide con la del depósito, se confirma el número definitivo de habitaciones y se liberan las no confirmadas. - **Desde la fecha de release hasta 15 días antes de la llegada:** pérdida de las cantidades entregadas a cuenta. - **De 14 a 8 días antes de la llegada:** 75 % de gastos sobre el importe de los servicios cancelados.';
+
+// Release coherente con el depósito: hasta el release no hay gastos; después se pierde lo entregado a cuenta
+var PREV_CANCEL_SUB = '- **Hasta 15 días antes de la llegada (antes o después de la fecha de release):** pérdida de las cantidades entregadas a cuenta.';
+var NEW_CANCEL_SUB = '- **Hasta la fecha de release:** sin gastos. En esa fecha, que coincide con la del depósito, se confirma el número definitivo de habitaciones y se liberan las no confirmadas. - **Desde la fecha de release hasta 15 días antes de la llegada:** pérdida de las cantidades entregadas a cuenta.';
 var OLD_PAYMENT_TEXT = 'Para garantizar la reserva, el cliente deberá abonar un **depósito del 30 % del importe total** en el momento de la confirmación. El **70 % restante deberá abonarse, como máximo, 7 días antes de la fecha de llegada** del grupo.';
-var NEW_PAYMENT_TEXT = 'Para garantizar la reserva, el cliente deberá realizar los pagos en los importes y fechas límite establecidos en el apartado Condiciones de pago del presente documento. Los plazos de release y demás condiciones operativas serán los establecidos para cada grupo o estancia.';
+var NEW_PAYMENT_TEXT = 'Para garantizar la reserva, el cliente deberá realizar los pagos en los importes y fechas límite indicados en el apartado Condiciones de pago. La **fecha de release coincide con la del depósito**: en ella el cliente confirma el **número definitivo de habitaciones** y abona el depósito sobre esas habitaciones; las habitaciones no confirmadas se liberan **sin gastos**. Las fechas concretas de cada grupo o estancia figuran en Release y plazos operativos.';
+
+// Textos ya guardados que se sustituyen por la versión coherente (release = depósito)
+var CLAUSE_TEXT_UPDATES = [[PREV_CANCEL_SUB, NEW_CANCEL_SUB], ['Para garantizar la reserva, el cliente deberá realizar los pagos en los importes y fechas límite establecidos en el apartado Condiciones de pago del presente documento. Los plazos de release y demás condiciones operativas serán los establecidos para cada grupo o estancia.', 'Para garantizar la reserva, el cliente deberá realizar los pagos en los importes y fechas límite indicados en el apartado Condiciones de pago. La **fecha de release coincide con la del depósito**: en ella el cliente confirma el **número definitivo de habitaciones** y abona el depósito sobre esas habitaciones; las habitaciones no confirmadas se liberan **sin gastos**. Las fechas concretas de cada grupo o estancia figuran en Release y plazos operativos.'], ['Las condiciones de depósito, pago, cancelación, release y rooming list se detallarán en la confirmación definitiva de la reserva.', 'Las condiciones de pago, release y plazos operativos indicadas en esta propuesta son las que se aplicarán a la reserva. Las condiciones de cancelación, no show y modificaciones se detallarán en la confirmación definitiva.']];
+var updateClauseTexts = function updateClauseTexts(list) {
+  if (!Array.isArray(list)) return {
+    list: list,
+    changed: false
+  };
+  var changed = false;
+  var out = list.map(function (c) {
+    if (!c || typeof c.body !== 'string') return c;
+    var body = c.body;
+    CLAUSE_TEXT_UPDATES.forEach(function (_ref) {
+      var _ref2 = _slicedToArray(_ref, 2),
+        from = _ref2[0],
+        to = _ref2[1];
+      if (body.includes(from)) body = body.split(from).join(to);
+    });
+    if (body !== c.body) {
+      changed = true;
+      return _objectSpread(_objectSpread({}, c), {}, {
+        body: body
+      });
+    }
+    return c;
+  });
+  return {
+    list: out,
+    changed: changed
+  };
+};
 var _React = React,
   useState = _React.useState,
   useEffect = _React.useEffect,
@@ -294,6 +329,12 @@ var App = function App() {
                   body: c.body.replace(OLD_CANCEL_TEXT, NEW_CANCEL_TEXT)
                 });
               }
+              if (c && typeof c.body === 'string' && c.body.includes(PREV_CANCEL_SUB)) {
+                changed = true;
+                return _objectSpread(_objectSpread({}, c), {}, {
+                  body: c.body.replace(PREV_CANCEL_SUB, NEW_CANCEL_SUB)
+                });
+              }
               if (c && typeof c.body === 'string' && c.body.includes(OLD_PAYMENT_TEXT)) {
                 changed = true;
                 return _objectSpread(_objectSpread({}, c), {}, {
@@ -315,12 +356,34 @@ var App = function App() {
               list = cancelIdx >= 0 ? [].concat(_toConsumableArray(list.slice(0, cancelIdx + 1)), [nr], _toConsumableArray(list.slice(cancelIdx + 1))) : [].concat(_toConsumableArray(list), [nr]);
               changed = true;
             }
+            var upd = updateClauseTexts(list);
+            if (upd.changed) {
+              list = upd.list;
+              changed = true;
+            }
+            var budgetUpd = updateClauseTexts(migratedCommon.clauses);
+            if (budgetUpd.changed) {
+              migratedCommon.clauses = budgetUpd.list;
+              changed = true;
+            }
+            ['guadiana', 'cumbria'].forEach(function (k) {
+              if (!data[k]) return;
+              var hc = updateClauseTexts(data[k].clauses);
+              var hcc = updateClauseTexts(data[k].confirmationClauses);
+              if (hc.changed || hcc.changed) {
+                data[k] = _objectSpread(_objectSpread({}, data[k]), {}, {
+                  clauses: hc.list,
+                  confirmationClauses: hcc.list
+                });
+                changed = true;
+              }
+            });
             if (changed) {
               migratedCommon.confirmationClauses = list;
               setTimeout(function () {
                 return setMessage({
                   type: 'success',
-                  text: 'Cláusulas de confirmación actualizadas (pagos según la ficha del grupo y no reembolso). Revisa y pulsa Guardar para aplicarlas.'
+                  text: 'Cláusulas de confirmación actualizadas (release coherente con el depósito, pagos según la ficha y no reembolso). Revisa y pulsa Guardar para aplicarlas.'
                 });
               }, 0);
             }
@@ -356,7 +419,7 @@ var App = function App() {
     // Lucide se maneja ahora a través del componente LucideIcon
   }, []);
   var saveConfig = /*#__PURE__*/function () {
-    var _ref = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee() {
+    var _ref3 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee() {
       var dataToSave, _t;
       return _regenerator().w(function (_context) {
         while (1) switch (_context.p = _context.n) {
@@ -404,11 +467,11 @@ var App = function App() {
       }, _callee, null, [[1, 3]]);
     }));
     return function saveConfig() {
-      return _ref.apply(this, arguments);
+      return _ref3.apply(this, arguments);
     };
   }();
   var handleResetAllGroups = /*#__PURE__*/function () {
-    var _ref2 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee2() {
+    var _ref4 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee2() {
       var groupsQuery, snapshot, batch, count, _t2;
       return _regenerator().w(function (_context2) {
         while (1) switch (_context2.p = _context2.n) {
@@ -474,11 +537,11 @@ var App = function App() {
       }, _callee2, null, [[2, 7, 8, 9]]);
     }));
     return function handleResetAllGroups() {
-      return _ref2.apply(this, arguments);
+      return _ref4.apply(this, arguments);
     };
   }();
   var handleTranslateClause = /*#__PURE__*/function () {
-    var _ref3 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee3(idx, fieldKey, hotel) {
+    var _ref5 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee3(idx, fieldKey, hotel) {
       var currentList, textToTranslate, prompt, aiResult, _t3;
       return _regenerator().w(function (_context3) {
         while (1) switch (_context3.p = _context3.n) {
@@ -515,7 +578,7 @@ var App = function App() {
       }, _callee3, null, [[1, 3]]);
     }));
     return function handleTranslateClause(_x, _x2, _x3) {
-      return _ref3.apply(this, arguments);
+      return _ref5.apply(this, arguments);
     };
   }();
   var handleChange = function handleChange(hotel, field, value) {
@@ -631,12 +694,12 @@ var App = function App() {
     var inactiveCommercials = allCommercials.filter(function (c) {
       return !c.isActive;
     });
-    var renderComm = function renderComm(_ref4) {
-      var comm = _ref4.comm,
-        idx = _ref4.originalIdx,
-        name = _ref4.name,
-        isActive = _ref4.isActive,
-        isObject = _ref4.isObject;
+    var renderComm = function renderComm(_ref6) {
+      var comm = _ref6.comm,
+        idx = _ref6.originalIdx,
+        name = _ref6.name,
+        isActive = _ref6.isActive,
+        isObject = _ref6.isObject;
       return /*#__PURE__*/React.createElement("div", {
         key: idx,
         className: "border p-3 rounded-xl flex items-center justify-between gap-4 transition-all group ".concat(isActive ? 'bg-white border-slate-200 shadow-sm' : 'bg-slate-50 border-slate-200 opacity-75')
