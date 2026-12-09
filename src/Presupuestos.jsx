@@ -1367,7 +1367,7 @@
       return newData;
     };
 
-    const calculateTotal = (rawGroupData, withBreakdown = false) => {
+    const calculateTotal = (rawGroupData, withBreakdown = false, onRoomLine) => {
       const groupData = normalizeGroupData(rawGroupData);
       if (!groupData || groupData.isRatesOnly) {
         return withBreakdown ? window.AgencyCommissionService.settle(0, 0, groupData || {}) : 0;
@@ -1416,6 +1416,7 @@
               }
             }
             total += lineSubtotal;
+            if (onRoomLine) onRoomLine(date, type, lineSubtotal);
             const roomConfigKey = Object.keys(config).find(key => key.toLowerCase() === type.toLowerCase());
             const roomConfig = config[roomConfigKey] || {};
             const board = roomConfig.board || config.board || groupData['Régimen'] || 'HA';
@@ -1525,6 +1526,78 @@
       if (!groupData.uid && !groupData.PaymentPlan_JSON) return buildPaymentPlan(30, total, groupData);
       return resolvePaymentDates(groupData.PaymentPlan_JSON, groupData);
     };
+
+    const getContractStays = group => (group.isMultiSegment ? group.segments || [] : [])
+      .map((segment, index) => ({
+        ...segment, key: String(segment.contractKey || segment.id || index + 1), index,
+        Entrada: toInputDate(segment.in), Salida: toInputDate(segment.out)
+      }))
+      .filter(stay => stay.Entrada && stay.Salida && stay.Entrada < stay.Salida &&
+        (stay.roomAllocations?.length ? stay.roomAllocations.some(room => Number(room.rooms) > 0) : Number(stay.rooms || stay.pax) > 0));
+
+    const getSeriesPaymentMode = group => group.seriesPaymentMode ||
+      (!group.uid && getContractStays(group).length > 1 ? "independent" : "joint");
+
+    const allocateSeriesTotal = (total, weights) => {
+      const totalCents = Math.round(total * 100);
+      const sum = weights.reduce((acc, weight) => acc + weight, 0);
+      let cumulative = 0;
+      let assigned = 0;
+      return weights.map(weight => {
+        cumulative += sum ? weight / sum : 1 / weights.length;
+        const nextAssigned = Math.round(totalCents * cumulative);
+        const amount = (nextAssigned - assigned) / 100;
+        assigned = nextAssigned;
+        return amount;
+      });
+    };
+
+    const getPaymentScopes = group => {
+      const stays = getContractStays(group);
+      if (getSeriesPaymentMode(group) !== "independent" || !stays.length) {
+        return [{ key: "", data: group, total: calculateTotal(group) }];
+      }
+
+      const counts = stays.map(stay => buildDailyCountsFromSegments([
+        { ...stay, in: stay.Entrada, out: stay.Salida }
+      ]));
+      const weights = stays.map(() => 0);
+      const total = calculateTotal(group, false, (date, type, amount) => {
+        const quantities = counts.map(days => days[date]?.[type.toUpperCase()] || 0);
+        const quantity = quantities.reduce((sum, value) => sum + value, 0);
+        if (!quantity) return;
+        quantities.forEach((value, index) => {
+          weights[index] += Math.max(0, amount) * value / quantity;
+        });
+      });
+      const totals = allocateSeriesTotal(total, weights);
+      return stays.map((stay, index) => ({
+        key: stay.key, total: totals[index],
+        label: `Estancia ${stay.index + 1} · ${stay.travelerGroupId || formatDate(stay.Entrada)}`,
+        data: { ...group, Entrada: stay.Entrada, Salida: stay.Salida }
+      }));
+    };
+
+    const buildScopedPaymentPlan = (scope, percent = 30) => {
+      const plan = buildPaymentPlan(percent, scope.total, scope.data);
+      return scope.key ? plan.map((row, index) => ({
+        ...row, stayId: scope.key, id: `${scope.key}:${row.id}:${index}`
+      })) : plan;
+    };
+
+    const paymentPlanForScope = (group, scope) => {
+      if (!scope.key) return paymentPlanForForm(group, scope.total);
+      const saved = resolvePaymentDates(group.PaymentPlan_JSON, scope.data);
+      const rows = saved.filter(row => row.stayId === scope.key);
+      if (group.Es_Credito || rows.length || group.emptySeriesPaymentScopes?.includes(scope.key)) return rows;
+      return buildScopedPaymentPlan(scope);
+    };
+
+    const hasRecordedSeriesPayments = group => Object.entries(group).some(([key, value]) =>
+      key.startsWith("PayGold_") && Boolean(value)
+    ) || resolvePaymentDates(group.PaymentPlan_JSON, group).some(row =>
+      row.status && row.status !== "Pendiente"
+    );
 
     const normalizePaymentPlan = (plan, total, groupData) => {
       const rawRows = resolvePaymentDates(plan, groupData);
@@ -2654,15 +2727,34 @@
           const autoCom = getCurrentCommercialName();
           if (autoCom) normalizedFormData.Com_Comercial = autoCom;
         }
-        const finalTotal = calculateTotal(normalizedFormData);
+        const paymentScopes = getPaymentScopes(normalizedFormData);
+        if (oldRec && hasRecordedSeriesPayments(oldRec) && parsePaymentPlan(oldRec.PaymentPlan_JSON)
+          .some(row => row.stayId && !paymentScopes.some(scope => scope.key === row.stayId))) {
+          alert("Hay plazos con cobros o enlaces de pago asociados a una estancia que se ha eliminado.");
+          return;
+        }
+        const finalTotal = cents(paymentScopes.reduce((sum, scope) => sum + scope.total, 0));
         const operationalTerms = operationalTermsForForm(normalizedFormData);
         if (operationalTerms) normalizedFormData.operationalTerms = operationalTerms;
-        const plan = paymentPlanForForm(normalizedFormData, finalTotal);
         const originalPlan = oldRec?.PaymentPlan_JSON;
-        const unchangedLegacyPlan = oldRec && originalPlan === normalizedFormData.PaymentPlan_JSON &&
-          plan.every(row => !row.dateMode);
-        if (!unchangedLegacyPlan) {
-          normalizedFormData.PaymentPlan_JSON = JSON.stringify(normalizePaymentPlan(plan, finalTotal, normalizedFormData));
+        if (getSeriesPaymentMode(normalizedFormData) === "independent" && paymentScopes[0].key) {
+          normalizedFormData.seriesPaymentMode = "independent";
+          normalizedFormData.seriesContractTotals = Object.fromEntries(paymentScopes.map(scope => [scope.key, scope.total]));
+          if (!hasRecordedSeriesPayments(normalizedFormData)) {
+            normalizedFormData.PaymentPlan_JSON = JSON.stringify(paymentScopes.flatMap(scope =>
+              normalizePaymentPlan(paymentPlanForScope(normalizedFormData, scope), scope.total, scope.data)
+            ));
+          }
+          normalizedFormData.seriesOperationalTerms = Object.fromEntries(paymentScopes.map(scope => [
+            scope.key, normalizedFormData.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms()
+          ]));
+        } else {
+          const plan = paymentPlanForForm(normalizedFormData, finalTotal);
+          const unchangedLegacyPlan = oldRec && originalPlan === normalizedFormData.PaymentPlan_JSON &&
+            plan.every(row => !row.dateMode);
+          if (!unchangedLegacyPlan) {
+            normalizedFormData.PaymentPlan_JSON = JSON.stringify(normalizePaymentPlan(plan, finalTotal, normalizedFormData));
+          }
         }
 
         if (Number(normalizedFormData.agencyCommissionPercent) > 0 &&
@@ -2749,7 +2841,9 @@
         const reservaId = normalizedFormData.Reserva || `PRES-${Math.floor(100000 + Math.random() * 900000)}`;
         const isNew = !normalizedFormData.uid;
 
-        let releaseDate = normalizedFormData.Com_Vencimiento_Rel || "";
+        let releaseDate = operationalTerms && paymentScopes.length === 1 && !paymentScopes[0].key
+          ? getPaymentLimitDate(normalizedFormData, operationalTerms.release)
+          : normalizedFormData.Com_Vencimiento_Rel || "";
         if (!releaseDate && entrada) {
           const d = new Date(entrada);
           if (!isNaN(d.getTime())) {
@@ -3929,6 +4023,7 @@ ${emailContent}`;
 
     const renderCreate = () => {
         const stayDates = getCurrentStayDates(formData);
+        const paymentScopes = getPaymentScopes(formData);
         const currentRooms = getRoomTypesForHotel(formData.Hotel_Asignado);
         const formLockedInfo = getBudgetLockedDetails(formData);
         const isFormLocked = Boolean(formData.uid && formLockedInfo.isLocked);
@@ -4223,6 +4318,7 @@ ${emailContent}`;
                           const nextIdx = (formData.segments?.length || 0) + 1;
                           const newSeg = {
                             id: nextLetter,
+                            contractKey: crypto.randomUUID(),
                             travelerGroupId: `G${nextIdx}`,
                             pax: 1,
                             rooms: 1,
@@ -4462,6 +4558,7 @@ ${emailContent}`;
                                   onClick={() => {
                                     const updated = (formData.segments || []).filter((_, i) => i !== idx).map((s, i) => ({
                                       ...s,
+                                      contractKey: s.contractKey || s.id,
                                       id: String.fromCharCode(65 + i)
                                     }));
                                     setFormData({ ...formData, segments: updated });
@@ -5733,15 +5830,41 @@ ${emailContent}`;
 
               {/* Bloque 4.1: Condiciones de pago */}
               <div className="bg-white rounded-3xl shadow-sm border border-slate-200/60 p-6 space-y-4">
-                {(() => {
-                  const total = calculateTotal(formData);
-                  const plan = normalizePaymentPlan(paymentPlanForForm(formData, total), total, formData);
+                {getContractStays(formData).length > 1 && (
+                  <label className="flex items-center gap-3 text-xs font-bold">
+                    Gestión de pagos de la serie
+                    <select className="border border-slate-200 rounded-lg p-2"
+                      disabled={hasRecordedSeriesPayments(formData)}
+                      value={getSeriesPaymentMode(formData)}
+                      onChange={event => {
+                        const mode = event.target.value;
+                        const saved = resolvePaymentDates(formData.PaymentPlan_JSON, formData);
+                        if (saved.length && !window.confirm("Se sustituirá el plan de pagos actual al guardar. ¿Continuar?")) return;
+                        setFormData({ ...formData, seriesPaymentMode: mode,
+                          PaymentPlan_JSON: mode === "joint" && !formData.Es_Credito
+                            ? JSON.stringify(buildPaymentPlan(30, calculateTotal(formData), formData))
+                            : "[]", emptySeriesPaymentScopes: [] });
+                      }}>
+                      <option value="joint">Conjunta</option>
+                      <option value="independent">Independiente por estancia</option>
+                    </select>
+                  </label>
+                )}
+                {paymentScopes.map(scope => {
+                  const { total, data } = scope;
+                  const savedPlan = paymentPlanForScope(formData, scope);
+                  const lockedPlan = Boolean(scope.key && hasRecordedSeriesPayments(formData));
+                  const plan = lockedPlan ? savedPlan : normalizePaymentPlan(savedPlan, total, data);
                   const updatePlan = (nextPlan) => {
-                    setFormData({ ...formData, Es_Credito: false, PaymentPlan_JSON: JSON.stringify(normalizePaymentPlan(nextPlan, total, formData)) });
+                    const rows = normalizePaymentPlan(nextPlan, total, data);
+                    const others = scope.key ? parsePaymentPlan(formData.PaymentPlan_JSON)
+                      .filter(row => row.stayId !== scope.key) : [];
+                    const empty = (formData.emptySeriesPaymentScopes || []).filter(key => key !== scope.key);
+                    if (scope.key && !rows.length) empty.push(scope.key);
+                    setFormData({ ...formData, Es_Credito: false, emptySeriesPaymentScopes: empty,
+                      PaymentPlan_JSON: JSON.stringify([...others, ...rows]) });
                   };
-                  const setQuickPercent = (percent) => {
-                    setFormData({ ...formData, Es_Credito: false, PaymentPlan_JSON: JSON.stringify(buildPaymentPlan(percent, total, formData)) });
-                  };
+                  const setQuickPercent = percent => updatePlan(buildScopedPaymentPlan(scope, percent));
                   const addRow = () => {
                     const currentPlan = plan.length > 0 ? [...plan] : [];
                     const currentPctSum = currentPlan.reduce((acc, r) => acc + (parseFloat(r.percent) || 0), 0);
@@ -5749,7 +5872,8 @@ ${emailContent}`;
                     const remainingAmt = cents(total * (remainingPct / 100));
 
                     const newRow = {
-                      id: Date.now(),
+                      id: scope.key ? `${scope.key}:${Date.now()}` : Date.now(),
+                      ...(scope.key ? { stayId: scope.key } : {}),
                       label: currentPlan.length === 0
                         ? "Anticipo / depósito para confirmar la reserva"
                         : currentPlan.length === 1
@@ -5757,7 +5881,7 @@ ${emailContent}`;
                           : `Plazo ${currentPlan.length + 1}`,
                       percent: remainingPct,
                       amount: remainingAmt.toFixed(2),
-                      date: getPaymentLimitDate(formData, 7),
+                      date: getPaymentLimitDate(data, 7),
                       status: "Pendiente",
                       releaseDays: 7,
                       dateMode: "automatic",
@@ -5771,7 +5895,7 @@ ${emailContent}`;
                     updatePlan(nextPlan);
                   };
                   const updateRow = (idx, field, value) => {
-                    const nextPlan = plan.length > 0 ? [...plan] : buildPaymentPlan(30, total, formData);
+                    const nextPlan = plan.length > 0 ? [...plan] : buildScopedPaymentPlan(scope);
                     if (!nextPlan[idx]) return;
                     nextPlan[idx] = { ...nextPlan[idx], [field]: value };
                     if (field === "date") nextPlan[idx].dateMode = "manual";
@@ -5802,7 +5926,8 @@ ${emailContent}`;
                   const is100Covered = Math.abs(100 - totalPlanPercent) < 0.1 || (total > 0 && Math.abs(total - totalPlanAmount) < 0.5);
 
                   return (
-                    <>
+                    <fieldset disabled={lockedPlan} key={scope.key || "joint"} className="space-y-4">
+                      {scope.label && <h4 className="text-xs font-black text-indigo-800">{scope.label} · {formatDate(data.Entrada)} · {formatNum(total)} €</h4>}
                       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div className="flex items-center gap-3">
                           <div className="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-500 flex items-center justify-center">
@@ -5826,7 +5951,8 @@ ${emailContent}`;
                               setFormData({
                                 ...formData,
                                 Es_Credito: !formData.Es_Credito,
-                                PaymentPlan_JSON: "[]"
+                                PaymentPlan_JSON: "[]",
+                                emptySeriesPaymentScopes: []
                               });
                             }}
                             className={`px-3 py-2 border rounded-xl text-[9px] font-black transition-all flex items-center gap-1.5 ${
@@ -5926,35 +6052,46 @@ ${emailContent}`;
                           </div>
                         </div>
                       )}
-                    </>
+                    </fieldset>
                   );
-                })()}
+                })}
               </div>
 
               </div>
 
               <section className="bg-white rounded-3xl shadow-sm border border-slate-200/60 p-6 space-y-4">
                 <h3 className="text-[10px] font-black text-slate-800 uppercase tracking-widest">Release y plazos operativos</h3>
-                {operationalTermsForForm(formData) ? OPERATIONAL_TERMS.map(([key, label]) => {
-                  const terms = operationalTermsForForm(formData);
+                {paymentScopes.map(scope => {
+                  const terms = scope.key ? formData.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms()
+                    : operationalTermsForForm(formData);
+                  const setTerms = nextTerms => setFormData(scope.key ? { ...formData,
+                    seriesOperationalTerms: { ...formData.seriesOperationalTerms, [scope.key]: nextTerms }
+                  } : { ...formData, operationalTerms: nextTerms });
                   return (
-                    <div key={key} className="grid grid-cols-3 gap-3 items-center text-xs">
-                      <label htmlFor={`term-${key}`}>{label}</label>
-                      <input id={`term-${key}`} aria-label={`Días de antelación: ${label}`} type="number" min="0" step="1"
-                        value={terms[key]}
-                        className="w-full border border-slate-200 rounded-lg p-2"
-                        onChange={e => setFormData({ ...formData, operationalTerms: {
-                          ...terms, [key]: Math.max(0, Math.trunc(Number(e.target.value) || 0))
-                        } })} />
-                      <span>{getPaymentLimitDate(formData, terms[key]) || "Entrada pendiente"}</span>
+                    <div key={scope.key || "joint"} className="space-y-2">
+                      {scope.label && <h4 className="text-xs font-bold">{scope.label}</h4>}
+                      {terms ? OPERATIONAL_TERMS.map(([key, label]) => {
+                        const fieldId = `term-${scope.key}-${key}`;
+                        return (
+                          <div key={key} className="grid grid-cols-3 gap-3 items-center text-xs">
+                            <label htmlFor={fieldId}>{label}</label>
+                            <input id={fieldId} type="number" min="0" step="1" value={terms[key]}
+                              className="w-full border border-slate-200 rounded-lg p-2"
+                              onChange={e => setTerms({ ...terms,
+                                [key]: Math.max(0, Math.trunc(Number(e.target.value) || 0))
+                              })} />
+                            <span>{getPaymentLimitDate(scope.data, terms[key]) || "Entrada pendiente"}</span>
+                          </div>
+                        );
+                      }) : (
+                        <button type="button" className="text-xs font-bold text-indigo-600"
+                          onClick={() => setTerms(defaultOperationalTerms())}>
+                          Aplicar plazos predeterminados
+                        </button>
+                      )}
                     </div>
                   );
-                }) : (
-                  <button type="button" className="text-xs font-bold text-indigo-600"
-                    onClick={() => setFormData({ ...formData, operationalTerms: defaultOperationalTerms() })}>
-                    Aplicar plazos predeterminados
-                  </button>
-                )}
+                })}
               </section>
 
               {/* Bloque 4.5: Otros Cargos / Extras y Suplementos Detallados */}
@@ -6489,7 +6626,15 @@ ${emailContent}`;
         };
         const modeKey = docMode === 'confirmacion' ? 'confirmationClauses' : 'clauses';
         const groupKey = docMode === 'confirmacion' ? 'clauses_conf' : 'clauses';
-        const documentPaymentPlan = resolvePaymentDates(g.PaymentPlan_JSON, g);
+        const documentPaymentScopes = getPaymentScopes(g).map(scope => ({
+          ...scope,
+          total: scope.key ? g.seriesContractTotals?.[scope.key] ?? scope.total : scope.total,
+          rows: resolvePaymentDates(g.PaymentPlan_JSON, scope.data).filter(row =>
+            scope.key ? row.stayId === scope.key : true
+          ),
+          terms: scope.key ? g.seriesOperationalTerms?.[scope.key] : g.operationalTerms
+        }));
+        const independentConditions = documentPaymentScopes.some(scope => scope.key);
 
         const isCustomBudget = !!g.hasCustomClauses;
         const isCustomConf = !!g.hasCustomClausesConf;
@@ -6577,7 +6722,7 @@ ${emailContent}`;
         const parseClauseVariables = (text, title = "") => {
           if (!text) return "";
           if (/^dep[oó]sito, pagos y release$/i.test(title.trim())) return 'Para garantizar la reserva, el cliente deberá realizar los pagos en los importes y fechas límite establecidos en el apartado Condiciones de pago del presente documento. Los plazos de release y demás condiciones operativas serán los establecidos para cada grupo o estancia.';
-          if (g.operationalTerms && /^rooming list y confirmación de menús$/i.test(title.trim())) {
+          if ((g.operationalTerms || independentConditions) && /^rooming list y confirmación de menús$/i.test(title.trim())) {
             return "La rooming list definitiva, la confirmación de menús y la comunicación de alergias e intolerancias deberán remitirse en las fechas indicadas en Release y plazos operativos.";
           }
           let parsed = text.replace(/{PLAN_PAGOS}/g, "véase el apartado Condiciones de pago");
@@ -7454,42 +7599,51 @@ ${emailContent}`;
                         </div>
                       )}
 
-                      {documentPaymentPlan.length > 0 && (
-                        <div className="quote-payment-plan rounded-2xl border border-slate-100 overflow-hidden print:overflow-visible">
-                          <div className="bg-slate-50 px-4 py-3 print:py-2 border-b border-slate-100">
-                            <h4 className="text-[10px] print:text-[8px] font-black text-slate-500 uppercase tracking-widest">Condiciones de pago</h4>
-                          </div>
-                          <div className="divide-y divide-slate-100">
-                            {documentPaymentPlan.map((row, idx) => (
-                              <div key={row.id || idx} className="grid grid-cols-[1fr_auto] gap-4 px-4 py-3 print:py-2 text-xs print:text-[9px]">
-                                <div>
-                                  <p className="font-bold text-slate-700">
-                                    {formatNum(row.percent || 0)}% en concepto de {row.label || "pago"}
-                                  </p>
-                                  {(row.date || row.observations) && (
-                                    <p className="text-[10px] print:text-[8px] text-slate-400 font-bold mt-0.5">
-                                      {row.date ? `Fecha límite: ${formatDate(row.date)}` : ""}{row.date && row.observations ? " · " : ""}{row.observations || ""}
-                                    </p>
-                                  )}
-                                </div>
-                                <div className="font-black text-slate-900 tabular-nums whitespace-nowrap">{formatNum(row.amount || 0)} €</div>
+                      {independentConditions && (
+                        <p className="text-xs font-bold text-slate-700">
+                          Las condiciones de contratación se aplican de forma independiente a cada estancia de la serie.
+                        </p>
+                      )}
+                      {documentPaymentScopes.filter(scope => scope.rows.length || scope.terms || scope.key).map(scope => (
+                        <section key={scope.key || "joint"} className="space-y-2 break-inside-avoid">
+                          {scope.label && (
+                            <h4 className="text-xs font-black text-slate-800">
+                              {scope.label} · {formatDate(scope.data.Entrada)} – {formatDate(scope.data.Salida)} · {formatNum(scope.total)} €
+                            </h4>
+                          )}
+                          {scope.rows.length > 0 && (
+                            <div className="quote-payment-plan rounded-2xl border border-slate-100 overflow-hidden print:overflow-visible">
+                              <h4 className="bg-slate-50 px-4 py-2 text-[10px] font-black uppercase tracking-widest">
+                                Condiciones de pago
+                              </h4>
+                              <div className="divide-y divide-slate-100">
+                                {scope.rows.map((row, index) => (
+                                  <div key={row.id || index} className="grid grid-cols-[1fr_auto] gap-4 px-4 py-2 text-xs print:text-[9px]">
+                                    <div>
+                                      <p className="font-bold">{formatNum(row.percent || 0)}% · {row.label || "Pago"}</p>
+                                      <p className="text-[9px] text-slate-500">
+                                        {[row.date && `Fecha límite: ${formatDate(row.date)}`, row.observations].filter(Boolean).join(" · ")}
+                                      </p>
+                                    </div>
+                                    <span className="font-black whitespace-nowrap">{formatNum(row.amount || 0)} €</span>
+                                  </div>
+                                ))}
                               </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {g.operationalTerms && (
-                        <section className="space-y-2 break-inside-avoid">
-                          <h4 className="text-[10px] font-black uppercase">Release y plazos operativos</h4>
-                          <ul className="grid grid-cols-2 gap-1 text-[9px]">
-                            {OPERATIONAL_TERMS.map(([key, label]) => {
-                              const date = getPaymentLimitDate(g, g.operationalTerms[key]);
-                              return <li key={key}>{label} · {date ? formatDate(date) : "Entrada pendiente"}</li>;
-                            })}
-                          </ul>
+                            </div>
+                          )}
+                          {scope.terms && (
+                            <div className="space-y-1">
+                              <h4 className="text-[10px] font-black uppercase">Release y plazos operativos</h4>
+                              <ul className="grid grid-cols-2 gap-1 text-[9px]">
+                                {OPERATIONAL_TERMS.map(([key, label]) => {
+                                  const date = getPaymentLimitDate(scope.data, scope.terms[key]);
+                                  return <li key={key}>{label} · {date ? formatDate(date) : "Entrada pendiente"}</li>;
+                                })}
+                              </ul>
+                            </div>
+                          )}
                         </section>
-                      )}
+                      ))}
 
                       <div id="quote-clauses" className="quote-clauses space-y-8 print:space-y-4">
                         <div className="flex items-center justify-between no-print mb-4 bg-slate-50 p-2 rounded-2xl border border-slate-100">

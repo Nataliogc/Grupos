@@ -126,7 +126,7 @@
   /**
    * splitAndConfirmMultiSegment: splits a confirmed series into individual reservations
    */
-  async function splitAndConfirmMultiSegment({ budgetId, db, confirmedBy, confirmationSource, requestedStatus = "CONFIRMADO" }) {
+  async function splitAndConfirmMultiSegment({ budgetId, db, confirmedBy, confirmationSource, requestedStatus = "CONFIRMADO", reservationIds = null }) {
     if (!budgetId || !db) {
       throw new Error("Parámetros insuficientes: se requiere budgetId y db.");
     }
@@ -180,8 +180,18 @@
 
       // Verify unique group codes in segments
       const seenCodes = new Set();
-      activeSegments.forEach(s => {
-        const code = String(s.id).trim().toUpperCase();
+      if (reservationIds && (reservationIds.size !== activeSegments.length ||
+          activeSegments.some(seg => !reservationIds.has(String(seg.contractKey || seg.id))))) {
+        throw new Error("Las estancias de la serie han cambiado. Revisa los números de reserva y vuelve a confirmar.");
+      }
+      const childIds = activeSegments.map(seg => String(
+        reservationIds?.get(String(seg.contractKey || seg.id)) || seg.id
+      ).trim());
+      if (childIds.some(id => !id || id.includes("/") || id.toUpperCase() === budgetId.toUpperCase() || /^PRES-/i.test(id))) {
+        throw new Error("Introduce un número de reserva válido para cada estancia.");
+      }
+      childIds.forEach(id => {
+        const code = id.toUpperCase();
         if (seenCodes.has(code)) {
           throw new Error(`La serie contiene códigos de grupo duplicados: ${code}`);
         }
@@ -192,7 +202,7 @@
       const childDocs = [];
       for (let i = 0; i < activeSegments.length; i++) {
         const seg = activeSegments[i];
-        const childId = String(seg.id).trim();
+        const childId = childIds[i];
         const childDocRef = db.collection("groups").doc(childId);
         const childSnapshot = await transaction.get(childDocRef);
         
@@ -202,14 +212,14 @@
             throw new Error(`Conflicto de código: Ya existe una reserva con el código ${childId} asociada a otro grupo.`);
           }
         }
-        childDocs.push({ ref: childDocRef, seg: seg, index: i });
+        childDocs.push({ ref: childDocRef, seg, childId, index: i });
       }
 
       // Pricing validation and child generation
       let childTotalsSum = 0;
       const childWrites = [];
 
-      childDocs.forEach(({ ref, seg, index }) => {
+      childDocs.forEach(({ ref, seg, childId, index }) => {
         const segmentRoomCounts = {};
         const allocations = Array.isArray(seg.roomAllocations) && seg.roomAllocations.length > 0
           ? seg.roomAllocations
@@ -316,11 +326,16 @@
           });
         });
 
+        const contractKey = String(seg.contractKey || seg.id);
+        const contractTotal = parentData.seriesContractTotals?.[contractKey];
+        if (parentData.seriesPaymentMode === "independent" && Number.isFinite(contractTotal)) {
+          segmentTotal = contractTotal;
+        }
         childTotalsSum += segmentTotal;
 
         const childData = {
-          Reserva: seg.id,
-          uid: seg.id,
+          Reserva: childId,
+          uid: childId,
           "Nombre del Grupo": `${parentData["Nombre del Grupo"] || "Sin Nombre"} - ${seg.travelerGroupId || seg.id}`.toUpperCase(),
           Entrada: seg.in,
           Salida: seg.out,
@@ -353,6 +368,22 @@
             childData[key] = parentData[key];
           }
         });
+
+        if (parentData.seriesPaymentMode === "independent") {
+          const plan = Array.isArray(parentData.PaymentPlan_JSON)
+            ? parentData.PaymentPlan_JSON : JSON.parse(parentData.PaymentPlan_JSON || "[]");
+          childData.Es_Credito = Boolean(parentData.Es_Credito);
+          childData.PaymentPlan_JSON = JSON.stringify(plan.filter(row => row.stayId === contractKey));
+          const terms = parentData.seriesOperationalTerms?.[contractKey];
+          if (terms) {
+            childData.operationalTerms = terms;
+            const arrival = new Date(seg.in + "T00:00:00Z");
+            if (Number.isFinite(terms.release) && !Number.isNaN(arrival.getTime())) {
+              arrival.setUTCDate(arrival.getUTCDate() - terms.release);
+              childData.Com_Vencimiento_Rel = arrival.toISOString().slice(0, 10);
+            }
+          }
+        }
 
         childData.tracking = JSON.stringify([
           {
@@ -398,7 +429,7 @@
       parentTrack.unshift({
         id: Date.now(),
         date: formattedDate,
-        text: `Serie confirmada y desglosada en reservas individuales: ${activeSegments.map(s => s.id).join(', ')}`
+        text: `Serie confirmada y desglosada en reservas individuales: ${childIds.join(', ')}`
       });
 
       const parentUpdates = {
@@ -409,7 +440,7 @@
         splitCompleted: true,
         splitAt: serverTimestampVal,
         splitBy: confirmedBy || "Sistema",
-        childReservationIds: activeSegments.map(s => s.id),
+        childReservationIds: childIds,
         tracking: JSON.stringify(parentTrack)
       };
 
@@ -490,9 +521,19 @@
     const isTransitioningToConfirmed = ["TENTATIVA", "CONFIRMADO"].includes(requestedStatus) && previousStatus !== requestedStatus;
 
     if (isMulti && isTransitioningToConfirmed) {
-      const segIdsStr = activeSegments.map(s => s.id).join(", ");
-      const msg = `Esta serie contiene ${activeSegments.length} estancias. Al confirmarla se crearán ${activeSegments.length} reservas independientes con los siguientes códigos: ${segIdsStr}.\n\n¿Deseas continuar?`;
-      
+      const stayKeys = activeSegments.map(segment => String(segment.contractKey || segment.id));
+      if (new Set(stayKeys).size !== stayKeys.length) {
+        throw new Error("La serie contiene códigos de grupo duplicados.");
+      }
+      const childIds = activeSegments.map((segment, index) => {
+        const currentId = String(segment.id).trim();
+        if (typeof window === "undefined" || !/^[A-Z]$|^G\d+$/i.test(currentId)) return currentId;
+        const id = window.prompt(`Número de reserva PMS para la estancia ${index + 1} (${segment.in} – ${segment.out})`);
+        if (!id?.trim()) throw new Error("Operación cancelada. Cada estancia requiere su número de reserva PMS.");
+        return id.trim();
+      });
+      const msg = `Se crearán ${childIds.length} reservas independientes: ${childIds.join(", ")}. ¿Deseas continuar?`;
+
       let userAccepted = false;
       if (typeof window !== "undefined") {
         userAccepted = window.confirm(msg);
@@ -509,10 +550,11 @@
         db,
         confirmedBy: confirmedBy || "Usuario",
         requestedStatus,
-        confirmationSource: confirmationSource || "Interfaz"
+        confirmationSource: confirmationSource || "Interfaz",
+        reservationIds: new Map(stayKeys.map((key, index) => [key, childIds[index]]))
       });
 
-      return { split: true, childIds: activeSegments.map(s => s.id) };
+      return { split: true, childIds };
     } else if (isTransitioningToConfirmed) {
       // REGLA FUNDAMENTAL: Al confirmar un presupuesto individual, DEBE asignarse un número de reserva manual del PMS.
       // A partir de ese momento, la referencia única y válida del grupo es el Nº de Reserva.

@@ -153,11 +153,11 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
    */
   function _splitAndConfirmMultiSegment() {
     _splitAndConfirmMultiSegment = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee2(_ref3) {
-      var budgetId, db, confirmedBy, confirmationSource, _ref3$requestedStatus, requestedStatus, serverTimestampVal, now, formattedDate;
+      var budgetId, db, confirmedBy, confirmationSource, _ref3$requestedStatus, requestedStatus, _ref3$reservationIds, reservationIds, serverTimestampVal, now, formattedDate;
       return _regenerator().w(function (_context2) {
         while (1) switch (_context2.n) {
           case 0:
-            budgetId = _ref3.budgetId, db = _ref3.db, confirmedBy = _ref3.confirmedBy, confirmationSource = _ref3.confirmationSource, _ref3$requestedStatus = _ref3.requestedStatus, requestedStatus = _ref3$requestedStatus === void 0 ? "CONFIRMADO" : _ref3$requestedStatus;
+            budgetId = _ref3.budgetId, db = _ref3.db, confirmedBy = _ref3.confirmedBy, confirmationSource = _ref3.confirmationSource, _ref3$requestedStatus = _ref3.requestedStatus, requestedStatus = _ref3$requestedStatus === void 0 ? "CONFIRMADO" : _ref3$requestedStatus, _ref3$reservationIds = _ref3.reservationIds, reservationIds = _ref3$reservationIds === void 0 ? null : _ref3$reservationIds;
             if (!(!budgetId || !db)) {
               _context2.n = 1;
               break;
@@ -175,7 +175,7 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
             _context2.n = 2;
             return db.runTransaction(/*#__PURE__*/function () {
               var _ref5 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee(transaction) {
-                var parentDocRef, parentSnapshot, parentData, allSegments, activeSegments, seenCodes, childDocs, i, seg, childId, childDocRef, childSnapshot, childData, childTotalsSum, childWrites, parseAmount, parentTotal, parentTrack, parentUpdates;
+                var parentDocRef, parentSnapshot, parentData, allSegments, activeSegments, seenCodes, childIds, childDocs, i, seg, childId, childDocRef, childSnapshot, childData, childTotalsSum, childWrites, parseAmount, parentTotal, parentTrack, parentUpdates;
                 return _regenerator().w(function (_context) {
                   while (1) switch (_context.n) {
                     case 0:
@@ -221,8 +221,27 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
                     case 4:
                       // Verify unique group codes in segments
                       seenCodes = new Set();
-                      activeSegments.forEach(function (s) {
-                        var code = String(s.id).trim().toUpperCase();
+                      if (!(reservationIds && (reservationIds.size !== activeSegments.length || activeSegments.some(function (seg) {
+                        return !reservationIds.has(String(seg.contractKey || seg.id));
+                      })))) {
+                        _context.n = 5;
+                        break;
+                      }
+                      throw new Error("Las estancias de la serie han cambiado. Revisa los números de reserva y vuelve a confirmar.");
+                    case 5:
+                      childIds = activeSegments.map(function (seg) {
+                        return String((reservationIds === null || reservationIds === void 0 ? void 0 : reservationIds.get(String(seg.contractKey || seg.id))) || seg.id).trim();
+                      });
+                      if (!childIds.some(function (id) {
+                        return !id || id.includes("/") || id.toUpperCase() === budgetId.toUpperCase() || /^PRES-/i.test(id);
+                      })) {
+                        _context.n = 6;
+                        break;
+                      }
+                      throw new Error("Introduce un número de reserva válido para cada estancia.");
+                    case 6:
+                      childIds.forEach(function (id) {
+                        var code = id.toUpperCase();
                         if (seenCodes.has(code)) {
                           throw new Error("La serie contiene c\xF3digos de grupo duplicados: ".concat(code));
                         }
@@ -232,45 +251,48 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
                       // Verify conflicts with existing documents in database
                       childDocs = [];
                       i = 0;
-                    case 5:
+                    case 7:
                       if (!(i < activeSegments.length)) {
-                        _context.n = 9;
+                        _context.n = 11;
                         break;
                       }
                       seg = activeSegments[i];
-                      childId = String(seg.id).trim();
+                      childId = childIds[i];
                       childDocRef = db.collection("groups").doc(childId);
-                      _context.n = 6;
+                      _context.n = 8;
                       return transaction.get(childDocRef);
-                    case 6:
+                    case 8:
                       childSnapshot = _context.v;
                       if (!childSnapshot.exists) {
-                        _context.n = 7;
+                        _context.n = 9;
                         break;
                       }
                       childData = childSnapshot.data();
                       if (!(childData.parentSeriesId !== budgetId)) {
-                        _context.n = 7;
+                        _context.n = 9;
                         break;
                       }
                       throw new Error("Conflicto de c\xF3digo: Ya existe una reserva con el c\xF3digo ".concat(childId, " asociada a otro grupo."));
-                    case 7:
+                    case 9:
                       childDocs.push({
                         ref: childDocRef,
                         seg: seg,
+                        childId: childId,
                         index: i
                       });
-                    case 8:
+                    case 10:
                       i++;
-                      _context.n = 5;
+                      _context.n = 7;
                       break;
-                    case 9:
+                    case 11:
                       // Pricing validation and child generation
                       childTotalsSum = 0;
                       childWrites = [];
                       childDocs.forEach(function (_ref6) {
+                        var _parentData$seriesCon;
                         var ref = _ref6.ref,
                           seg = _ref6.seg,
+                          childId = _ref6.childId,
                           index = _ref6.index;
                         var segmentRoomCounts = {};
                         var allocations = Array.isArray(seg.roomAllocations) && seg.roomAllocations.length > 0 ? seg.roomAllocations : [{
@@ -381,10 +403,15 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
                             }
                           });
                         });
+                        var contractKey = String(seg.contractKey || seg.id);
+                        var contractTotal = (_parentData$seriesCon = parentData.seriesContractTotals) === null || _parentData$seriesCon === void 0 ? void 0 : _parentData$seriesCon[contractKey];
+                        if (parentData.seriesPaymentMode === "independent" && Number.isFinite(contractTotal)) {
+                          segmentTotal = contractTotal;
+                        }
                         childTotalsSum += segmentTotal;
                         var childData = {
-                          Reserva: seg.id,
-                          uid: seg.id,
+                          Reserva: childId,
+                          uid: childId,
                           "Nombre del Grupo": "".concat(parentData["Nombre del Grupo"] || "Sin Nombre", " - ").concat(seg.travelerGroupId || seg.id).toUpperCase(),
                           Entrada: seg.in,
                           Salida: seg.out,
@@ -415,6 +442,23 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
                             childData[key] = parentData[key];
                           }
                         });
+                        if (parentData.seriesPaymentMode === "independent") {
+                          var _parentData$seriesOpe;
+                          var plan = Array.isArray(parentData.PaymentPlan_JSON) ? parentData.PaymentPlan_JSON : JSON.parse(parentData.PaymentPlan_JSON || "[]");
+                          childData.Es_Credito = Boolean(parentData.Es_Credito);
+                          childData.PaymentPlan_JSON = JSON.stringify(plan.filter(function (row) {
+                            return row.stayId === contractKey;
+                          }));
+                          var terms = (_parentData$seriesOpe = parentData.seriesOperationalTerms) === null || _parentData$seriesOpe === void 0 ? void 0 : _parentData$seriesOpe[contractKey];
+                          if (terms) {
+                            childData.operationalTerms = terms;
+                            var arrival = new Date(seg.in + "T00:00:00Z");
+                            if (Number.isFinite(terms.release) && !Number.isNaN(arrival.getTime())) {
+                              arrival.setUTCDate(arrival.getUTCDate() - terms.release);
+                              childData.Com_Vencimiento_Rel = arrival.toISOString().slice(0, 10);
+                            }
+                          }
+                        }
                         childData.tracking = JSON.stringify([{
                           id: Date.now(),
                           date: formattedDate,
@@ -439,11 +483,11 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
                       };
                       parentTotal = parseAmount(parentData["Importe(*)"]);
                       if (!(Math.abs(childTotalsSum - parentTotal) > 0.05)) {
-                        _context.n = 10;
+                        _context.n = 12;
                         break;
                       }
                       throw new Error("Reconciliaci\xF3n fallida: La suma de subtotales desglosados (\u20AC".concat(childTotalsSum.toFixed(2), ") difiere del total estimado del presupuesto (\u20AC").concat(parentTotal.toFixed(2), ")."));
-                    case 10:
+                    case 12:
                       childWrites.forEach(function (_ref9) {
                         var ref = _ref9.ref,
                           data = _ref9.data;
@@ -460,9 +504,7 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
                       parentTrack.unshift({
                         id: Date.now(),
                         date: formattedDate,
-                        text: "Serie confirmada y desglosada en reservas individuales: ".concat(activeSegments.map(function (s) {
-                          return s.id;
-                        }).join(', '))
+                        text: "Serie confirmada y desglosada en reservas individuales: ".concat(childIds.join(', '))
                       });
                       parentUpdates = {
                         Com_Estado_Interno: "DESGLOSADO",
@@ -472,13 +514,11 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
                         splitCompleted: true,
                         splitAt: serverTimestampVal,
                         splitBy: confirmedBy || "Sistema",
-                        childReservationIds: activeSegments.map(function (s) {
-                          return s.id;
-                        }),
+                        childReservationIds: childIds,
                         tracking: JSON.stringify(parentTrack)
                       };
                       transaction.update(parentDocRef, parentUpdates);
-                    case 11:
+                    case 13:
                       return _context.a(2);
                   }
                 }, _callee);
@@ -499,7 +539,7 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
   }
   function _confirmBudget() {
     _confirmBudget = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee3(_ref4) {
-      var budgetId, requestedStatus, confirmationSource, db, confirmedBy, manualReservationId, docRef, snapshot, budget, hasReservation, allowed, previousStatus, allSegments, activeSegments, isMulti, isTransitioningToConfirmed, segIdsStr, msg, userAccepted, isBudgetDoc, pmsReserva, promptMsg, inputVal, now, formattedDate, track, serverTimestampVal, reconciledRLJson, currentRL, existingIds, existingConcepts, stayDates, firstDate, hotelName, added, checkDoc, reservationData, conversionBatch, budgetUpdates, updates, _now, _formattedDate, _track, _serverTimestampVal, _updates, _t;
+      var budgetId, requestedStatus, confirmationSource, db, confirmedBy, manualReservationId, docRef, snapshot, budget, hasReservation, allowed, previousStatus, allSegments, activeSegments, isMulti, isTransitioningToConfirmed, stayKeys, childIds, msg, userAccepted, isBudgetDoc, pmsReserva, promptMsg, inputVal, now, formattedDate, track, serverTimestampVal, reconciledRLJson, currentRL, existingIds, existingConcepts, stayDates, firstDate, hotelName, added, checkDoc, reservationData, conversionBatch, budgetUpdates, updates, _now, _formattedDate, _track, _serverTimestampVal, _updates, _t;
       return _regenerator().w(function (_context3) {
         while (1) switch (_context3.p = _context3.n) {
           case 0:
@@ -584,13 +624,26 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
             // This blocks split execution if someone is only updating/saving changes on an already confirmed quote.
             isTransitioningToConfirmed = ["TENTATIVA", "CONFIRMADO"].includes(requestedStatus) && previousStatus !== requestedStatus;
             if (!(isMulti && isTransitioningToConfirmed)) {
-              _context3.n = 9;
+              _context3.n = 10;
               break;
             }
-            segIdsStr = activeSegments.map(function (s) {
-              return s.id;
-            }).join(", ");
-            msg = "Esta serie contiene ".concat(activeSegments.length, " estancias. Al confirmarla se crear\xE1n ").concat(activeSegments.length, " reservas independientes con los siguientes c\xF3digos: ").concat(segIdsStr, ".\n\n\xBFDeseas continuar?");
+            stayKeys = activeSegments.map(function (segment) {
+              return String(segment.contractKey || segment.id);
+            });
+            if (!(new Set(stayKeys).size !== stayKeys.length)) {
+              _context3.n = 7;
+              break;
+            }
+            throw new Error("La serie contiene códigos de grupo duplicados.");
+          case 7:
+            childIds = activeSegments.map(function (segment, index) {
+              var currentId = String(segment.id).trim();
+              if (typeof window === "undefined" || !/^[A-Z]$|^G\d+$/i.test(currentId)) return currentId;
+              var id = window.prompt("N\xFAmero de reserva PMS para la estancia ".concat(index + 1, " (").concat(segment.in, " \u2013 ").concat(segment.out, ")"));
+              if (!(id !== null && id !== void 0 && id.trim())) throw new Error("Operación cancelada. Cada estancia requiere su número de reserva PMS.");
+              return id.trim();
+            });
+            msg = "Se crear\xE1n ".concat(childIds.length, " reservas independientes: ").concat(childIds.join(", "), ". \xBFDeseas continuar?");
             userAccepted = false;
             if (typeof window !== "undefined") {
               userAccepted = window.confirm(msg);
@@ -598,29 +651,30 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
               userAccepted = true;
             }
             if (userAccepted) {
-              _context3.n = 7;
+              _context3.n = 8;
               break;
             }
             throw new Error("Operación cancelada por el usuario.");
-          case 7:
-            _context3.n = 8;
+          case 8:
+            _context3.n = 9;
             return splitAndConfirmMultiSegment({
               budgetId: budgetId,
               db: db,
               confirmedBy: confirmedBy || "Usuario",
               requestedStatus: requestedStatus,
-              confirmationSource: confirmationSource || "Interfaz"
-            });
-          case 8:
-            return _context3.a(2, {
-              split: true,
-              childIds: activeSegments.map(function (s) {
-                return s.id;
-              })
+              confirmationSource: confirmationSource || "Interfaz",
+              reservationIds: new Map(stayKeys.map(function (key, index) {
+                return [key, childIds[index]];
+              }))
             });
           case 9:
+            return _context3.a(2, {
+              split: true,
+              childIds: childIds
+            });
+          case 10:
             if (!isTransitioningToConfirmed) {
-              _context3.n = 25;
+              _context3.n = 26;
               break;
             }
             // REGLA FUNDAMENTAL: Al confirmar un presupuesto individual, DEBE asignarse un número de reserva manual del PMS.
@@ -629,29 +683,29 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
             isBudgetDoc = !hasReservation;
             pmsReserva = typeof manualReservationId !== "undefined" && manualReservationId ? String(manualReservationId).trim() : "";
             if (!(isBudgetDoc && !budget.convertedToReservation && !pmsReserva)) {
-              _context3.n = 11;
+              _context3.n = 12;
               break;
             }
             if (!(typeof window !== "undefined")) {
-              _context3.n = 11;
+              _context3.n = 12;
               break;
             }
             promptMsg = "Introduce el NÚMERO DE RESERVA DEL PMS para pasar este grupo a " + requestedStatus + ":\n\n(A partir de este momento, la referencia única y válida oficial del grupo será este número de reserva)";
             inputVal = window.prompt(promptMsg);
             if (!(inputVal === null || !inputVal.trim())) {
-              _context3.n = 10;
+              _context3.n = 11;
               break;
             }
             throw new Error("Confirmación cancelada: Se requiere un número de reserva del PMS.");
-          case 10:
-            pmsReserva = inputVal.trim();
           case 11:
+            pmsReserva = inputVal.trim();
+          case 12:
             if (!(isBudgetDoc && (!pmsReserva || pmsReserva === budgetId))) {
-              _context3.n = 12;
+              _context3.n = 13;
               break;
             }
             throw new Error("Debes asignar un número de reserva PMS para entrar en fase operativa.");
-          case 12:
+          case 13:
             now = new Date();
             formattedDate = "".concat(now.getFullYear(), "-").concat(String(now.getMonth() + 1).padStart(2, '0'), "-").concat(String(now.getDate()).padStart(2, '0'), " ").concat(String(now.getHours()).padStart(2, '0'), ":").concat(String(now.getMinutes()).padStart(2, '0'));
             track = [];
@@ -757,31 +811,31 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
               } catch (e) {}
             }
             if (!(pmsReserva && pmsReserva !== budgetId)) {
-              _context3.n = 22;
+              _context3.n = 23;
               break;
             }
             if (!(pmsReserva.toUpperCase().startsWith("PRES-") || pmsReserva.toUpperCase().startsWith("COT-"))) {
-              _context3.n = 13;
-              break;
-            }
-            throw new Error("El número de reserva del PMS debe ser un localizador real (no puede ser un código de presupuesto PRES-).");
-          case 13:
-            if (!/[/\\.]/.test(pmsReserva)) {
               _context3.n = 14;
               break;
             }
-            throw new Error("El número de reserva del PMS no puede contener barras ni puntos.");
+            throw new Error("El número de reserva del PMS debe ser un localizador real (no puede ser un código de presupuesto PRES-).");
           case 14:
-            _context3.n = 15;
-            return db.collection("groups").doc(pmsReserva).get();
+            if (!/[/\\.]/.test(pmsReserva)) {
+              _context3.n = 15;
+              break;
+            }
+            throw new Error("El número de reserva del PMS no puede contener barras ni puntos.");
           case 15:
+            _context3.n = 16;
+            return db.collection("groups").doc(pmsReserva).get();
+          case 16:
             checkDoc = _context3.v;
             if (!(checkDoc.exists && checkDoc.id !== budgetId)) {
-              _context3.n = 16;
+              _context3.n = 17;
               break;
             }
             throw new Error("El n\xFAmero de reserva ".concat(pmsReserva, " ya existe en el sistema."));
-          case 16:
+          case 17:
             // 1. Crear documento de la reserva oficial en groups
             reservationData = _objectSpread(_objectSpread(_objectSpread({}, budget), reconciledRLJson ? {
               RoomingList_JSON: reconciledRLJson
@@ -826,30 +880,30 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
               }].concat(_toConsumableArray(track)))
             };
             conversionBatch.update(docRef, budgetUpdates);
-            _context3.n = 17;
+            _context3.n = 18;
             return conversionBatch.commit();
-          case 17:
+          case 18:
             if (!(typeof window !== "undefined" && window.MesaChefService && typeof window.MesaChefService.syncGroupToMesachef === "function")) {
-              _context3.n = 21;
+              _context3.n = 22;
               break;
             }
-            _context3.p = 18;
-            _context3.n = 19;
+            _context3.p = 19;
+            _context3.n = 20;
             return window.MesaChefService.syncGroupToMesachef(reservationData);
-          case 19:
-            _context3.n = 21;
-            break;
           case 20:
-            _context3.p = 20;
+            _context3.n = 22;
+            break;
+          case 21:
+            _context3.p = 21;
             _t = _context3.v;
             console.warn("MesaChef sync after confirmation warning:", _t);
-          case 21:
+          case 22:
             return _context3.a(2, {
               split: false,
               converted: true,
               newReservationId: pmsReserva
             });
-          case 22:
+          case 23:
             track.unshift({
               id: Date.now(),
               date: formattedDate,
@@ -863,17 +917,17 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
               updatedAt: serverTimestampVal,
               tracking: JSON.stringify(track)
             };
-            _context3.n = 23;
+            _context3.n = 24;
             return docRef.update(updates);
-          case 23:
+          case 24:
             return _context3.a(2, {
               split: false,
               updates: updates
             });
-          case 24:
-            _context3.n = 27;
-            break;
           case 25:
+            _context3.n = 28;
+            break;
+          case 26:
             // Normal update/save process: update status and timestamp in parent document
             _now = new Date();
             _formattedDate = "".concat(_now.getFullYear(), "-").concat(String(_now.getMonth() + 1).padStart(2, '0'), "-").concat(String(_now.getDate()).padStart(2, '0'), " ").concat(String(_now.getHours()).padStart(2, '0'), ":").concat(String(_now.getMinutes()).padStart(2, '0'));
@@ -910,17 +964,17 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
             } else {
               _updates.Estado = "Presupuesto";
             }
-            _context3.n = 26;
+            _context3.n = 27;
             return docRef.update(_updates);
-          case 26:
+          case 27:
             return _context3.a(2, {
               split: false,
               updates: _updates
             });
-          case 27:
+          case 28:
             return _context3.a(2);
         }
-      }, _callee3, null, [[18, 20]]);
+      }, _callee3, null, [[19, 21]]);
     }));
     return _confirmBudget.apply(this, arguments);
   }
