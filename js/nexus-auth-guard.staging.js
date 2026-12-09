@@ -5,6 +5,26 @@
  */
 (function () {
   'use strict';
+  // Aviso de carga mientras se verifica el acceso: la página está oculta hasta entonces
+  // y sin esto parece una pantalla en blanco (error). Se dibuja sobre <html>, fuera del <body> oculto.
+  if (!document.getElementById('nexus-auth-loader-style')) {
+    const style = document.createElement('style');
+    style.id = 'nexus-auth-loader-style';
+    style.textContent = [
+      '@keyframes nexusAuthSpin { to { transform: translate(-50%, -50%) rotate(360deg); } }',
+      'html:not(.nexus-auth-verified)::before {',
+      '  content: ""; position: fixed; left: 50%; top: calc(50% - 22px); width: 38px; height: 38px;',
+      '  border: 4px solid #d1e7dc; border-top-color: #2f5d45; border-radius: 50%;',
+      '  transform: translate(-50%, -50%); animation: nexusAuthSpin .8s linear infinite; z-index: 2147483647;',
+      '}',
+      'html:not(.nexus-auth-verified)::after {',
+      '  content: "Nexus Groups · Cargando…"; position: fixed; left: 50%; top: calc(50% + 22px);',
+      '  transform: translateX(-50%); font: 600 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;',
+      '  letter-spacing: .04em; color: #475569; white-space: nowrap; z-index: 2147483647;',
+      '}'
+    ].join('\n');
+    (document.head || document.documentElement).appendChild(style);
+  }
   const roleNames = { admin: 'Administrador', direction: 'Dirección', reception: 'Recepción', commercial: 'Comercial', administration: 'Administración' };
   function deny(message) {
     window.nexusVerifiedMember = null;
