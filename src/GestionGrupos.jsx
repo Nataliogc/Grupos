@@ -5289,92 +5289,72 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
           pendingIndices.push(planCopy.length - 1);
         }
 
-        // 2. Gestionar filas pendientes (se sincronizan automáticamente cuando cambia el importe total)
-        if (pendingIndices.length === 1) {
-          // Una única fila pendiente (ej: Depósito cobrado 300€ + Resto pendiente)
-          // Esta fila pendiente absorbe exactamente el saldo pendiente: total - cobrado
-          const pIdx = pendingIndices[0];
-          const p = planCopy[pIdx];
-          const userEditedPercent = (lockedIndex === pIdx && lockedField === "percent");
-          const userEditedAmount = (lockedIndex === pIdx && lockedField === "amount");
-
-          if (userEditedPercent) {
-            const pct = parseFloat(p.percent) || 0;
-            p.percent = parseFloat(pct.toFixed(2));
-            p.amount = total > 0 ? ((total * pct) / 100).toFixed(2) : "0.00";
-            p.manual = false;
-          } else if (userEditedAmount) {
-            const amt = Math.max(0, parseFloat(p.amount) || 0);
-            p.amount = amt.toFixed(2);
-            p.percent = total > 0 ? parseFloat(((amt / total) * 100).toFixed(2)) : 0;
-            p.manual = true;
-          } else {
-            // El importe de la reserva cambió o cálculo automático: la fila pendiente es el remanente exacto
-            p.amount = remainingPending.toFixed(2);
-            p.percent = total > 0 ? parseFloat(((remainingPending / total) * 100).toFixed(2)) : 0;
-            p.manual = false;
+        // 2. Filas pendientes: cada tramo conserva su % (o su importe si se tecleó a mano) y el
+        //    ÚLTIMO tramo pendiente absorbe siempre el resto. Si el usuario fija el % o el importe
+        //    del último tramo y queda saldo por cubrir, se crea automáticamente un tramo
+        //    "Pago Final" con el resto (ej.: primer pago 20% → nueva línea con el 80%).
+        if (pendingIndices.length > 0) {
+          var lastPendingIdx = pendingIndices[pendingIndices.length - 1];
+          var lockedIsPending = lockedIndex >= 0 && pendingIndices.indexOf(lockedIndex) !== -1;
+          if (lockedIsPending) {
+            if (lockedField === "percent") planCopy[lockedIndex].manual = false;
+            else if (lockedField === "amount") planCopy[lockedIndex].manual = true;
           }
-        } else if (pendingIndices.length > 1) {
-          if (lockedIndex >= 0 && pendingIndices.includes(lockedIndex)) {
-            // El usuario editó una fila pendiente específica
-            const lockedRow = planCopy[lockedIndex];
-            if (lockedField === "percent") {
-              const pct = parseFloat(lockedRow.percent) || 0;
-              lockedRow.percent = parseFloat(pct.toFixed(2));
-              lockedRow.amount = total > 0 ? ((total * pct) / 100).toFixed(2) : "0.00";
-              lockedRow.manual = false;
-            } else if (lockedField === "amount") {
-              const amt = Math.max(0, parseFloat(lockedRow.amount) || 0);
-              lockedRow.amount = amt.toFixed(2);
-              lockedRow.percent = total > 0 ? parseFloat(((amt / total) * 100).toFixed(2)) : 0;
-              lockedRow.manual = true;
+          var lockedIsLast = lockedIsPending && lockedIndex === lastPendingIdx && (lockedField === "percent" || lockedField === "amount");
+          var pctOf = function (amt) { return total > 0 ? parseFloat(((amt / total) * 100).toFixed(2)) : 0; };
+          var allocatedPending = 0;
+          pendingIndices.forEach(function (i) {
+            if (i === lastPendingIdx && !lockedIsLast) return;
+            var row = planCopy[i];
+            var cap = Math.max(0, remainingPending - allocatedPending);
+            var wanted;
+            if (row.manual) {
+              wanted = Math.max(0, parseFloat(row.amount) || 0);
+            } else {
+              var rowPct = Math.max(0, parseFloat(row.percent) || 0);
+              wanted = total > 0 ? (total * rowPct) / 100 : 0;
             }
-
-            const lockedAmt = parseFloat(lockedRow.amount) || 0;
-            const otherPendingIndices = pendingIndices.filter(i => i !== lockedIndex);
-            const remainingForOthers = Math.max(0, remainingPending - lockedAmt);
-            const sumOtherPcts = otherPendingIndices.reduce((sum, i) => sum + (parseFloat(planCopy[i].percent) || 0), 0);
-
-            let allocated = 0;
-            otherPendingIndices.forEach((i, oIdx) => {
-              const other = planCopy[i];
-              if (oIdx === otherPendingIndices.length - 1) {
-                const lastAmt = Math.max(0, remainingForOthers - allocated);
-                other.amount = lastAmt.toFixed(2);
+            var finalAmt = Math.min(wanted, cap);
+            row.amount = finalAmt.toFixed(2);
+            row.percent = (!row.manual && finalAmt === wanted) ? parseFloat((parseFloat(row.percent) || 0).toFixed(2)) : pctOf(finalAmt);
+            allocatedPending += parseFloat(row.amount) || 0;
+          });
+          var restPending = Math.max(0, remainingPending - allocatedPending);
+          if (!lockedIsLast) {
+            var lastRow = planCopy[lastPendingIdx];
+            lastRow.amount = restPending.toFixed(2);
+            lastRow.percent = pctOf(restPending);
+            lastRow.manual = false;
+          } else if (restPending > 0.05) {
+            var lockedRel = parseInt(planCopy[lockedIndex].releaseDays, 10);
+            var finalRel = isNaN(lockedRel) ? 15 : Math.max(0, Math.min(15, lockedRel - 1));
+            var finalDate = arrivalDate ? toInputDate(arrivalDate) : new Date().toISOString().split("T")[0];
+            if (arrivalDate) {
+              var arrNum = parseFloat(arrivalDate);
+              var arrD;
+              if (!isNaN(arrNum) && arrNum > 40000 && arrNum < 60000) {
+                arrD = new Date(Math.round((arrNum - 25569) * 86400 * 1000));
               } else {
-                const ratio = sumOtherPcts > 0 ? (parseFloat(other.percent) || 0) / sumOtherPcts : (1 / otherPendingIndices.length);
-                const a = Math.max(0, remainingForOthers * ratio);
-                other.amount = a.toFixed(2);
-                allocated += a;
+                var arrStr = toInputDate(arrivalDate);
+                arrD = arrStr ? new Date(arrStr + "T12:00:00") : new Date(NaN);
               }
-              other.percent = total > 0 ? parseFloat(((parseFloat(other.amount) / total) * 100).toFixed(2)) : 0;
-            });
-          } else {
-            // Múltiples filas pendientes sin fila bloqueada: repartir remainingPending proporcionalmente
-            const sumPendingAmounts = pendingIndices.reduce((sum, i) => sum + (parseFloat(planCopy[i].amount) || 0), 0);
-            const sumPendingPcts = pendingIndices.reduce((sum, i) => sum + (parseFloat(planCopy[i].percent) || 0), 0);
-
-            let allocated = 0;
-            pendingIndices.forEach((i, pSubIdx) => {
-              const p = planCopy[i];
-              if (pSubIdx === pendingIndices.length - 1) {
-                const lastAmt = Math.max(0, remainingPending - allocated);
-                p.amount = lastAmt.toFixed(2);
-              } else {
-                let ratio = 0;
-                if (sumPendingPcts > 0) {
-                  ratio = (parseFloat(p.percent) || 0) / sumPendingPcts;
-                } else if (sumPendingAmounts > 0) {
-                  ratio = (parseFloat(p.amount) || 0) / sumPendingAmounts;
-                } else {
-                  ratio = 1 / pendingIndices.length;
-                }
-                const amt = Math.max(0, remainingPending * ratio);
-                p.amount = amt.toFixed(2);
-                allocated += amt;
+              if (arrD && !isNaN(arrD.getTime())) {
+                arrD.setDate(arrD.getDate() - finalRel);
+                finalDate = arrD.toISOString().split("T")[0];
               }
-              p.percent = total > 0 ? parseFloat(((parseFloat(p.amount) / total) * 100).toFixed(2)) : 0;
+            }
+            planCopy.push({
+              id: "auto-rest-" + Date.now(),
+              label: "Pago Final",
+              percent: pctOf(restPending),
+              amount: restPending.toFixed(2),
+              releaseDays: finalRel,
+              date: finalDate,
+              status: "Pendiente",
+              Enlace_TPV: "",
+              manual: false
             });
+            pendingIndices.push(planCopy.length - 1);
           }
         }
 
@@ -9429,6 +9409,11 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
             normalizedBudgetTotal > 0 &&
             (Math.abs(price - normalizedBudgetTotal) < 0.01 || Math.abs(total - normalizedBudgetTotal) < 0.01);
 
+          // Una línea real de habitación (p. ej. 1 hab. x 1 noche cuyo importe coincide con el total)
+          // nunca es una línea resumen del presupuesto: quitarla dejaría la proforma vacía.
+          const looksLikeRealRoomLine = !looksLikeGenericConcept && (item.isAccommodation === true || /hab|doble|individual|triple|cu[aá]druple|suite|dbl|dui|twin|junior/.test(concept));
+          if (looksLikeRealRoomLine) return false;
+
           // Es un resumen si el concepto lo indica Y coincide el importe, 
           // O si el importe coincide exactamente con todo el presupuesto y es 1 unidad.
           // Esto evita que líneas como "SA" se añadan como servicio huérfano de 1890€.
@@ -9449,6 +9434,10 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                 }
                 return true;
             });
+            // Si el filtro de líneas resumen dejara la ficha sin ninguna línea, se conservan las originales.
+            if (roomList.length === 0 && removedSummaryLines.length > 0) {
+                roomList = removedSummaryLines.splice(0, removedSummaryLines.length);
+            }
             // Assign to rawRoomingLines for compatibility
             rawRoomingLines.push(...roomList);
         } else {
@@ -9738,7 +9727,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
               const confirmedBudgetTotal = parseRoomingAmount(group.totalRevenue || baseRecord["Importe(*)"] || proformaData["Importe(*)"]);
               const groupEconomicItems = typeof window.roomingCore !== 'undefined' && window.roomingCore.getGroupEconomicItems ? window.roomingCore.getGroupEconomicItems(group) : roomList;
               const groupEconomicTotal = parseFloat(groupEconomicItems.reduce((acc, item) => acc + (parseFloat(item.total || item.lineTotal || item.importe) || 0), 0).toFixed(2));
-              const proformaItemsTotal = totalProforma; // mapped items sum
+              let proformaItemsTotal = totalProforma; // mapped items sum
 
               let MONEY_TOLERANCE = 0.05;
               const budgetMatchesGroup = Math.abs(confirmedBudgetTotal - groupEconomicTotal) <= MONEY_TOLERANCE;

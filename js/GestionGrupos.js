@@ -4022,93 +4022,75 @@ var App = function () {
             });
             pendingIndices.push(planCopy.length - 1);
         }
-        if (pendingIndices.length === 1) {
-            var pIdx = pendingIndices[0];
-            var p = planCopy[pIdx];
-            var userEditedPercent = (lockedIndex === pIdx && lockedField === "percent");
-            var userEditedAmount = (lockedIndex === pIdx && lockedField === "amount");
-            if (userEditedPercent) {
-                var pct = parseFloat(p.percent) || 0;
-                p.percent = parseFloat(pct.toFixed(2));
-                p.amount = total > 0 ? ((total * pct) / 100).toFixed(2) : "0.00";
-                p.manual = false;
+        // 2. Filas pendientes: cada tramo conserva su % (o su importe si se tecleó a mano) y el
+        //    ÚLTIMO tramo pendiente absorbe siempre el resto. Si el usuario fija el % o el importe
+        //    del último tramo y queda saldo por cubrir, se crea automáticamente un tramo
+        //    "Pago Final" con el resto (ej.: primer pago 20% → nueva línea con el 80%).
+        if (pendingIndices.length > 0) {
+          var lastPendingIdx = pendingIndices[pendingIndices.length - 1];
+          var lockedIsPending = lockedIndex >= 0 && pendingIndices.indexOf(lockedIndex) !== -1;
+          if (lockedIsPending) {
+            if (lockedField === "percent") planCopy[lockedIndex].manual = false;
+            else if (lockedField === "amount") planCopy[lockedIndex].manual = true;
+          }
+          var lockedIsLast = lockedIsPending && lockedIndex === lastPendingIdx && (lockedField === "percent" || lockedField === "amount");
+          var pctOf = function (amt) { return total > 0 ? parseFloat(((amt / total) * 100).toFixed(2)) : 0; };
+          var allocatedPending = 0;
+          pendingIndices.forEach(function (i) {
+            if (i === lastPendingIdx && !lockedIsLast) return;
+            var row = planCopy[i];
+            var cap = Math.max(0, remainingPending - allocatedPending);
+            var wanted;
+            if (row.manual) {
+              wanted = Math.max(0, parseFloat(row.amount) || 0);
+            } else {
+              var rowPct = Math.max(0, parseFloat(row.percent) || 0);
+              wanted = total > 0 ? (total * rowPct) / 100 : 0;
             }
-            else if (userEditedAmount) {
-                var amt = Math.max(0, parseFloat(p.amount) || 0);
-                p.amount = amt.toFixed(2);
-                p.percent = total > 0 ? parseFloat(((amt / total) * 100).toFixed(2)) : 0;
-                p.manual = true;
+            var finalAmt = Math.min(wanted, cap);
+            row.amount = finalAmt.toFixed(2);
+            row.percent = (!row.manual && finalAmt === wanted) ? parseFloat((parseFloat(row.percent) || 0).toFixed(2)) : pctOf(finalAmt);
+            allocatedPending += parseFloat(row.amount) || 0;
+          });
+          var restPending = Math.max(0, remainingPending - allocatedPending);
+          if (!lockedIsLast) {
+            var lastRow = planCopy[lastPendingIdx];
+            lastRow.amount = restPending.toFixed(2);
+            lastRow.percent = pctOf(restPending);
+            lastRow.manual = false;
+          } else if (restPending > 0.05) {
+            var lockedRel = parseInt(planCopy[lockedIndex].releaseDays, 10);
+            var finalRel = isNaN(lockedRel) ? 15 : Math.max(0, Math.min(15, lockedRel - 1));
+            var finalDate = arrivalDate ? toInputDate(arrivalDate) : new Date().toISOString().split("T")[0];
+            if (arrivalDate) {
+              var arrNum = parseFloat(arrivalDate);
+              var arrD;
+              if (!isNaN(arrNum) && arrNum > 40000 && arrNum < 60000) {
+                arrD = new Date(Math.round((arrNum - 25569) * 86400 * 1000));
+              } else {
+                var arrStr = toInputDate(arrivalDate);
+                arrD = arrStr ? new Date(arrStr + "T12:00:00") : new Date(NaN);
+              }
+              if (arrD && !isNaN(arrD.getTime())) {
+                arrD.setDate(arrD.getDate() - finalRel);
+                finalDate = arrD.toISOString().split("T")[0];
+              }
             }
-            else {
-                p.amount = remainingPending.toFixed(2);
-                p.percent = total > 0 ? parseFloat(((remainingPending / total) * 100).toFixed(2)) : 0;
-                p.manual = false;
-            }
+            planCopy.push({
+              id: "auto-rest-" + Date.now(),
+              label: "Pago Final",
+              percent: pctOf(restPending),
+              amount: restPending.toFixed(2),
+              releaseDays: finalRel,
+              date: finalDate,
+              status: "Pendiente",
+              Enlace_TPV: "",
+              manual: false
+            });
+            pendingIndices.push(planCopy.length - 1);
+          }
         }
-        else if (pendingIndices.length > 1) {
-            if (lockedIndex >= 0 && pendingIndices.includes(lockedIndex)) {
-                var lockedRow = planCopy[lockedIndex];
-                if (lockedField === "percent") {
-                    var pct = parseFloat(lockedRow.percent) || 0;
-                    lockedRow.percent = parseFloat(pct.toFixed(2));
-                    lockedRow.amount = total > 0 ? ((total * pct) / 100).toFixed(2) : "0.00";
-                    lockedRow.manual = false;
-                }
-                else if (lockedField === "amount") {
-                    var amt = Math.max(0, parseFloat(lockedRow.amount) || 0);
-                    lockedRow.amount = amt.toFixed(2);
-                    lockedRow.percent = total > 0 ? parseFloat(((amt / total) * 100).toFixed(2)) : 0;
-                    lockedRow.manual = true;
-                }
-                var lockedAmt = parseFloat(lockedRow.amount) || 0;
-                var otherPendingIndices_1 = pendingIndices.filter(function (i) { return i !== lockedIndex; });
-                var remainingForOthers_1 = Math.max(0, remainingPending - lockedAmt);
-                var sumOtherPcts_1 = otherPendingIndices_1.reduce(function (sum, i) { return sum + (parseFloat(planCopy[i].percent) || 0); }, 0);
-                var allocated_1 = 0;
-                otherPendingIndices_1.forEach(function (i, oIdx) {
-                    var other = planCopy[i];
-                    if (oIdx === otherPendingIndices_1.length - 1) {
-                        var lastAmt = Math.max(0, remainingForOthers_1 - allocated_1);
-                        other.amount = lastAmt.toFixed(2);
-                    }
-                    else {
-                        var ratio = sumOtherPcts_1 > 0 ? (parseFloat(other.percent) || 0) / sumOtherPcts_1 : (1 / otherPendingIndices_1.length);
-                        var a = Math.max(0, remainingForOthers_1 * ratio);
-                        other.amount = a.toFixed(2);
-                        allocated_1 += a;
-                    }
-                    other.percent = total > 0 ? parseFloat(((parseFloat(other.amount) / total) * 100).toFixed(2)) : 0;
-                });
-            }
-            else {
-                var sumPendingAmounts_1 = pendingIndices.reduce(function (sum, i) { return sum + (parseFloat(planCopy[i].amount) || 0); }, 0);
-                var sumPendingPcts_1 = pendingIndices.reduce(function (sum, i) { return sum + (parseFloat(planCopy[i].percent) || 0); }, 0);
-                var allocated_2 = 0;
-                pendingIndices.forEach(function (i, pSubIdx) {
-                    var p = planCopy[i];
-                    if (pSubIdx === pendingIndices.length - 1) {
-                        var lastAmt = Math.max(0, remainingPending - allocated_2);
-                        p.amount = lastAmt.toFixed(2);
-                    }
-                    else {
-                        var ratio = 0;
-                        if (sumPendingPcts_1 > 0) {
-                            ratio = (parseFloat(p.percent) || 0) / sumPendingPcts_1;
-                        }
-                        else if (sumPendingAmounts_1 > 0) {
-                            ratio = (parseFloat(p.amount) || 0) / sumPendingAmounts_1;
-                        }
-                        else {
-                            ratio = 1 / pendingIndices.length;
-                        }
-                        var amt = Math.max(0, remainingPending * ratio);
-                        p.amount = amt.toFixed(2);
-                        allocated_2 += amt;
-                    }
-                    p.percent = total > 0 ? parseFloat(((parseFloat(p.amount) / total) * 100).toFixed(2)) : 0;
-                });
-            }
-        }
+
         if (pendingIndices.length > 0 && total > 0) {
             var currentSum = planCopy.reduce(function (acc, p) { return acc + (parseFloat(p.amount) || 0); }, 0);
             var centDiff = total - currentSum;
@@ -7274,6 +7256,11 @@ var App = function () {
                 concept.includes("presupuesto");
             var amountMatchesBudget = normalizedBudgetTotal > 0 &&
                 (Math.abs(price - normalizedBudgetTotal) < 0.01 || Math.abs(total - normalizedBudgetTotal) < 0.01);
+            // Una línea real de habitación (p. ej. 1 hab. x 1 noche cuyo importe coincide con el total)
+            // nunca es una línea resumen del presupuesto: quitarla dejaría la proforma vacía.
+            var looksLikeRealRoomLine = !looksLikeGenericConcept && (item.isAccommodation === true || /hab|doble|individual|triple|cu[aá]druple|suite|dbl|dui|twin|junior/.test(concept));
+            if (looksLikeRealRoomLine)
+                return false;
             return (looksLikeGenericConcept || amountMatchesBudget) && qty === 1 && amountMatchesBudget;
         };
         var budgetTotalForLineFilter = group.totalRevenue || baseRecord["Importe(*)"] || proformaData["Importe(*)"];
@@ -7287,6 +7274,10 @@ var App = function () {
                 }
                 return true;
             });
+            // Si el filtro de líneas resumen dejara la ficha sin ninguna línea, se conservan las originales.
+            if (roomList.length === 0 && removedSummaryLines.length > 0) {
+                roomList = removedSummaryLines.splice(0, removedSummaryLines.length);
+            }
             rawRoomingLines.push.apply(rawRoomingLines, __spreadArray([], __read(roomList), false));
         }
         else {
