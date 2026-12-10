@@ -8439,6 +8439,7 @@ var App = function App() {
               return "";
             }() : ""; // Aseguramos que los campos requeridos estén presentes
             finalData = _objectSpread(_objectSpread({}, aiReviewData), {}, {
+                contractClauseVersion: window.NexusContractClauses.version,
               "Segment.": aiReviewData["Nombre del Grupo"] || "GRUPOS",
               "Importe(*)": aiReviewData["Importe(*)"] || "0",
               "Com_Vencimiento_Rel": aiReviewData["Com_Vencimiento_Rel"] || releaseDate,

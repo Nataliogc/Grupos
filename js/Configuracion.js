@@ -20,47 +20,8 @@ function _unsupportedIterableToArray(r, a) { if (r) { if ("string" == typeof r) 
 function _arrayLikeToArray(r, a) { (null == a || a > r.length) && (a = r.length); for (var e = 0, n = Array(a); e < a; e++) n[e] = r[e]; return n; }
 function _iterableToArrayLimit(r, l) { var t = null == r ? null : "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"]; if (null != t) { var e, n, i, u, a = [], f = !0, o = !1; try { if (i = (t = t.call(r)).next, 0 === l) { if (Object(t) !== t) return; f = !1; } else for (; !(f = (e = i.call(t)).done) && (a.push(e.value), a.length !== l); f = !0); } catch (r) { o = !0, n = r; } finally { try { if (!f && null != t.return && (u = t.return(), Object(u) !== u)) return; } finally { if (o) throw n; } } return a; } }
 function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
-var BUDGET_MODEL_TEMPLATES = [{
-  "title": "Validez de la oferta",
-  "body": "Cotización válida durante 7 días naturales desde la fecha de envío. Transcurrido este plazo, tarifas y disponibilidad deberán ser revisadas."
-}, {
-  "title": "Disponibilidad y bloqueo",
-  "body": "La disponibilidad indicada no supone reserva en firme. Las habitaciones solo quedarán bloqueadas mediante confirmación expresa por escrito del hotel."
-}, {
-  "title": "Condiciones comerciales",
-  "body": "Tarifas especiales aplicables exclusivamente a este grupo y no acumulables a otras ofertas, descuentos o comisiones, salvo acuerdo por escrito. Gratuidad: 1 habitación individual por cada 25 personas de pago."
-}, {
-  "title": "Modificaciones",
-  "body": "Cualquier cambio en fechas, número de habitaciones, régimen o servicios podrá implicar una revisión de tarifas, disponibilidad y condiciones."
-}, {
-  "title": "Confirmación definitiva",
-  "body": "Las condiciones de pago, release y plazos operativos indicadas en esta propuesta son las que se aplicarán a la reserva. Las condiciones de cancelación, no show y modificaciones se detallarán en la confirmación definitiva."
-}];
-var CONF_MODEL_TEMPLATES = [{
-  "title": "Confirmación del grupo",
-  "body": "La reserva del grupo quedará confirmada una vez aceptada la propuesta por escrito y cumplidas las condiciones de confirmación establecidas por el hotel. Para mantener la reserva deberán respetarse los plazos de pago, condiciones de cancelación, fecha de release, envío de rooming list, confirmación de menús y demás condiciones recogidas en la presente propuesta."
-}, {
-  "title": "Depósito, pagos y release",
-  "body": "Para garantizar la reserva, el cliente deberá realizar los pagos en los importes y fechas límite indicados en el apartado Condiciones de pago. La **fecha de release coincide con la del depósito**: en ella el cliente confirma el **número definitivo de habitaciones** y abona el depósito sobre esas habitaciones; las habitaciones no confirmadas se liberan **sin gastos**. Las fechas concretas de cada grupo o estancia figuran en Release y plazos operativos."
-}, {
-  "title": "Cancelaciones parciales o totales",
-  "body": "Cualquier cancelación, ya sea total o parcial, deberá comunicarse siempre **por escrito**. Se aplicarán las siguientes penalizaciones: - **Hasta la fecha de release:** sin gastos. En esa fecha, que coincide con la del depósito, se confirma el número definitivo de habitaciones y se liberan las no confirmadas. - **Desde la fecha de release hasta 15 días antes de la llegada:** pérdida de las cantidades entregadas a cuenta. - **De 14 a 8 días antes de la llegada:** 75 % de gastos sobre el importe de los servicios cancelados. - **Con 7 días o menos de antelación:** 100 % de gastos sobre el importe de los servicios cancelados. Estas condiciones serán aplicables tanto a la cancelación total del grupo como a reducciones parciales de habitaciones, regímenes o servicios previamente confirmados."
-}, {
-  "title": "Carácter no reembolsable de los pagos",
-  "body": "Todas las cantidades entregadas a cuenta (**depósito y pagos posteriores**) tienen carácter de garantía y **no serán reembolsables** en caso de cancelación total o parcial, cualquiera que sea la fecha en que se produzca. Dichas cantidades se aplicarán a las penalizaciones que correspondan según la cláusula de cancelaciones; **en ningún caso se devolverán importes ya abonados**."
-}, {
-  "title": "Reducción de habitaciones, no shows y salidas anticipadas",
-  "body": "Cualquier reducción del número de habitaciones deberá solicitarse **por escrito** y quedará sujeta a las condiciones de cancelación indicadas anteriormente. Las habitaciones canceladas dentro de los **7 días anteriores a la llegada** se facturarán al **100 % de la estancia confirmada**. Los **no shows** y las **salidas anticipadas** se facturarán igualmente al **100 % de la estancia y servicios previamente confirmados**, salvo acuerdo expreso y por escrito por parte del hotel."
-}, {
-  "title": "Rooming list y confirmación de menús",
-  "body": "La **rooming list definitiva** deberá enviarse al hotel como mínimo **7 días antes de la llegada**, incluyendo los nombres de los huéspedes, distribución de habitaciones y cualquier información necesaria para la correcta gestión del grupo. En caso de tener contratado régimen de **media pensión, pensión completa o servicios de restauración**, deberá confirmarse un **menú único para todo el grupo y para cada servicio contratado**, como mínimo **7 días antes de la llegada**. Las alergias, intolerancias alimentarias o necesidades dietéticas especiales deberán comunicarse igualmente dentro de dicho plazo."
-}, {
-  "title": "Modificaciones del grupo",
-  "body": "Cualquier modificación relativa a habitaciones, fechas, nombres de huéspedes, régimen contratado, menús, horarios, salas o servicios adicionales deberá solicitarse **por escrito**. Las modificaciones quedarán sujetas a disponibilidad, operativa del hotel y aceptación expresa por parte del establecimiento. El hotel no podrá garantizar cambios solicitados fuera de los plazos establecidos."
-}, {
-  "title": "Incumplimiento de condiciones",
-  "body": "El incumplimiento de los plazos de pago, condiciones de cancelación, envío de rooming list, confirmación de menús o cualquier otra condición pactada podrá dar lugar a la revisión de los servicios contratados y, en su caso, a la cancelación de la reserva. Cualquier excepción a estas condiciones deberá constar expresamente **por escrito y ser aceptada por ambas partes**."
-}];
+var BUDGET_MODEL_TEMPLATES = window.NexusContractClauses.clausesForPhase("budget");
+var CONF_MODEL_TEMPLATES = window.NexusContractClauses.clausesForPhase("confirmation");
 var OLD_CANCEL_TEXT = 'Una vez superada la fecha de release, se aplicarán las siguientes penalizaciones sobre el importe de los servicios cancelados: - **De 14 a 8 días antes de la llegada:** 75 % de gastos.';
 var NEW_CANCEL_TEXT = 'Se aplicarán las siguientes penalizaciones: - **Hasta la fecha de release:** sin gastos. En esa fecha, que coincide con la del depósito, se confirma el número definitivo de habitaciones y se liberan las no confirmadas. - **Desde la fecha de release hasta 15 días antes de la llegada:** pérdida de las cantidades entregadas a cuenta. - **De 14 a 8 días antes de la llegada:** 75 % de gastos sobre el importe de los servicios cancelados.';
 
@@ -348,7 +309,7 @@ var App = function App() {
             });
             if (!hasNoRefund) {
               var nr = CONF_MODEL_TEMPLATES.find(function (c) {
-                return c.title === "Carácter no reembolsable de los pagos";
+                return c.title === "Aplicación de los pagos a cuenta";
               });
               var cancelIdx = list.findIndex(function (c) {
                 return /cancelaci/i.test((c === null || c === void 0 ? void 0 : c.title) || '');

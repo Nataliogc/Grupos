@@ -9116,6 +9116,8 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
             ...aiReviewData,
 
+            contractClauseVersion: window.NexusContractClauses.version,
+
             "Segment.": aiReviewData["Nombre del Grupo"] || "GRUPOS",
 
             "Importe(*)": aiReviewData["Importe(*)"] || "0",

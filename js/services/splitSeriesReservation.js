@@ -140,7 +140,7 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
   }
 
   // Whitelist of fields to copy explicitly to prevent dirty properties cloning
-  var COPY_WHITELIST = ["Com_Nombre_Contacto", "Com_Email_Contacto", "Com_Telefono_Contacto", "Com_Notas", "Empresa/Agencia", "Régimen", "Segment.", "Hotel_Asignado", "Hotel", "Fiscal_RazonSocial", "Fiscal_CIF", "Fiscal_Direccion", "Fiscal_CP", "Fiscal_Poblacion", "ratesOnlyGrid", "Com_Comercial", "Com_Vencimiento_Rel", "hiddenGridCols", "hiddenGridRows"];
+  var COPY_WHITELIST = ["Com_Nombre_Contacto", "Com_Email_Contacto", "Com_Telefono_Contacto", "Com_Notas", "Empresa/Agencia", "Régimen", "Segment.", "Hotel_Asignado", "Hotel", "Fiscal_RazonSocial", "Fiscal_CIF", "Fiscal_Direccion", "Fiscal_CP", "Fiscal_Poblacion", "ratesOnlyGrid", "Com_Comercial", "Com_Vencimiento_Rel", "hiddenGridCols", "hiddenGridRows", "contractClauseVersion"];
 
   /**
    * splitAndConfirmMultiSegment: splits a confirmed series into individual reservations

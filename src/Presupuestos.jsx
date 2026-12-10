@@ -2867,6 +2867,7 @@
 
         const reservaId = normalizedFormData.Reserva || `PRES-${Math.floor(100000 + Math.random() * 900000)}`;
         const isNew = !normalizedFormData.uid;
+        if (isNew) normalizedFormData.contractClauseVersion = window.NexusContractClauses.version;
 
         // Release del grupo = el de sus condiciones operativas (en series, el de la primera estancia)
         let releaseDate = "";
@@ -3290,6 +3291,7 @@ ${emailContent}`;
 
         const duplicateData = {
           ...duplicatedBudget,
+          contractClauseVersion: window.NexusContractClauses.version,
           Reserva: newReservaId,
           Hotel_Asignado: targetHotel,
           Hotel: targetHotel,
@@ -6676,7 +6678,10 @@ ${emailContent}`;
           email: hotelCfg.email || hotelDefaults.email || '',
           web: hotelCfg.web || hotelDefaults.web || ''
         };
-        const isConfirmationDoc = docMode === 'confirmacion' && getBudgetLockedDetails(g).isConfirmed;
+        const contractPhase = g.contractClauseVersion ? window.NexusContractClauses.phaseForGroup(g) : null;
+        const isConfirmationDoc = docMode === 'confirmacion' &&
+          (contractPhase ? contractPhase === "confirmation" : getBudgetLockedDetails(g).isConfirmed);
+        const isHoldDoc = docMode === "confirmacion" && contractPhase === "hold";
         const brandHex = g.includeBothHotels ? '#1e293b' : (isCumbria ? '#1e3a8a' : '#9a3412');
         const docHotelLabel = g.includeBothHotels ? 'nuestros hoteles' : hotelName;
         const getBoardFullName = (board) => {
@@ -6700,6 +6705,9 @@ ${emailContent}`;
         const isCustomConf = !!g.hasCustomClausesConf;
 
         const getGeneralClauses = (mode = docMode) => {
+          if (g.contractClauseVersion) return window.NexusContractClauses.clausesForPhase(
+            mode === "confirmacion" ? window.NexusContractClauses.phaseForGroup(g) : "budget"
+          );
           const mKey = mode === 'confirmacion' ? 'confirmationClauses' : 'clauses';
           if (globalConfig && globalConfig[hotelKey] && Array.isArray(globalConfig[hotelKey][mKey]) && globalConfig[hotelKey][mKey].length > 0) return globalConfig[hotelKey][mKey];
           if (globalConfig && globalConfig.common && Array.isArray(globalConfig.common[mKey]) && globalConfig.common[mKey].length > 0) return globalConfig.common[mKey];
@@ -6709,7 +6717,7 @@ ${emailContent}`;
         // Lógica de Fallback Multinivel para Cláusulas
         const getEffectiveClauses = () => {
           const isCustom = docMode === 'confirmacion' ? isCustomConf : isCustomBudget;
-          if (isCustom && Array.isArray(g[groupKey])) {
+          if (!g.contractClauseVersion && isCustom && Array.isArray(g[groupKey])) {
             return g[groupKey];
           }
           return getGeneralClauses(docMode);
@@ -6781,6 +6789,12 @@ ${emailContent}`;
         // Función auxiliar para reemplazo de variables
         const parseClauseVariables = (text, title = "") => {
           if (!text) return "";
+          if (g.contractClauseVersion) return window.NexusContractClauses.resolveReferences(text, {
+            hasPayments: documentPaymentScopes.some(scope => scope.rows.length > 0),
+            credit: window.NexusContractClauses.isCredit(g),
+            hasOperationalTerms: documentPaymentScopes.some(scope => scope.terms),
+            releaseDate: !independentConditions && g.Com_Vencimiento_Rel ? formatDate(g.Com_Vencimiento_Rel) : ""
+          });
           if (/^dep[oó]sito, pagos y release$/i.test(title.trim())) return 'Para garantizar la reserva, el cliente deberá realizar los pagos en los importes y fechas límite indicados en el apartado Condiciones de pago. La **fecha de release coincide con la del depósito**: en ella el cliente confirma el **número definitivo de habitaciones** y abona el depósito sobre esas habitaciones; las habitaciones no confirmadas se liberan **sin gastos**. Las fechas concretas de cada grupo o estancia figuran en Release y plazos operativos.';
           if ((g.operationalTerms || independentConditions) && /^rooming list y confirmación de menús$/i.test(title.trim())) {
             return "La rooming list definitiva, la confirmación de menús y la comunicación de alergias e intolerancias deberán remitirse en las fechas indicadas en Release y plazos operativos.";
@@ -7174,6 +7188,7 @@ ${emailContent}`;
                         <h1 className={`text-xl md:text-2xl print:text-lg font-black uppercase tracking-tighter ${g.includeBothHotels ? 'text-slate-900' : (isCumbria ? 'text-blue-900' : 'text-orange-800')}`}>
                           {isConfirmationDoc
                             ? 'Confirmación de Grupo'
+                            : isHoldDoc ? 'Bloqueo provisional'
                             : (g.includeBothHotels ? 'Propuesta Conjunta de Alojamiento' : 'Propuesta de Alojamiento')}
                         </h1>
                         {g.includeBothHotels && (
@@ -7276,7 +7291,9 @@ ${emailContent}`;
                     )}
 
                     <p className="quote-intro text-xs text-slate-600 leading-relaxed mb-5 print:mb-3">
-                      {isConfirmationDoc ? (
+                      {isHoldDoc ? (
+                        <>Bloqueo provisional para <strong>{g["Nombre del Grupo"]}</strong> en {docHotelLabel}, sujeto a los plazos y condiciones indicados.</>
+                      ) : isConfirmationDoc ? (
                         <>Nos complace confirmar la reserva del grupo <strong className="text-slate-800">{g["Nombre del Grupo"]}</strong> en {docHotelLabel}, en las fechas y condiciones que se detallan a continuación.</>
                       ) : (
                         <>Gracias por su interés en {docHotelLabel}. Le presentamos nuestra propuesta para el grupo <strong className="text-slate-800">{g["Nombre del Grupo"]}</strong>, preparada según las fechas y la distribución solicitadas.</>
@@ -7756,7 +7773,7 @@ ${emailContent}`;
                                       </button>
                                     </>
                                   ) : (
-                                    !isConfirmedBudget && (
+                                    !isConfirmedBudget && !g.contractClauseVersion && (
                                       <button 
                                         onClick={() => {
                                           setTempClauses(JSON.parse(JSON.stringify(effectiveClauses)));
@@ -7855,7 +7872,7 @@ ${emailContent}`;
                                       </button>
                                     </>
                                   ) : (
-                                    !isConfirmedBudget && (
+                                    !isConfirmedBudget && !g.contractClauseVersion && (
                                       <button 
                                         onClick={() => {
                                           setTempClausesConf(JSON.parse(JSON.stringify(effectiveClauses)));

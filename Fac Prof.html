@@ -1054,6 +1054,7 @@
     <!-- Configuración Centralizada -->
     <script src="js/firebase-config.js"></script>
     <!-- Módulos Compartidos -->
+    <script src="js/services/contractClauses.js"></script>
     <script src="js/utils.js"></script>
     <script src="js/gemini.js"></script>
     <script src="js/vendor/firebase-auth-9.22.1-compat.js"></script>
@@ -1424,7 +1425,7 @@
                 }
 
                 
-                if (resetClauses) {
+                if (resetClauses || group.contractClauseVersion) {
                     customFields.confirmationClauses = [];
                 } else {
                     const clauses = currentTemplate === 'confirmacion' ? readGroupClauses() : null;
@@ -2112,7 +2113,7 @@
                     });
                 }
                 const isCreditoGroup = Boolean(group.Es_Credito === true || group.Es_Credito === "true" || group.Com_Es_Credito === true);
-                if (paymentPlan.length === 0 && !isCreditoGroup) {
+                if (paymentPlan.length === 0 && !isCreditoGroup && !group.contractClauseVersion) {
                     const entradaStr = mapping['reserva-entrada'] || today;
                     const [d, m, yRaw] = entradaStr.split(/[-\/]/).map(Number);
                     const fEntrada = (d && m && yRaw) ? new Date(yRaw < 100 ? 2000 + yRaw : yRaw, m - 1, d) : new Date();
@@ -2692,6 +2693,12 @@
                             </div>` : ''}
                             <div>
                                 <div class="flex items-center justify-between mb-2"><h5 class="text-[9.5px] font-black text-slate-400 uppercase tracking-[0.1em]">Plan de Garantía y Pagos</h5><button onclick="addPayment()" class="no-print px-2 py-1 bg-emerald-50 text-emerald-600 rounded-lg text-[8px] font-black uppercase">+ Añadir Anticipo</button></div>
+                                ${groupData.contractClauseVersion && !paymentPlan.length
+                                    ? `<p class="text-[9px] text-slate-600">${window.NexusContractClauses.isCredit(groupData)
+                                        ? "Crédito concedido según las condiciones acordadas por escrito."
+                                        : "Condiciones de pago pendientes de acordar por escrito."}</p>`
+                                    : ""}
+
                                 ${paymentPlan.length === 0 ? `
                                 <div class="p-3.5 mb-4 rounded-xl border border-indigo-100 bg-indigo-50/50 text-center">
                                     <p class="text-[10px] font-black text-indigo-700 uppercase tracking-wider">Condición de Pago: A Crédito</p>
@@ -2812,13 +2819,25 @@
                 
                 const groupObjTemp = JSON.parse(window.NexusSelectedGroupStorage.getItem('selectedGroup') || '{}');
                 const customC = groupObjTemp.ProformaCustomFields?.confirmationClauses;
-                let allC = customC && customC.length > 0 ? customC : (hotelClauses.length > 0 ? hotelClauses : commonClauses);
+                const contract = window.NexusContractClauses;
+                const currentClauses = groupObjTemp.contractClauseVersion;
+                const phase = currentClauses ? contract.phaseForGroup(groupObjTemp) : "confirmation";
+                const phaseLabel = { budget: "Presupuesto", hold: "Bloqueo provisional", confirmation: "Confirmación" }[phase];
+                document.getElementById("doc-type-title").textContent = phaseLabel;
+                let allC = currentClauses ? contract.clausesForPhase(phase)
+                    : (customC && customC.length > 0 ? customC : (hotelClauses.length > 0 ? hotelClauses : commonClauses));
 
                 if (allC.length > 0) {
                     const totalNeto = total - totalComision;
 
                     const parseClauseVariables = (text, title = "") => {
                         if (!text) return "";
+                        if (currentClauses) return contract.resolveReferences(text, {
+                            hasPayments: paymentPlan.length > 0,
+                            credit: contract.isCredit(groupObjTemp),
+                            hasOperationalTerms: Boolean(groupObjTemp.operationalTerms),
+                            releaseDate: groupObjTemp.Com_Vencimiento_Rel
+                        });
                         let parsed = text;
                         
                         const groupObj = JSON.parse(window.NexusSelectedGroupStorage.getItem('selectedGroup') || '{}');
@@ -2909,9 +2928,12 @@
                         <div style="padding-left:32px; padding-top:20px;">
                             <div style="display:flex; align-items:center; gap:16px; margin-bottom:22px;">
                                 <div style="flex:1; height:1px; background:linear-gradient(to right, transparent, #cbd5e1);"></div>
-                                <h4 style="font-size:10px; font-weight:900; letter-spacing:0.42em; text-transform:uppercase; color:#1e293b; white-space:nowrap; margin:0; font-family:'Montserrat',sans-serif;">CLÁUSULAS DE CONFIRMACIÓN</h4>
+                                <h4 style="font-size:10px; font-weight:900; letter-spacing:0.42em; text-transform:uppercase; color:#1e293b; white-space:nowrap; margin:0; font-family:'Montserrat',sans-serif;">CLÁUSULAS · ${phaseLabel.toUpperCase()}</h4>
                                 <div style="flex:1; height:1px; background:linear-gradient(to left, transparent, #cbd5e1);"></div>
                             </div>
+                            ${currentClauses ? contract.operationalSummary(groupObjTemp).map(term =>
+                                `<p style="font-size:9px; margin:0 0 5px;"><strong>${term.label}</strong> · ${term.date}</p>`
+                            ).join("") : ""}
                             <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px 28px;">
                                 ${allC.map((c, i) => {
                                     const accentColor = currentHotel === 'cumbria' ? '#0f172a' : '#2d5a43';
@@ -2919,9 +2941,9 @@
                                     return `<div data-group-clause style="border-left:3px solid ${accentColor}; padding-left:10px; padding-bottom:10px; page-break-inside:avoid; break-inside:avoid; display:block;">
                                         <div style="display:flex; align-items:baseline; gap:6px; padding-bottom:5px; margin-bottom:5px; border-bottom:1px solid #f1f5f9;">
                                             <span style="font-size:14px; font-weight:900; color:${numColor}; line-height:1; font-family:'Courier Prime',monospace; flex-shrink:0; -webkit-print-color-adjust:exact; print-color-adjust:exact;">${String(i + 1).padStart(2, '0')}</span>
-                                            <p class="editable-clause" contenteditable="true" style="font-size:8px; font-weight:800; text-transform:uppercase; color:${accentColor}; letter-spacing:0.12em; margin:0; line-height:1.3; font-family:'Montserrat',sans-serif;">${c.title}</p>
+                                            <p class="editable-clause" contenteditable="${!currentClauses}" style="font-size:8px; font-weight:800; text-transform:uppercase; color:${accentColor}; letter-spacing:0.12em; margin:0; line-height:1.3; font-family:'Montserrat',sans-serif;">${c.title}</p>
                                         </div>
-                                        <p class="clause-body editable-clause" contenteditable="true" style="font-size:8.5px; font-weight:500; margin:0; color:#475569; text-align:justify; hyphens:auto; line-height:1.55; font-family:'Montserrat',sans-serif;">
+                                        <p class="clause-body editable-clause" contenteditable="${!currentClauses}" style="font-size:8.5px; font-weight:500; margin:0; color:#475569; text-align:justify; hyphens:auto; line-height:1.55; font-family:'Montserrat',sans-serif;">
                                             ${parseBold(parseClauseVariables(c.body || "", c.title))}
                                         </p>
                                     </div>`;

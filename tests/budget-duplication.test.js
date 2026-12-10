@@ -21,6 +21,7 @@ test('duplication recalculates the destination hotel before calculating and pers
   const handler = source.slice(source.indexOf('      const duplicateBudget ='), source.indexOf('      const duplicateBudgetToOtherHotel ='));
   let stored, form;
   const ctx = {
+    window: { NexusContractClauses: require('../js/services/contractClauses.js') },
     normalizeGroupData: value => value, groups: [], getAlternateHotel: () => 'Cumbria Spa&Hotel',
     repriceBudgetForHotel: value => ({ ...value, ratesOnlyGrid: { HD: { DOBLE: 73.5 } } }),
     calculateTotal: value => value.ratesOnlyGrid.HD.DOBLE,
@@ -34,6 +35,7 @@ test('duplication recalculates the destination hotel before calculating and pers
   assert.equal(stored.ratesOnlyGrid.HD.DOBLE, 73.5);
   assert.equal(stored['Importe(*)'], '73.5');
   assert.equal(stored.Hotel_Asignado, 'Cumbria Spa&Hotel');
+  assert.equal(stored.contractClauseVersion, ctx.window.NexusContractClauses.version);
   assert.equal(form.isReadOnly, undefined);
   assert.equal(stored.Presupuesto_Origen, 'PRES-654321');
 });
