@@ -98,6 +98,19 @@
     .nx-label { display:block; font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:.04em; margin-bottom:4px; }
     .nx-ficha input:focus-visible, .nx-ficha select:focus-visible, .nx-ficha textarea:focus-visible { outline:none; }
     .nx-ficha table th { white-space:nowrap; }
+    /* Plazos de pago: tabla compacta (cabeceras solo en la primera fila) */
+    .nx-pay { border:1px solid rgb(226 232 240); border-radius:12px; overflow:hidden; }
+    .nx-pay-row { padding:8px 10px; background:#fff; }
+    .nx-pay-row:nth-child(odd) { background:rgb(248 250 252); }
+    .nx-pay-row + .nx-pay-row { border-top:1px solid rgb(241 245 249); }
+    .nx-pay > :not(.nx-pay-row) { padding:8px 10px; border-top:1px solid rgb(241 245 249); background:#fff; }
+    @media (min-width:1024px) {
+      .nx-pay-row:not(:first-child) > div > label { display:none; }
+      .nx-pay-row:not(:first-child) > label.space-y-1 { font-size:0; }
+      .nx-pay-row:not(:first-child) > label.space-y-1 > input { font-size:10px; }
+      .nx-pay-row:not(:first-child) > div.space-y-1, .nx-pay-row:not(:first-child) > label.space-y-1 { margin-top:0; }
+    }
+    .nx-ficha input[type=number]::-webkit-inner-spin-button { opacity:.4; }
     @media (max-width: 640px) { .nx-card { padding:14px; border-radius:14px; } }
 
     /* Smooth transitions on interactive elements */
@@ -439,8 +452,8 @@
 
 </script>
   <script src="js/agencyCommissionService.js?v=1"></script>
-  <script src="js/incentives-core.js?v=2.5.221"></script>
-  <script src="js/Presupuestos.js?v=2.5.221"></script>
+  <script src="js/incentives-core.js?v=2.5.222"></script>
+  <script src="js/Presupuestos.js?v=2.5.222"></script>
 </body>
 
 </html>

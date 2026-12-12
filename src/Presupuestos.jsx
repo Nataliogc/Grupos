@@ -4394,11 +4394,11 @@ ${emailContent}`;
                 )}
                 {/* FILA 3: ESTANCIA Y FECHAS (Compacta, proporcionada y agrupada) */}
                 {!formData.isMultiSegment ? (
-                  <div className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-3 mt-1">
-                    <div className="flex flex-wrap items-center gap-3">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 rounded-xl bg-gradient-to-r from-indigo-50/70 to-slate-50/40 border border-indigo-100/70 p-3">
+                    <div className="contents">
                       {/* Fecha Entrada */}
-                      <div className="flex items-center gap-1.5">
-                        <label className="text-[10px] font-black text-slate-500 uppercase tracking-tight shrink-0">Entrada:</label>
+                      <div className="flex flex-col gap-1 min-w-0">
+                        <label className="nx-label !mb-0">Entrada</label>
                         <input 
                           type="date" 
                           value={toInputDate(formData.Entrada)} 
@@ -4411,13 +4411,13 @@ ${emailContent}`;
                               setFormData(prev => ({ ...prev, Salida: addStayDays(prev.Entrada, 1), DateRanges_JSON: [] }));
                             }
                           }}
-                          className="bg-white border border-slate-200 focus:border-indigo-500 rounded-lg px-2.5 py-1 text-xs font-bold text-slate-800 outline-none shadow-2xs w-[145px]"
+                          className="bg-white border border-slate-200 focus:border-indigo-500 rounded-lg px-3 py-2 text-sm font-bold text-slate-800 outline-none shadow-2xs w-full"
                         />
                       </div>
                       {/* Días / Noches */}
-                      <div className="flex items-center gap-1.5">
-                        <label className="text-[10px] font-black text-slate-500 uppercase tracking-tight shrink-0">Noches:</label>
-                        <div className="relative">
+                      <div className="flex flex-col gap-1 min-w-0">
+                        <label className="nx-label !mb-0">Noches</label>
+                        <div className="relative w-full">
                           <input 
                             type="number" 
                             min="1"
@@ -4430,15 +4430,15 @@ ${emailContent}`;
                               const newOut = addStayDays(inDate, days);
                               setFormData({ ...formData, Entrada: inDate, Salida: newOut, DateRanges_JSON: [] });
                             }}
-                            className="bg-white border border-slate-200 focus:border-indigo-500 rounded-lg px-3 py-1 text-xs font-black text-slate-800 text-center outline-none shadow-2xs w-24"
+                            className="bg-white border border-slate-200 focus:border-indigo-500 rounded-lg px-3 py-2 text-sm font-black text-slate-800 text-center outline-none shadow-2xs w-full"
                             placeholder="1"
                             title="Número de noches de estancia"
                           />
                         </div>
                       </div>
                       {/* Fecha Salida */}
-                      <div className="flex items-center gap-1.5">
-                        <label className="text-[10px] font-black text-slate-500 uppercase tracking-tight shrink-0">Salida:</label>
+                      <div className="flex flex-col gap-1 min-w-0">
+                        <label className="nx-label !mb-0">Salida</label>
                         <input 
                           type="date" 
                           value={toInputDate(formData.Salida)} 
@@ -4449,13 +4449,13 @@ ${emailContent}`;
                               setFormData(prev => ({ ...prev, Salida: addStayDays(prev.Entrada, 1), DateRanges_JSON: [] }));
                             }
                           }}
-                          className="bg-white border border-slate-200 focus:border-indigo-500 rounded-lg px-2.5 py-1 text-xs font-bold text-slate-800 outline-none shadow-2xs w-[145px]"
+                          className="bg-white border border-slate-200 focus:border-indigo-500 rounded-lg px-3 py-2 text-sm font-bold text-slate-800 outline-none shadow-2xs w-full"
                         />
                       </div>
                       {/* Pax Estimados */}
-                      <div className="flex items-center gap-1.5">
-                        <label className="text-[10px] font-black text-slate-500 uppercase tracking-tight shrink-0">Pax:</label>
-                        <div className="relative">
+                      <div className="flex flex-col gap-1 min-w-0">
+                        <label className="nx-label !mb-0">Pax</label>
+                        <div className="relative w-full">
                           <input 
                             type="number" 
                             min="0"
@@ -4463,7 +4463,7 @@ ${emailContent}`;
                             onChange={e => setFormData({ ...formData, "Pax.": e.target.value === '' ? '' : Number(e.target.value) })}
                             disabled={!formData.isRatesOnly}
                             placeholder={!formData.isRatesOnly ? "Auto" : "0"}
-                            className="bg-white border border-slate-200 focus:border-indigo-500 rounded-lg px-3 py-1 text-xs font-black text-slate-800 text-center outline-none shadow-2xs w-24 disabled:opacity-60 disabled:bg-slate-100"
+                            className="bg-white border border-slate-200 focus:border-indigo-500 rounded-lg px-3 py-2 text-sm font-black text-slate-800 text-center outline-none shadow-2xs w-full disabled:opacity-60 disabled:bg-slate-100"
                             title={!formData.isRatesOnly ? "Calculado automáticamente por el cupo de habitaciones" : "Pax manual"}
                           />
                         </div>
@@ -4824,9 +4824,7 @@ ${emailContent}`;
                     </div>
                   </div>
                 )}
-              </div>
-
-              <div className="nx-card !py-2.5 flex flex-wrap items-center gap-x-6 gap-y-2">
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-slate-100 pt-3">
                 <div className="flex items-center gap-3">
                 <span className="nx-label !mb-0">Modo de cotización</span>
                       {/* Selector visible en ambos modos de cotización */}
@@ -4858,6 +4856,7 @@ ${emailContent}`;
                     }} />
                   Incluir nota en la oferta: estancia mínima de {getCurrentStayDates(formData).length} noches (tarifa media)
                 </label>
+              </div>
               </div>
 
               {!formData.isRatesOnly && stayDates.length > 0 && (() => {
@@ -4913,30 +4912,52 @@ ${emailContent}`;
                           <p className="text-[10px] text-slate-400 font-medium mt-0.5">Indica el número de habitaciones previstas por categoría</p>
                         </div>
                       </div>
+                      {(() => {
+                        const rooms = currentRooms.reduce((sum, type) => sum + (Number(formData.roomCounts?.[type]) || 0), 0);
+                        const pax = currentRooms.reduce((sum, type) => sum + (Number(formData.roomCounts?.[type]) || 0) * (PAX_PER_ROOM[type] || 2), 0);
+                        return rooms > 0 && (
+                          <div className="flex items-center gap-2 text-[11px] font-bold">
+                            <span className="rounded-lg bg-indigo-600 px-2.5 py-1 text-white">{rooms} hab.</span>
+                            <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-slate-600">{pax} pax</span>
+                          </div>
+                        );
+                      })()}
 
 
                     </div>
 
                     {/* Casillas compactas y proporcionadas de tipologías de habitación */}
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 gap-2.5">
-                      {currentRooms.map(type => (
-                        <div key={type} className="bg-slate-50/80 hover:bg-white p-2.5 rounded-xl border border-slate-200/80 hover:border-indigo-300 transition-all shadow-2xs flex flex-col justify-between gap-1.5 group">
-                          <label className="text-[10px] font-bold text-slate-600 uppercase tracking-tight block truncate" title={type}>
-                            {type}
-                          </label>
-                          <div className="flex items-center justify-between gap-1.5 bg-white rounded-lg border border-slate-200 px-2 py-1 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-400">
-                            <input 
-                              type="number" 
+                    <div className="grid gap-2.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))' }}>
+                      {currentRooms.map(type => {
+                        const count = Number(formData.roomCounts?.[type]) || 0;
+                        return (
+                        <div key={type} className={`p-2.5 rounded-xl border transition-all flex flex-col gap-2 ${count > 0 ? 'bg-indigo-50/70 border-indigo-200 shadow-sm' : 'bg-slate-50/70 border-slate-200/80 hover:border-indigo-200'}`}>
+                          <div className="flex items-center justify-between gap-2">
+                            <label className={`text-[10px] font-bold uppercase tracking-tight truncate ${count > 0 ? 'text-indigo-800' : 'text-slate-600'}`} title={type}>{type}</label>
+                            <span className="text-[9px] font-bold text-slate-400 shrink-0">{PAX_PER_ROOM[type] || 2} pax</span>
+                          </div>
+                          <div className="flex items-center bg-white rounded-lg border border-slate-200 overflow-hidden focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-400">
+                            <button type="button" tabIndex="-1" aria-label={`Quitar una ${type}`} onClick={() => handleRoomCountChange(type, String(Math.max(0, count - 1)))}
+                              className="w-8 h-8 shrink-0 text-slate-400 hover:bg-slate-50 hover:text-indigo-600 disabled:opacity-30" disabled={count === 0}>
+                              <i className="fas fa-minus text-[9px]"></i>
+                            </button>
+                            <input
+                              type="number"
                               min="0"
-                              value={formData.roomCounts?.[type] || ''} 
+                              value={formData.roomCounts?.[type] || ''}
                               onChange={e => handleRoomCountChange(type, e.target.value)}
                               placeholder="0"
-                              className="w-full bg-transparent text-xs font-black text-slate-800 outline-none text-center tabular-nums"
+                              aria-label={`Habitaciones ${type}`}
+                              className="w-full min-w-0 bg-transparent text-sm font-black text-slate-800 outline-none text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
                             />
-                            <span className="text-[9px] font-bold text-slate-400 uppercase pointer-events-none shrink-0">hab</span>
+                            <button type="button" tabIndex="-1" aria-label={`Añadir una ${type}`} onClick={() => handleRoomCountChange(type, String(count + 1))}
+                              className="w-8 h-8 shrink-0 text-slate-400 hover:bg-slate-50 hover:text-indigo-600">
+                              <i className="fas fa-plus text-[9px]"></i>
+                            </button>
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -4983,7 +5004,7 @@ ${emailContent}`;
                   {/* Bloque 3: Tarifas Detalladas (si hay fechas) */}
                   {stayDates.length > 0 && (
                     <div className="nx-card space-y-5 animate-slide-up">
-                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                         <div className="flex items-center gap-3">
                           <div className="nx-card-icon bg-indigo-50 text-indigo-500">
                             <i className="fas fa-calendar-day text-[10px]"></i>
@@ -6052,11 +6073,12 @@ ${emailContent}`;
               <div className="min-w-0 space-y-3">
               <div className="nx-card space-y-4">
                 <div className="nx-card-head"><div className="nx-card-icon bg-violet-50 text-violet-600"><i className="fas fa-percent"></i></div><h3 className="nx-card-title">4. Comisión de agencia</h3></div>
-                <label className="block text-xs font-bold text-slate-500">
-                  Comisión (%)
+                <label className="flex items-center gap-3 text-xs font-bold text-slate-500">
+                  Comisión
                   <input type="number" min="0" max="100" step="0.1" value={formData.agencyCommissionPercent || ''}
                     onChange={e => setFormData({ ...formData, agencyCommissionPercent: e.target.value === '' ? '' : Math.max(0, Math.min(100, Number(e.target.value) || 0)) })}
-                    className="mt-2 w-full p-3 bg-slate-50 border border-slate-100 rounded-xl text-indigo-600" placeholder="0" />
+                    className="w-24 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-black text-indigo-600 text-right outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500" placeholder="0" />
+                  <span className="-ml-1 text-sm font-black text-slate-400">%</span>
                 </label>
                 <label className="flex items-center gap-2 text-xs font-bold text-slate-600">
                   <input type="checkbox" checked={formData.agencyIsClient !== false}
@@ -6064,10 +6086,10 @@ ${emailContent}`;
                   La agencia es el cliente y paga el presupuesto
                 </label>
                 <div className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Servicios sujetos a comisión</div>
-                <div className="flex flex-wrap gap-3">
+                <div className="flex flex-wrap gap-1.5">
                   {['Alojamiento', 'Desayuno', 'Almuerzo', 'Cena', 'Salas', 'Spa', 'Otros servicios'].map(service => (
-                    <label key={service} className="flex items-center gap-2 text-xs font-bold text-slate-600">
-                      <input type="checkbox" checked={(formData.agencyCommissionServices || []).includes(service)}
+                    <label key={service} className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-bold cursor-pointer transition-all ${(formData.agencyCommissionServices || []).includes(service) ? 'bg-indigo-50 border-indigo-300 text-indigo-800' : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300'}`}>
+                      <input type="checkbox" className="accent-indigo-600" checked={(formData.agencyCommissionServices || []).includes(service)}
                         onChange={e => setFormData(prev => ({ ...prev, agencyCommissionServices: e.target.checked
                           ? [...(prev.agencyCommissionServices || []), service]
                           : (prev.agencyCommissionServices || []).filter(item => item !== service) }))} />
@@ -6238,7 +6260,7 @@ ${emailContent}`;
                   return (
                     <fieldset disabled={lockedPlan} key={scope.key || "joint"} className="space-y-4">
                       {scope.label && <h4 className="text-xs font-black text-indigo-800">{scope.label} · {formatDate(data.Entrada)} · {formatNum(total)} €</h4>}
-                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                         <div className="flex items-center gap-3">
                           <div className="nx-card-icon bg-indigo-50 text-indigo-500">
                             <i className="fas fa-credit-card text-[10px]"></i>
@@ -6295,9 +6317,9 @@ ${emailContent}`;
                           Crear condiciones de pago
                         </button>
                       ) : (
-                        <div className="space-y-3">
+                        <div className="nx-pay">
                           {plan.map((row, idx) => (
-                            <div key={row.id || idx} className="grid grid-cols-1 lg:grid-cols-[1.5fr_60px_90px_70px_135px_1.2fr_90px_36px] gap-2 items-end bg-slate-50 p-3 rounded-xl border border-slate-100">
+                            <div key={row.id || idx} className="grid grid-cols-1 lg:grid-cols-[1.5fr_60px_90px_70px_135px_1.2fr_90px_36px] gap-2 items-end nx-pay-row">
                               <div className="space-y-1">
                                 <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Concepto</label>
                                 <input type="text" value={row.label || ""} onChange={e => updateRow(idx, "label", e.target.value)} className="w-full bg-white border border-slate-200 rounded-lg px-2 py-2 text-[10px] font-bold text-slate-700 outline-none focus:border-indigo-400" />
@@ -6371,7 +6393,7 @@ ${emailContent}`;
 
               {/* Bloque 4.5: Otros Cargos / Extras y Suplementos Detallados */}
               <div className="nx-card space-y-4">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <div className="nx-card-icon bg-teal-50 text-teal-600">
                       <i className="fas fa-plus-circle text-xs"></i>
@@ -6874,6 +6896,81 @@ ${emailContent}`;
         }
       };
 
+      // ─── Conexión de PRUEBAS con el PMS (Nexo Hotel) ─────────────────────────
+      // Envía las habitaciones del presupuesto al PMS local. Sin coste de Firebase:
+      // la dirección y el token se guardan solo en este navegador.
+      const PMS_TEST_KEY = 'nexusPmsTest';
+      const buildPmsLines = (group) => {
+        const nightly = buildRoomingList(group, group.RoomingList_JSON || '[]').filter(item => !item.isService && Number(item.qty) > 0);
+        const nextDay = date => { const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() + 1); return toInputDate(d); };
+        const buckets = {};
+        nightly.forEach(item => {
+          const key = [item.type, item.regime, Number(item.price) || 0].join('|');
+          (buckets[key] = buckets[key] || {})[toInputDate(item.dateIn)] = Number(item.qty) || 0;
+        });
+        const lines = {};
+        Object.entries(buckets).forEach(([key, byDate]) => {
+          const [type, regime, price] = key.split('|');
+          let open = [];
+          const close = slot => {
+            const k = [type, regime, price, slot.in, slot.out].join('|');
+            lines[k] = lines[k] || { type, board: regime, rate: Number(price), arrival: slot.in, departure: slot.out, rooms: 0, pax: PAX_PER_ROOM[type] || 2 };
+            lines[k].rooms++;
+          };
+          let prev = null;
+          Object.keys(byDate).sort().forEach(date => {
+            if (prev && nextDay(prev) !== date) { open.forEach(close); open = []; }
+            const qty = byDate[date];
+            open.slice(qty).forEach(close);
+            open = open.slice(0, qty);
+            while (open.length < qty) open.push({ in: date, out: null });
+            open.forEach(slot => { slot.out = nextDay(date); });
+            prev = date;
+          });
+          open.forEach(close);
+        });
+        return Object.values(lines).sort((a, b) => a.arrival.localeCompare(b.arrival) || a.type.localeCompare(b.type));
+      };
+      const sendToPmsTest = async (group) => {
+        let cfg = {};
+        try { cfg = JSON.parse(localStorage.getItem(PMS_TEST_KEY) || '{}'); } catch (e) { cfg = {}; }
+        if (!cfg.url || !cfg.token) {
+          const url = window.prompt('Dirección del PMS de pruebas:', cfg.url || 'http://localhost:3100');
+          if (!url) return;
+          const token = window.prompt('Token de Nexus (aparece en la ventana de "iniciar-pruebas-nexus.bat"):', '');
+          if (!token) return;
+          cfg = { url: url.trim().replace(/\/+$/, ''), token: token.trim() };
+          try { localStorage.setItem(PMS_TEST_KEY, JSON.stringify(cfg)); } catch (e) { /* sin almacenamiento */ }
+        }
+        const lines = buildPmsLines(group);
+        if (!lines.length) { alert('Este presupuesto no tiene habitaciones con fechas para enviar al PMS.'); return; }
+        const estado = String(group.Estado || '').toUpperCase();
+        const payload = {
+          budgetId: group.uid || group.id, hotel: group.Hotel_Asignado || group.Hotel || '', name: group['Nombre del Grupo'] || '',
+          agency: group['Empresa/Agencia'] || '', board: group['Régimen'] || '',
+          status: /ANUL|CANCEL/.test(estado) ? 'cancelado' : /CONFIRM/.test(estado) ? 'confirmado' : 'tentativo',
+          contact: { name: group.Com_Nombre_Contacto || '', email: group.Com_Email_Contacto || '', phone: group.Com_Telefono_Contacto || '' },
+          lines
+        };
+        const resumen = lines.map(l => `· ${l.rooms} × ${l.type} (${l.board}) ${formatDate(l.arrival)} → ${formatDate(l.departure)} a ${l.rate} €`).join('\n');
+        if (!window.confirm(`PRUEBAS · Enviar al PMS (${cfg.url})\n\n${resumen}\n\nSe crea o actualiza el bloqueo del grupo. ¿Continuar?`)) return;
+        try {
+          const response = await fetch(cfg.url + '/api/nexus/sync', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cfg.token }, body: JSON.stringify(payload)
+          });
+          const data = await response.json().catch(() => ({}));
+          if (response.status === 401) { localStorage.removeItem(PMS_TEST_KEY); throw new Error('El token no es válido. Vuelve a pulsar el botón e introdúcelo de nuevo.'); }
+          if (!response.ok) throw new Error(data.error || ('Error ' + response.status));
+          const grupos = (data.groups || []).map(x => `· Grupo ${x.id}: ${x.rooms} × ${x.type} — ${x.created} reservas creadas`).join('\n');
+          alert(`PMS de pruebas actualizado (${data.hotel})\n\n${grupos}${data.warnings?.length ? '\n\nAvisos:\n' + data.warnings.map(w => '· ' + w).join('\n') : ''}`);
+        } catch (error) {
+          const offline = error instanceof TypeError;
+          alert('No se pudo enviar al PMS de pruebas.\n\n' + (offline
+            ? 'Comprueba que "iniciar-pruebas-nexus.bat" está abierto en este PC y que el navegador permite el acceso a la red local.'
+            : error.message));
+        }
+      };
+
   const renderDetail = () => {
         if (!selectedGroup) return null;
         const g = normalizeGroupData(selectedGroup);
@@ -7219,6 +7316,16 @@ ${emailContent}`;
                   </div>
                 )}
 
+                {g.uid && (
+                  <button
+                    type="button"
+                    onClick={() => sendToPmsTest(g)}
+                    className="flex-1 md:flex-none px-5 py-3 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all active:scale-95 shadow-sm flex items-center justify-center gap-2"
+                    title="Modo de pruebas: crea o actualiza el bloqueo del grupo en el PMS local (Nexo Hotel)"
+                  >
+                    <i className="fas fa-plug"></i> Enviar al PMS <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[8px] text-slate-900">Pruebas</span>
+                  </button>
+                )}
                 {isConfirmedBudget ? (
                   <button 
                     onClick={() => duplicateBudget(g, false)}
