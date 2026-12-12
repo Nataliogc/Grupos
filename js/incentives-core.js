@@ -148,7 +148,32 @@
     ];
   }
 
-  const api = { columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups, matchesAgreement, normalizeName, roomTypes, boards, tariffDetails, tariffCode, tariffDescription, agreementText };
+  function parseSeriesDates(text, convertDate) {
+    const seen = new Set();
+    return text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map((line, i) => {
+      const pair = line.split(/\s*[;\t]\s*|\s+[–—-]\s+/);
+      const [arrival, departure] = pair.map(convertDate);
+      if (pair.length !== 2 || !validDate(arrival) || !validDate(departure) || departure <= arrival) {
+        throw new Error('Revisa la línea ' + (i + 1) + '. Introduce entrada y salida separadas por punto y coma.');
+      }
+      const key = arrival + '/' + departure;
+      if (seen.has(key)) throw new Error('La línea ' + (i + 1) + ' repite una estancia.');
+      seen.add(key);
+      return { in: arrival, out: departure };
+    });
+  }
+
+  function quoteTariff(agreement, date, room, board, guests) {
+    if (agreement.status !== 'active' || !validDate(date) || Number(date.slice(0, 4)) !== agreement.year) return null;
+    const type = normalizeName(room);
+    const roomType = type.startsWith('doble') ? 'estandar' : type.startsWith('cuadruple') ? 'cuadruple'
+      : type === 'suite superior' ? 'suite_superior' : type === 'suite' ? 'suite' : '';
+    const regime = String(board || '').split(' ')[0].replace(/^HD$/, 'AD').replace(/^SA$/, 'HA');
+    return agreement.tariffs.map(tariffDetails).find(t =>
+      t.roomType === roomType && t.board === regime && t.guests === Number(guests)) || null;
+  }
+
+  const api = { columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups, matchesAgreement, normalizeName, roomTypes, boards, tariffDetails, tariffCode, tariffDescription, agreementText, parseSeriesDates, quoteTariff };
   if (typeof module !== 'undefined') module.exports = api;
   else root.NexusIncentives = api;
 })(globalThis);

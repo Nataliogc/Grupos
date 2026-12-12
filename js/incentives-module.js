@@ -478,7 +478,7 @@
     const series = get('new-series');
     if (series) series.onsubmit = event => {
       event.preventDefault();
-      const params = new URLSearchParams({ nuevaSerie: '1', agencia: a.agency, hotel: new FormData(series).get('hotel') });
+      const params = new URLSearchParams({ nuevaSerie: '1', agencia: a.agency, hotel: new FormData(series).get('hotel'), acuerdo: a.id, ambito: a.scope });
       window.location.assign('Presupuestos.html?' + params);
     };
     const form = get('conditions');
