@@ -13,7 +13,7 @@
   ];
 
   const common = [
-    { title: "Depósito, pagos y release", body: "Los importes y fechas límite de pago son los del plan de pagos del documento. Si se ha concedido crédito, se aplican las condiciones de crédito acordadas por escrito. Cuando se haya fijado un release, el cliente deberá comunicar por escrito el cupo que desea mantener en la fecha indicada para la estancia. Las habitaciones liberadas expresamente dentro de ese plazo se podrán volver a comercializar sin gastos de cancelación. El vencimiento por sí solo no cancela ni libera habitaciones." },
+    { title: "Depósito, pagos y release", body: "Los importes y fechas límite de pago son los indicados en el apartado Condiciones de pago del documento. Si se ha concedido crédito, se aplican las condiciones de crédito acordadas por escrito. Cuando se haya fijado un release, el cliente deberá comunicar por escrito el cupo que desea mantener en la fecha indicada para la estancia. Las habitaciones liberadas expresamente dentro de ese plazo se podrán volver a comercializar sin gastos de cancelación. El vencimiento por sí solo no cancela ni libera habitaciones." },
     { title: "Cancelaciones parciales o totales", body: "Toda cancelación se comunicará por escrito. Tras el plazo de release, si lo hay, se aplicarán las condiciones siguientes sobre los servicios cancelados: con 15 días o más de antelación, pérdida de los pagos a cuenta correspondientes a esos servicios; entre 14 y 8 días, 75 % de su importe; con 7 días o menos, 100 %. Si la cancelación es parcial, los servicios que se mantienen quedan fuera del cálculo." },
     { title: "Aplicación de los pagos a cuenta", body: "Los pagos a cuenta asociados a los servicios cancelados tienen carácter no reembolsable conforme a las condiciones de cancelación y se descuentan de la penalización aplicable. Solo se podrá reclamar como penalización adicional la diferencia pendiente." },
     { title: "No presentación y salidas anticipadas", body: "En caso de no presentación o salida anticipada, se aplicará el 100 % del importe de los servicios afectados, salvo acuerdo escrito con el hotel." },
@@ -22,7 +22,7 @@
   ];
 
   const confirmation = [
-    { title: "Alcance de la confirmación", body: "La confirmación se refiere a las estancias y servicios identificados en el documento. Los pagos pendientes se regirán por los importes y fechas límite del plan de garantía y pagos." },
+    { title: "Alcance de la confirmación", body: "La confirmación se refiere a las estancias y servicios identificados en el documento. Los pagos pendientes se regirán por los importes y fechas límite indicados en el apartado Condiciones de pago." },
     ...common
   ];
 
@@ -37,7 +37,7 @@
   }
 
   function resolveReferences(body, { hasPayments, credit, hasOperationalTerms, releaseDate }) {
-    const payment = hasPayments ? "véase el plan de pagos del documento"
+    const payment = hasPayments ? "véase el apartado Condiciones de pago"
       : credit ? "se aplican las condiciones de crédito acordadas por escrito"
         : "las condiciones de pago están pendientes de acordar por escrito";
     return String(body || "")

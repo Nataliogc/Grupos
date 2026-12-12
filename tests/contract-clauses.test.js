@@ -25,7 +25,7 @@ test('payment references never assume a deposit when there is credit or no plan'
     const clause = '{PLAN_PAGOS} / {DEP_30}';
     assert.match(resolveReferences(clause, { credit: isCredit({ Es_Credito: 'true' }) }), /crédito/);
     assert.match(resolveReferences(clause, {}), /pendientes de acordar/);
-    assert.match(resolveReferences(clause, { hasPayments: true }), /véase el plan/);
+    assert.match(resolveReferences(clause, { hasPayments: true }), /Condiciones de pago/);
     assert.doesNotMatch(resolveReferences(clause, {}), /\{|30|70/);
 });
 

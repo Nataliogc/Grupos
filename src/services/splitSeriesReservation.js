@@ -451,7 +451,7 @@
   /**
    * confirmBudget: unified confirmation coordinator
    */
-  async function confirmBudget({ budgetId, requestedStatus, confirmationSource, db, confirmedBy, manualReservationId }) {
+  async function confirmBudget({ budgetId, requestedStatus, confirmationSource, db, confirmedBy, manualReservationId, reservationIds }) {
     if (!budgetId || !db) {
       throw new Error("Parámetros insuficientes para la confirmación.");
     }
@@ -525,7 +525,13 @@
       if (new Set(stayKeys).size !== stayKeys.length) {
         throw new Error("La serie contiene códigos de grupo duplicados.");
       }
+      // Localizadores PMS elegidos en el formulario de confirmación (uno por grupo)
+      const chosenIds = reservationIds instanceof Map ? reservationIds : null;
+      if (chosenIds && stayKeys.some(key => !String(chosenIds.get(key) || '').trim())) {
+        throw new Error("Falta el localizador PMS de algún grupo.");
+      }
       const childIds = activeSegments.map((segment, index) => {
+        if (chosenIds) return String(chosenIds.get(stayKeys[index])).trim();
         const currentId = String(segment.id).trim();
         if (typeof window === "undefined" || !/^[A-Z]$|^G\d+$/i.test(currentId)) return currentId;
         const id = window.prompt(`Número de reserva PMS para la estancia ${index + 1} (${segment.in} – ${segment.out})`);
@@ -535,7 +541,9 @@
       const msg = `Se crearán ${childIds.length} reservas independientes: ${childIds.join(", ")}. ¿Deseas continuar?`;
 
       let userAccepted = false;
-      if (typeof window !== "undefined") {
+      if (chosenIds) {
+        userAccepted = true; // ya revisado en el formulario de localizadores
+      } else if (typeof window !== "undefined") {
         userAccepted = window.confirm(msg);
       } else {
         userAccepted = true; 

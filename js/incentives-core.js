@@ -42,10 +42,10 @@
     return row.noches > 0 && row.cents > 0 ? 'Elegible' : 'Sin producción elegible';
   }
 
-  function summarize(agreement) {
+  function summarize(agreement, rows = agreement.rows || []) {
     const totals = { nights: 0, cents: 0, reserved: 0, pending: 0, byHotel: {} };
-    for (const row of agreement.rows) {
-      const status = classify(row, agreement);
+    for (const row of rows) {
+      const status = row.status || classify(row, agreement);
       if (status === 'Reservado') totals.reserved += row.noches;
       if (status === 'Pendiente de cobro') totals.pending += row.noches;
       if (status !== 'Elegible') continue;
@@ -173,7 +173,50 @@
       t.roomType === roomType && t.board === regime && t.guests === Number(guests)) || null;
   }
 
-  const api = { columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups, matchesAgreement, normalizeName, roomTypes, boards, tariffDetails, tariffCode, tariffDescription, agreementText, parseSeriesDates, quoteTariff };
+  // Producción a partir de las reservas confirmadas de Nexus: alojamiento a tarifa del acuerdo,
+  // sin gratuidades, que cuenta como elegible una vez finalizada la estancia.
+  function roomGuests(room) {
+    const type = normalizeName(room);
+    if (type.includes('uso individual')) return 1;
+    if (type.includes('cuadruple')) return 4;
+    if (type.includes('supletoria') || type.includes('triple')) return 3;
+    return 2;
+  }
+
+  function productionFromGroups(agreement, links, today) {
+    const vatFactor = agreement.base === 'iva' ? 1 : 1.1;
+    return links.filter(link => link.confirmed).map(({ group }) => {
+      const hotelName = normalizeName(group.Hotel_Asignado || group.Hotel);
+      const hotel = Object.keys(hotels).find(key => hotelName.includes(key));
+      const arrival = String(group.Entrada || '').slice(0, 10);
+      const departure = String(group.Salida || '').slice(0, 10);
+      let nights = 0, cents = 0, outside = 0;
+      if (validDate(arrival) && validDate(departure)) {
+        for (let d = new Date(arrival + 'T00:00:00Z'); d.toISOString().slice(0, 10) < departure; d.setUTCDate(d.getUTCDate() + 1)) {
+          const date = d.toISOString().slice(0, 10);
+          if (Number(date.slice(0, 4)) !== agreement.year) continue;
+          const day = group.dailyConfig?.[date] || {};
+          const counts = group.isMultiSegment ? (day.counts || {}) : { ...(group.roomCounts || {}), ...(day.counts || {}) };
+          const board = day.board || group['Régimen'] || 'HD';
+          for (const [room, count] of Object.entries(counts)) {
+            const paid = Math.max(0, Number(count || 0) - Number(day.gratuities?.[room] || 0));
+            const price = Number(day.prices?.[room]);
+            if (!paid || !(price > 0)) continue;
+            const tariff = quoteTariff(agreement, date, room, board, roomGuests(room));
+            if (day.tariffMode === 'agreement' || (tariff && Math.abs(tariff.priceCents - Math.round(price * 100)) <= 1)) {
+              nights += paid;
+              cents += Math.round(price * paid * 100 / vatFactor);
+            } else outside += paid;
+          }
+        }
+      }
+      const status = !nights ? 'Tarifa fuera del acuerdo' : departure > today ? 'Reservado' : 'Elegible';
+      return { hotel, reserva: group.Reserva || group.uid, grupo: group['Nombre del Grupo'] || group.Grupo || '',
+        entrada: arrival, salida: departure, noches: nights, cents, outside, status };
+    }).sort((a, b) => a.entrada.localeCompare(b.entrada));
+  }
+
+  const api = { productionFromGroups, columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups, matchesAgreement, normalizeName, roomTypes, boards, tariffDetails, tariffCode, tariffDescription, agreementText, parseSeriesDates, quoteTariff };
   if (typeof module !== 'undefined') module.exports = api;
   else root.NexusIncentives = api;
 })(globalThis);

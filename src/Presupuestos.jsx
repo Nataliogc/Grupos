@@ -1747,6 +1747,41 @@
       const [seriesDatesOpen, setSeriesDatesOpen] = useState(false);
       const [clausesOpen, setClausesOpen] = useState(false);
       const [agreementApplied, setAgreementApplied] = useState('');
+      // Formulario de localizadores PMS al confirmar una serie: un grupo por fecha
+      const [seriesConfirm, setSeriesConfirm] = useState(null);
+      const askSeriesReservationIds = (budget) => new Promise(resolve => {
+        const active = (budget?.segments || []).filter(seg => {
+          const start = toInputDate(seg.in); const end = toInputDate(seg.out);
+          const allocs = Array.isArray(seg.roomAllocations) ? seg.roomAllocations : [];
+          const hasRooms = allocs.length ? allocs.some(a => Number(a.rooms || 0) > 0) : Number(seg.rooms || seg.pax || 0) > 0;
+          return seg.id && start && end && start < end && hasRooms;
+        });
+        if (!budget?.isMultiSegment || active.length <= 1) { resolve(undefined); return; }
+        const rows = active.map(seg => {
+          const allocs = seg.roomAllocations?.length ? seg.roomAllocations : [{ rooms: seg.rooms || 1, roomType: seg.roomType || 'DOBLE DE USO INDIVIDUAL' }];
+          const currentId = String(seg.id).trim();
+          return {
+            key: String(seg.contractKey || seg.id),
+            group: seg.travelerGroupId || seg.id,
+            in: toInputDate(seg.in), out: toInputDate(seg.out),
+            rooms: allocs.map(a => (Number(a.rooms) || 0) + ' ' + (a.roomType || '')).join(' · '),
+            value: /^[A-Z]$|^G\d+$/i.test(currentId) ? '' : currentId
+          };
+        }).sort((x, y) => x.in.localeCompare(y.in) || String(x.group).localeCompare(String(y.group)));
+        setSeriesConfirm({ rows, resolve, error: '' });
+      });
+      const closeSeriesConfirm = (result) => {
+        if (!seriesConfirm) return;
+        seriesConfirm.resolve(result);
+        setSeriesConfirm(null);
+      };
+      const submitSeriesConfirm = () => {
+        const ids = seriesConfirm.rows.map(row => String(row.value || '').trim());
+        if (ids.some(id => !id)) { setSeriesConfirm({ ...seriesConfirm, error: 'Indica el localizador PMS de cada grupo.' }); return; }
+        if (ids.some(id => /^PRES-/i.test(id) || id.includes('/'))) { setSeriesConfirm({ ...seriesConfirm, error: 'Algún localizador no es válido.' }); return; }
+        if (new Set(ids.map(id => id.toUpperCase())).size !== ids.length) { setSeriesConfirm({ ...seriesConfirm, error: 'Cada grupo necesita un localizador distinto.' }); return; }
+        closeSeriesConfirm(new Map(seriesConfirm.rows.map((row, i) => [row.key, ids[i]])));
+      };
       const incentiveAgency = formData["Empresa/Agencia"];
       const incentiveHotel = formData.Hotel_Asignado;
       const incentiveId = formData.incentiveAgreementId;
@@ -2435,6 +2470,23 @@
             newDailyConfig[date][field] = value;
             
             // Auto-fill prices coordinated with regime (Recommended or Official) when regime changes
+            const wantsAgreement = (field === 'tariffMode' && value === 'agreement') ||
+              (field === 'board' && prev.dailyConfig?.[date]?.tariffMode === 'agreement');
+            if (wantsAgreement && quoteAgreement && window.NexusIncentives) {
+              const day = newDailyConfig[date];
+              const board = day.board || prev['Régimen'] || 'HD';
+              const counts = prev.isMultiSegment ? (day.counts || {}) : { ...(prev.roomCounts || {}), ...(day.counts || {}) };
+              const prices = { ...(day.prices || {}) };
+              let matched = 0;
+              Object.keys(counts).filter(room => Number(counts[room]) > 0).forEach(room => {
+                const tariff = window.NexusIncentives.quoteTariff(quoteAgreement, date, room, board, PAX_PER_ROOM[room] || 2);
+                if (tariff) { prices[room] = tariff.priceCents / 100; matched++; }
+              });
+              if (matched) {
+                newDailyConfig[date] = { ...day, prices, tariffMode: 'agreement', agreementHotel: prev.Hotel_Asignado };
+                return { ...prev, dailyConfig: newDailyConfig, incentiveAgreementId: quoteAgreement.id, incentiveAgreementScope: quoteAgreement.scope };
+              }
+            }
             if (field === 'board' || field === 'tariffMode') {
               const nextBoard = field === 'board' ? value : (newDailyConfig[date].board || prev['Régimen'] || 'HD');
               const rawBoardKey = nextBoard.split(' ')[0]; // e.g. PC, HD, HA
@@ -2862,6 +2914,13 @@
           return;
         }
 
+        let seriesReservationIds;
+        const targetPhase = String(formData.Com_Estado_Interno || '').toUpperCase();
+        if (['TENTATIVA', 'CONFIRMADO'].includes(targetPhase) && String(oldRec?.Com_Estado_Interno || '').toUpperCase() !== targetPhase) {
+          seriesReservationIds = await askSeriesReservationIds(formData);
+          if (seriesReservationIds === null) return;
+        }
+
         const now = new Date();
         const formattedDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
@@ -3051,6 +3110,7 @@
                 budgetId: reservaId,
                 requestedStatus: "CONFIRMADO",
                 confirmationSource: "Guardado Alta Presupuesto",
+                reservationIds: seriesReservationIds,
                 db: db,
                 confirmedBy: "Usuario"
               });
@@ -3131,6 +3191,7 @@
                 budgetId: uidToUpdate,
                 requestedStatus: "CONFIRMADO",
                 confirmationSource: "Guardado Edición Presupuesto",
+                reservationIds: seriesReservationIds,
                 db: db,
                 confirmedBy: "Usuario"
               });
@@ -3144,6 +3205,7 @@
                 budgetId: uidToUpdate,
                 requestedStatus: targetStatus,
                 confirmationSource: "Guardado Edición Presupuesto",
+                reservationIds: seriesReservationIds,
                 db: db,
                 confirmedBy: "Usuario"
               });
@@ -3347,8 +3409,15 @@ ${emailContent}`;
             return;
           }
 
+          let seriesReservationIds;
+          if (['TENTATIVA', 'CONFIRMADO'].includes(String(newStatus).toUpperCase()) && existing) {
+            seriesReservationIds = await askSeriesReservationIds(normalizeGroupData(existing));
+            if (seriesReservationIds === null) return;
+          }
+
           const result = await window.confirmBudget({
             budgetId: uid,
+            reservationIds: seriesReservationIds,
             requestedStatus: newStatus,
             confirmationSource: "Listado Presupuestos",
             db: db,
@@ -4520,13 +4589,16 @@ ${emailContent}`;
                         onClick={() => {
                           const nextLetter = String.fromCharCode(65 + (formData.segments?.length || 0));
                           const nextIdx = (formData.segments?.length || 0) + 1;
+                          // Copia la distribución de habitaciones del segmento anterior
+                          const prevSeg = (formData.segments || [])[(formData.segments || []).length - 1];
                           const newSeg = {
                             id: nextLetter,
                             contractKey: crypto.randomUUID(),
                             travelerGroupId: `G${nextIdx}`,
-                            pax: 1,
-                            rooms: 1,
-                            roomType: 'DOBLE DE USO INDIVIDUAL',
+                            pax: prevSeg?.pax ?? 1,
+                            rooms: prevSeg?.rooms ?? 1,
+                            roomType: prevSeg?.roomType || 'DOBLE DE USO INDIVIDUAL',
+                            ...(prevSeg?.roomAllocations?.length ? { roomAllocations: prevSeg.roomAllocations.map(room => ({ ...room })) } : {}),
                             in: '',
                             out: '',
                             notes: ''
@@ -4571,21 +4643,21 @@ ${emailContent}`;
                       <table className="w-full text-left border-collapse">
                         <thead>
                           <tr className="bg-slate-50 border-b border-slate-100">
-                            <th className="p-3 text-[9px] font-black text-slate-400 uppercase tracking-widest w-12 text-center">ID</th>
-                            <th className="p-3 text-[9px] font-black text-slate-400 uppercase tracking-widest w-24">Grupo</th>
-                            <th className="p-3 text-[9px] font-black text-slate-400 uppercase tracking-widest">Distribución de habitaciones</th>
-                            <th className="p-3 text-[9px] font-black text-slate-400 uppercase tracking-widest w-32">Entrada</th>
-                            <th className="p-3 text-[9px] font-black text-slate-400 uppercase tracking-widest w-24 text-center">Días (mín. 1)</th>
-                            <th className="p-3 text-[9px] font-black text-slate-400 uppercase tracking-widest w-32">Salida</th>
-                            <th className="p-3 text-[9px] font-black text-slate-400 uppercase tracking-widest">Notas / Ocupantes</th>
-                            <th className="p-3 text-[9px] font-black text-slate-400 uppercase tracking-widest w-12 text-center"></th>
+                            <th className="px-2 py-2 text-[9px] font-black text-slate-400 uppercase tracking-widest w-12 text-center">ID</th>
+                            <th className="px-2 py-2 text-[9px] font-black text-slate-400 uppercase tracking-widest w-24">Grupo</th>
+                            <th className="px-2 py-2 text-[9px] font-black text-slate-400 uppercase tracking-widest">Distribución de habitaciones</th>
+                            <th className="px-2 py-2 text-[9px] font-black text-slate-400 uppercase tracking-widest w-32">Entrada</th>
+                            <th className="px-2 py-2 text-[9px] font-black text-slate-400 uppercase tracking-widest w-24 text-center">Días (mín. 1)</th>
+                            <th className="px-2 py-2 text-[9px] font-black text-slate-400 uppercase tracking-widest w-32">Salida</th>
+                            <th className="px-2 py-2 text-[9px] font-black text-slate-400 uppercase tracking-widest">Notas / Ocupantes</th>
+                            <th className="px-2 py-2 text-[9px] font-black text-slate-400 uppercase tracking-widest w-12 text-center"></th>
                           </tr>
                         </thead>
                         <tbody>
                           {formData.segments?.map((seg, idx) => (
                             <tr key={idx} className="border-b border-slate-50 hover:bg-slate-50/50 transition-all">
-                              <td className="p-2 text-center text-xs font-black text-slate-600">{seg.id}</td>
-                              <td className="p-2">
+                              <td className="px-1.5 py-1 text-center text-xs font-black text-slate-600">{seg.id}</td>
+                              <td className="px-1.5 py-1">
                                 <input
                                   type="text"
                                   value={seg.travelerGroupId || ''}
@@ -4596,11 +4668,11 @@ ${emailContent}`;
                                     updated[idx] = { ...updated[idx], travelerGroupId: val };
                                     setFormData({ ...formData, segments: updated });
                                   }}
-                                  className="w-full bg-slate-50 border border-slate-100 rounded-lg p-2 text-xs font-bold text-center text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500"
+                                  className="w-full bg-slate-50 border border-slate-100 rounded-lg px-2 py-1 text-xs font-bold text-center text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500"
                                 />
                               </td>
-                              <td className="p-2 align-top pt-3">
-                                <div className="space-y-2">
+                              <td className="px-1.5 py-1 align-middle">
+                                <div className="space-y-1">
                                   {(() => {
                                     const allocs = (seg.roomAllocations && seg.roomAllocations.length > 0)
                                       ? seg.roomAllocations
@@ -4625,7 +4697,7 @@ ${emailContent}`;
                                     return (
                                       <>
                                         {allocs.map((alloc, aIdx) => (
-                                          <div key={aIdx} className="flex gap-2 items-center bg-white p-2 rounded-lg border border-slate-100 shadow-sm">
+                                          <div key={aIdx} className="flex gap-1.5 items-center">
                                             <input
                                               type="number"
                                               min="1"
@@ -4636,7 +4708,7 @@ ${emailContent}`;
                                                 newAllocs[aIdx] = { ...newAllocs[aIdx], rooms: val };
                                                 updateAllocs(newAllocs);
                                               }}
-                                              className="w-14 bg-slate-50 border border-slate-100 rounded-md p-1.5 text-xs font-bold text-center text-slate-700 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+                                              className="w-14 bg-slate-50 border border-slate-100 rounded-md px-1.5 py-1 text-xs font-bold text-center text-slate-700 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
                                             />
                                             <span className="text-[9px] text-slate-400 font-bold uppercase">hab</span>
                                             <span className="text-slate-300">×</span>
@@ -4648,7 +4720,7 @@ ${emailContent}`;
                                                 newAllocs[aIdx] = { ...newAllocs[aIdx], roomType: val };
                                                 updateAllocs(newAllocs);
                                               }}
-                                              className="flex-1 bg-slate-50 border border-slate-100 rounded-md p-1.5 text-xs font-bold text-slate-700 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 cursor-pointer min-w-[140px]"
+                                              className="flex-1 bg-slate-50 border border-slate-100 rounded-md px-1.5 py-1 text-xs font-bold text-slate-700 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 cursor-pointer min-w-[120px]"
                                             >
                                               {currentRooms.map(t => (
                                                 <option key={t} value={t}>{t}</option>
@@ -4676,16 +4748,23 @@ ${emailContent}`;
                                             const newAllocs = [...allocs, { pax: 1, rooms: 1, roomType: 'DOBLE DE USO INDIVIDUAL' }];
                                             updateAllocs(newAllocs);
                                           }}
-                                          className="text-[9px] font-black uppercase text-indigo-500 hover:text-indigo-700 mt-2 ml-1 flex items-center gap-1.5 transition-colors"
+                                          className="text-[9px] font-black uppercase text-indigo-500 hover:text-indigo-700 mt-0.5 ml-1 flex items-center gap-1.5 transition-colors"
                                         >
                                           <i className="fas fa-plus"></i> Añadir tipo de habitación
                                         </button>
+                                        {(() => {
+                                          const start = toInputDate(seg.in);
+                                          if (!quoteAgreement || quoteAgreement.status !== 'active' || !window.NexusIncentives || !isCompleteDate(start) || Number(start.slice(0, 4)) !== quoteAgreement.year) return null;
+                                          const missing = Array.from(new Set(allocs.map(x => x.roomType || 'DOBLE DE USO INDIVIDUAL'))).filter(type =>
+                                            !['HA', 'AD', 'MP', 'PC'].some(board => window.NexusIncentives.quoteTariff(quoteAgreement, start, type, board, PAX_PER_ROOM[type] || 2)));
+                                          return missing.length > 0 && <p role="alert" className="text-[10px] font-semibold text-amber-700"><i className="fas fa-exclamation-triangle mr-1"></i>No está en el acuerdo: {missing.join(', ')}</p>;
+                                        })()}
                                       </>
                                     );
                                   })()}
                                 </div>
                               </td>
-                              <td className="p-2">
+                              <td className="px-1.5 py-1">
                                 <input
                                   type="date"
                                   value={toInputDate(seg.in)}
@@ -4712,10 +4791,10 @@ ${emailContent}`;
                                       }
                                     }
                                   }}
-                                  className="w-full bg-slate-50 border border-slate-100 rounded-lg p-2 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500"
+                                  className="w-full bg-slate-50 border border-slate-100 rounded-lg px-2 py-1 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500"
                                 />
                               </td>
-                              <td className="p-2">
+                              <td className="px-1.5 py-1">
                                 <input
                                   type="number"
                                   min="1"
@@ -4729,12 +4808,12 @@ ${emailContent}`;
                                     updated[idx] = { ...updated[idx], in: inDate, out: newOut };
                                     setFormData({ ...formData, segments: updated });
                                   }}
-                                  className="w-full bg-slate-50 border border-slate-100 rounded-lg p-2 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 text-center"
+                                  className="w-full bg-slate-50 border border-slate-100 rounded-lg px-2 py-1 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 text-center"
                                   placeholder="Mín. 1"
                                   title="Número de días de estancia (mínimo 1 día desde la entrada)"
                                 />
                               </td>
-                              <td className="p-2">
+                              <td className="px-1.5 py-1">
                                 <input
                                   type="date"
                                   value={toInputDate(seg.out)}
@@ -4755,10 +4834,10 @@ ${emailContent}`;
                                       }
                                     }
                                   }}
-                                  className="w-full bg-slate-50 border border-slate-100 rounded-lg p-2 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500"
+                                  className="w-full bg-slate-50 border border-slate-100 rounded-lg px-2 py-1 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500"
                                 />
                               </td>
-                              <td className="p-2">
+                              <td className="px-1.5 py-1">
                                 <input
                                   type="text"
                                   value={seg.notes || ''}
@@ -4769,10 +4848,10 @@ ${emailContent}`;
                                     updated[idx] = { ...updated[idx], notes: val };
                                     setFormData({ ...formData, segments: updated });
                                   }}
-                                  className="w-full bg-slate-50 border border-slate-100 rounded-lg p-2 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500"
+                                  className="w-full bg-slate-50 border border-slate-100 rounded-lg px-2 py-1 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500"
                                 />
                               </td>
-                              <td className="p-2 text-center">
+                              <td className="px-1.5 py-1 text-center">
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -4783,7 +4862,7 @@ ${emailContent}`;
                                     }));
                                     setFormData({ ...formData, segments: updated });
                                   }}
-                                  className="w-8 h-8 rounded-lg bg-rose-50 text-rose-500 hover:bg-rose-100 flex items-center justify-center transition-all mx-auto"
+                                  className="w-7 h-7 rounded-lg bg-rose-50 text-rose-500 hover:bg-rose-100 flex items-center justify-center transition-all mx-auto"
                                 >
                                   <i className="fas fa-trash-alt text-xs"></i>
                                 </button>
@@ -5163,6 +5242,17 @@ ${emailContent}`;
                                   <i className="fas fa-tags text-indigo-300"></i>
                                   Tarifa de Grupos
                                 </button>
+                                {quoteAgreement?.status === 'active' && agreementNights.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={applyIncentiveRates}
+                                    className="bg-emerald-500/90 hover:bg-emerald-500 text-white border border-emerald-300/40 px-2.5 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all active:scale-95 flex items-center gap-1"
+                                    title={'Aplica las tarifas del acuerdo de ' + quoteAgreement.agency + ' ' + quoteAgreement.year}
+                                  >
+                                    <i className="fas fa-handshake text-emerald-100"></i>
+                                    Tarifa del acuerdo
+                                  </button>
+                                )}
                               </div>
                             </div>
 
@@ -5450,7 +5540,7 @@ ${emailContent}`;
                                   className="w-full bg-white border border-slate-200 rounded-md px-1 py-1 text-[9px] font-bold text-slate-700"
                                 >
                                   {formData.dailyConfig?.[date]?.tariffMode === 'average' && <option value="average">Tarifa media</option>}
-                                  {formData.dailyConfig?.[date]?.tariffMode === 'agreement' && <option value="agreement">Tarifa del acuerdo</option>}
+                                  {(formData.dailyConfig?.[date]?.tariffMode === 'agreement' || (quoteAgreement?.status === 'active' && Number(String(date).slice(0, 4)) === quoteAgreement.year)) && <option value="agreement">Tarifa del acuerdo</option>}
                                   <option value="official">Tarifa de grupos</option>
                                   <option value="recommended">Recomendada</option>
                                 </select>
@@ -5491,6 +5581,17 @@ ${emailContent}`;
                                 >
                                   {BOARD_TYPES.map(board => <option key={board} value={board}>{board.split(' ')[0]}</option>)}
                                 </select>
+                                {(() => {
+                                  if (!quoteAgreement || quoteAgreement.status !== 'active' || !window.NexusIncentives || Number(String(date).slice(0, 4)) !== quoteAgreement.year) return null;
+                                  const board = formData.dailyConfig?.[date]?.board || formData['Régimen'] || 'HD';
+                                  const regime = String(board).split(' ')[0].replace(/^HD$/, 'AD').replace(/^SA$/, 'HA');
+                                  const boardInAgreement = (quoteAgreement.tariffs || []).map(window.NexusIncentives.tariffDetails).some(t => t.board === regime);
+                                  const missing = selectedTypes.filter(t => !window.NexusIncentives.quoteTariff(quoteAgreement, date, t, board, PAX_PER_ROOM[t] || 2));
+                                  if (boardInAgreement && !missing.length) return null;
+                                  return <p role="alert" className="rounded-md border border-amber-300 bg-amber-50 px-1.5 py-1 text-[9px] font-bold leading-tight text-amber-800">
+                                    <i className="fas fa-exclamation-triangle mr-1"></i>{!boardInAgreement ? 'Régimen ' + String(board).split(' ')[0] + ' fuera del acuerdo' : 'Sin tarifa de acuerdo: ' + missing.join(', ')}
+                                  </p>;
+                                })()}
                               </div>
                             </div>
                           )
@@ -7111,7 +7212,8 @@ ${emailContent}`;
 
         const getGeneralClauses = (mode = docMode) => {
           if (g.contractClauseVersion) return window.NexusContractClauses.clausesForPhase(
-            mode === "confirmacion" ? window.NexusContractClauses.phaseForGroup(g) : "budget"
+            // La vista de confirmación muestra siempre las cláusulas de confirmación (o de bloqueo si está en tentativa)
+            mode === "confirmacion" ? (window.NexusContractClauses.phaseForGroup(g) === "hold" ? "hold" : "confirmation") : "budget"
           );
           const mKey = mode === 'confirmacion' ? 'confirmationClauses' : 'clauses';
           if (globalConfig && globalConfig[hotelKey] && Array.isArray(globalConfig[hotelKey][mKey]) && globalConfig[hotelKey][mKey].length > 0) return globalConfig[hotelKey][mKey];
@@ -8357,23 +8459,39 @@ ${emailContent}`;
                         </div>
                       )}
 
-                      <div className={`quote-footer pt-5 print:pt-3 border-t-2 ${isCumbria ? 'border-blue-900' : 'border-orange-600'} print:border-t flex items-end justify-between`}>
-                        <div className="print:pl-2">
-                          <p className="text-[9px] print:text-[7px] font-black text-slate-400 uppercase tracking-[0.2em] mb-1">Generado por</p>
-                          <p className={`text-sm print:text-[10px] font-black ${isCumbria ? 'text-blue-900' : 'text-orange-800'}`}>{isCumbria ? "Dpto. Eventos Cumbria" : "Dpto. Grupos Sercotel Guadiana"}</p>
-                          <p className="text-[9px] print:text-[7px] text-slate-500 mt-0.5">
-                            {[hotelInfo.address, hotelInfo.city].filter(Boolean).join(' · ')}
-                          </p>
-                          <p className="text-[9px] print:text-[7px] text-slate-500">
-                            {[hotelInfo.phone && `Tel. ${hotelInfo.phone}`, hotelInfo.email, hotelInfo.web].filter(Boolean).join(' · ')}
-                          </p>
-                          <p className="text-[9px] print:text-[7px] text-slate-400 italic mt-0.5">Este documento no tiene validez como factura</p>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-[9px] print:text-[7px] font-black text-slate-400 uppercase tracking-[0.2em] mb-1">Fecha del Documento</p>
-                          <p className={`text-lg print:text-sm font-black ${isCumbria ? 'text-blue-900' : 'text-orange-800'}`}>{new Date().toLocaleDateString('es-ES', { day: '2-digit', month: 'long', year: 'numeric' })}</p>
-                        </div>
-                      </div>
+                      {(() => {
+                        // Firma del comercial y datos del hotel como pie de página
+                        const signer = String(g.Com_Comercial || '').trim() || getCurrentCommercialName();
+                        let signerEmail = '';
+                        try {
+                          const u = typeof window.getNexusCurrentUser === 'function' ? window.getNexusCurrentUser() : null;
+                          if (u?.email && signer && [u.name, u.email].some(v => String(v || '').trim().toLowerCase() === signer.toLowerCase())) signerEmail = u.email;
+                        } catch (e) {}
+                        if (/@/.test(signer)) signerEmail = '';
+                        const accent = isCumbria ? 'text-blue-900' : 'text-orange-800';
+                        const department = isCumbria ? 'Departamento de Eventos y Grupos' : 'Departamento de Grupos';
+                        const docDate = new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+                        return (
+                          <div className="quote-footer">
+                            <div className="flex items-end justify-between gap-6 pt-6 print:pt-3">
+                              <div className="print:pl-2">
+                                <p className="text-[11px] print:text-[8px] text-slate-500">Atentamente,</p>
+                                <p className={`mt-3 print:mt-2 text-base print:text-[11px] font-bold ${accent}`}>{signer || department}</p>
+                                <p className="text-[11px] print:text-[8px] text-slate-600">{signer ? department + ' · ' : ''}{hotelName}</p>
+                                {signerEmail && <p className="text-[11px] print:text-[8px] text-slate-500">{signerEmail}</p>}
+                              </div>
+                              <p className="text-[11px] print:text-[8px] text-slate-500 text-right">
+                                {[hotelInfo.city, docDate].filter(Boolean).join(', ')}
+                              </p>
+                            </div>
+                            <div className={`mt-6 print:mt-3 pt-2 border-t ${isCumbria ? 'border-blue-900/30' : 'border-orange-600/30'} text-center text-[9px] print:text-[6.5px] leading-relaxed text-slate-400`}>
+                              <p>{[hotelName, hotelInfo.address, hotelInfo.city].filter(Boolean).join(' · ')}</p>
+                              <p>{[hotelInfo.phone && `Tel. ${hotelInfo.phone}`, hotelInfo.email, hotelInfo.web].filter(Boolean).join(' · ')}</p>
+                              <p className="italic">Este documento no tiene validez como factura</p>
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>
@@ -8412,6 +8530,40 @@ ${emailContent}`;
               </>
             )}
           </main>
+
+          {seriesConfirm && (
+            <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="series-confirm-title">
+              <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden">
+                <div className="px-5 py-4 border-b border-slate-100">
+                  <h3 id="series-confirm-title" className="text-sm font-black text-slate-900">Localizadores PMS por grupo</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">Se creará una reserva por cada grupo. Indica el localizador del PMS de cada fecha.</p>
+                </div>
+                <div className="max-h-[60vh] overflow-y-auto divide-y divide-slate-100">
+                  {seriesConfirm.rows.map((row, i) => (
+                    <label key={row.key} className="flex items-center gap-3 px-5 py-2.5">
+                      <span className="w-10 shrink-0 rounded-md bg-indigo-50 py-1 text-center text-[11px] font-black text-indigo-700">{row.group}</span>
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-xs font-bold text-slate-800">{formatDate(row.in)} – {formatDate(row.out)}</span>
+                        <span className="block truncate text-[10px] text-slate-500">{row.rooms}</span>
+                      </span>
+                      <input type="text" autoFocus={i === 0} value={row.value} placeholder="Localizador PMS"
+                        onChange={e => {
+                          const rows = seriesConfirm.rows.map((r, j) => j === i ? { ...r, value: e.target.value } : r);
+                          setSeriesConfirm({ ...seriesConfirm, rows, error: '' });
+                        }}
+                        onKeyDown={e => { if (e.key === 'Enter') submitSeriesConfirm(); }}
+                        className="w-36 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-800 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500" />
+                    </label>
+                  ))}
+                </div>
+                <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-slate-100 bg-slate-50/60">
+                  {seriesConfirm.error && <p role="alert" className="mr-auto text-[11px] font-semibold text-rose-700">{seriesConfirm.error}</p>}
+                  <button type="button" onClick={() => closeSeriesConfirm(null)} className="px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50">Cancelar</button>
+                  <button type="button" onClick={submitSeriesConfirm} className="px-4 py-2 rounded-lg bg-indigo-600 text-xs font-semibold text-white hover:bg-indigo-700">Crear {seriesConfirm.rows.length} reservas</button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Modal Previsualización Paste Tarifas */}
           {pastePreview.isOpen && (() => {

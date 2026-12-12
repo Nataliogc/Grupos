@@ -539,11 +539,11 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
   }
   function _confirmBudget() {
     _confirmBudget = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee3(_ref4) {
-      var budgetId, requestedStatus, confirmationSource, db, confirmedBy, manualReservationId, docRef, snapshot, budget, hasReservation, allowed, previousStatus, allSegments, activeSegments, isMulti, isTransitioningToConfirmed, stayKeys, childIds, msg, userAccepted, isBudgetDoc, pmsReserva, promptMsg, inputVal, now, formattedDate, track, serverTimestampVal, reconciledRLJson, currentRL, existingIds, existingConcepts, stayDates, firstDate, hotelName, added, checkDoc, reservationData, conversionBatch, budgetUpdates, updates, _now, _formattedDate, _track, _serverTimestampVal, _updates, _t;
+      var budgetId, requestedStatus, confirmationSource, db, confirmedBy, manualReservationId, reservationIds, docRef, snapshot, budget, hasReservation, allowed, previousStatus, allSegments, activeSegments, isMulti, isTransitioningToConfirmed, stayKeys, chosenIds, childIds, msg, userAccepted, isBudgetDoc, pmsReserva, promptMsg, inputVal, now, formattedDate, track, serverTimestampVal, reconciledRLJson, currentRL, existingIds, existingConcepts, stayDates, firstDate, hotelName, added, checkDoc, reservationData, conversionBatch, budgetUpdates, updates, _now, _formattedDate, _track, _serverTimestampVal, _updates, _t;
       return _regenerator().w(function (_context3) {
         while (1) switch (_context3.p = _context3.n) {
           case 0:
-            budgetId = _ref4.budgetId, requestedStatus = _ref4.requestedStatus, confirmationSource = _ref4.confirmationSource, db = _ref4.db, confirmedBy = _ref4.confirmedBy, manualReservationId = _ref4.manualReservationId;
+            budgetId = _ref4.budgetId, requestedStatus = _ref4.requestedStatus, confirmationSource = _ref4.confirmationSource, db = _ref4.db, confirmedBy = _ref4.confirmedBy, manualReservationId = _ref4.manualReservationId, reservationIds = _ref4.reservationIds;
             if (!(!budgetId || !db)) {
               _context3.n = 1;
               break;
@@ -624,7 +624,7 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
             // This blocks split execution if someone is only updating/saving changes on an already confirmed quote.
             isTransitioningToConfirmed = ["TENTATIVA", "CONFIRMADO"].includes(requestedStatus) && previousStatus !== requestedStatus;
             if (!(isMulti && isTransitioningToConfirmed)) {
-              _context3.n = 10;
+              _context3.n = 11;
               break;
             }
             stayKeys = activeSegments.map(function (segment) {
@@ -636,7 +636,18 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
             }
             throw new Error("La serie contiene códigos de grupo duplicados.");
           case 7:
+            // Localizadores PMS elegidos en el formulario de confirmación (uno por grupo)
+            chosenIds = reservationIds instanceof Map ? reservationIds : null;
+            if (!(chosenIds && stayKeys.some(function (key) {
+              return !String(chosenIds.get(key) || '').trim();
+            }))) {
+              _context3.n = 8;
+              break;
+            }
+            throw new Error("Falta el localizador PMS de algún grupo.");
+          case 8:
             childIds = activeSegments.map(function (segment, index) {
+              if (chosenIds) return String(chosenIds.get(stayKeys[index])).trim();
               var currentId = String(segment.id).trim();
               if (typeof window === "undefined" || !/^[A-Z]$|^G\d+$/i.test(currentId)) return currentId;
               var id = window.prompt("N\xFAmero de reserva PMS para la estancia ".concat(index + 1, " (").concat(segment.in, " \u2013 ").concat(segment.out, ")"));
@@ -645,18 +656,20 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
             });
             msg = "Se crear\xE1n ".concat(childIds.length, " reservas independientes: ").concat(childIds.join(", "), ". \xBFDeseas continuar?");
             userAccepted = false;
-            if (typeof window !== "undefined") {
+            if (chosenIds) {
+              userAccepted = true; // ya revisado en el formulario de localizadores
+            } else if (typeof window !== "undefined") {
               userAccepted = window.confirm(msg);
             } else {
               userAccepted = true;
             }
             if (userAccepted) {
-              _context3.n = 8;
+              _context3.n = 9;
               break;
             }
             throw new Error("Operación cancelada por el usuario.");
-          case 8:
-            _context3.n = 9;
+          case 9:
+            _context3.n = 10;
             return splitAndConfirmMultiSegment({
               budgetId: budgetId,
               db: db,
@@ -667,14 +680,14 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
                 return [key, childIds[index]];
               }))
             });
-          case 9:
+          case 10:
             return _context3.a(2, {
               split: true,
               childIds: childIds
             });
-          case 10:
+          case 11:
             if (!isTransitioningToConfirmed) {
-              _context3.n = 26;
+              _context3.n = 27;
               break;
             }
             // REGLA FUNDAMENTAL: Al confirmar un presupuesto individual, DEBE asignarse un número de reserva manual del PMS.
@@ -683,29 +696,29 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
             isBudgetDoc = !hasReservation;
             pmsReserva = typeof manualReservationId !== "undefined" && manualReservationId ? String(manualReservationId).trim() : "";
             if (!(isBudgetDoc && !budget.convertedToReservation && !pmsReserva)) {
-              _context3.n = 12;
+              _context3.n = 13;
               break;
             }
             if (!(typeof window !== "undefined")) {
-              _context3.n = 12;
+              _context3.n = 13;
               break;
             }
             promptMsg = "Introduce el NÚMERO DE RESERVA DEL PMS para pasar este grupo a " + requestedStatus + ":\n\n(A partir de este momento, la referencia única y válida oficial del grupo será este número de reserva)";
             inputVal = window.prompt(promptMsg);
             if (!(inputVal === null || !inputVal.trim())) {
-              _context3.n = 11;
+              _context3.n = 12;
               break;
             }
             throw new Error("Confirmación cancelada: Se requiere un número de reserva del PMS.");
-          case 11:
-            pmsReserva = inputVal.trim();
           case 12:
+            pmsReserva = inputVal.trim();
+          case 13:
             if (!(isBudgetDoc && (!pmsReserva || pmsReserva === budgetId))) {
-              _context3.n = 13;
+              _context3.n = 14;
               break;
             }
             throw new Error("Debes asignar un número de reserva PMS para entrar en fase operativa.");
-          case 13:
+          case 14:
             now = new Date();
             formattedDate = "".concat(now.getFullYear(), "-").concat(String(now.getMonth() + 1).padStart(2, '0'), "-").concat(String(now.getDate()).padStart(2, '0'), " ").concat(String(now.getHours()).padStart(2, '0'), ":").concat(String(now.getMinutes()).padStart(2, '0'));
             track = [];
@@ -811,31 +824,31 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
               } catch (e) {}
             }
             if (!(pmsReserva && pmsReserva !== budgetId)) {
-              _context3.n = 23;
+              _context3.n = 24;
               break;
             }
             if (!(pmsReserva.toUpperCase().startsWith("PRES-") || pmsReserva.toUpperCase().startsWith("COT-"))) {
-              _context3.n = 14;
-              break;
-            }
-            throw new Error("El número de reserva del PMS debe ser un localizador real (no puede ser un código de presupuesto PRES-).");
-          case 14:
-            if (!/[/\\.]/.test(pmsReserva)) {
               _context3.n = 15;
               break;
             }
-            throw new Error("El número de reserva del PMS no puede contener barras ni puntos.");
+            throw new Error("El número de reserva del PMS debe ser un localizador real (no puede ser un código de presupuesto PRES-).");
           case 15:
-            _context3.n = 16;
-            return db.collection("groups").doc(pmsReserva).get();
+            if (!/[/\\.]/.test(pmsReserva)) {
+              _context3.n = 16;
+              break;
+            }
+            throw new Error("El número de reserva del PMS no puede contener barras ni puntos.");
           case 16:
+            _context3.n = 17;
+            return db.collection("groups").doc(pmsReserva).get();
+          case 17:
             checkDoc = _context3.v;
             if (!(checkDoc.exists && checkDoc.id !== budgetId)) {
-              _context3.n = 17;
+              _context3.n = 18;
               break;
             }
             throw new Error("El n\xFAmero de reserva ".concat(pmsReserva, " ya existe en el sistema."));
-          case 17:
+          case 18:
             // 1. Crear documento de la reserva oficial en groups
             reservationData = _objectSpread(_objectSpread(_objectSpread({}, budget), reconciledRLJson ? {
               RoomingList_JSON: reconciledRLJson
@@ -880,30 +893,30 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
               }].concat(_toConsumableArray(track)))
             };
             conversionBatch.update(docRef, budgetUpdates);
-            _context3.n = 18;
+            _context3.n = 19;
             return conversionBatch.commit();
-          case 18:
+          case 19:
             if (!(typeof window !== "undefined" && window.MesaChefService && typeof window.MesaChefService.syncGroupToMesachef === "function")) {
-              _context3.n = 22;
+              _context3.n = 23;
               break;
             }
-            _context3.p = 19;
-            _context3.n = 20;
+            _context3.p = 20;
+            _context3.n = 21;
             return window.MesaChefService.syncGroupToMesachef(reservationData);
-          case 20:
-            _context3.n = 22;
-            break;
           case 21:
-            _context3.p = 21;
+            _context3.n = 23;
+            break;
+          case 22:
+            _context3.p = 22;
             _t = _context3.v;
             console.warn("MesaChef sync after confirmation warning:", _t);
-          case 22:
+          case 23:
             return _context3.a(2, {
               split: false,
               converted: true,
               newReservationId: pmsReserva
             });
-          case 23:
+          case 24:
             track.unshift({
               id: Date.now(),
               date: formattedDate,
@@ -917,17 +930,17 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
               updatedAt: serverTimestampVal,
               tracking: JSON.stringify(track)
             };
-            _context3.n = 24;
+            _context3.n = 25;
             return docRef.update(updates);
-          case 24:
+          case 25:
             return _context3.a(2, {
               split: false,
               updates: updates
             });
-          case 25:
-            _context3.n = 28;
-            break;
           case 26:
+            _context3.n = 29;
+            break;
+          case 27:
             // Normal update/save process: update status and timestamp in parent document
             _now = new Date();
             _formattedDate = "".concat(_now.getFullYear(), "-").concat(String(_now.getMonth() + 1).padStart(2, '0'), "-").concat(String(_now.getDate()).padStart(2, '0'), " ").concat(String(_now.getHours()).padStart(2, '0'), ":").concat(String(_now.getMinutes()).padStart(2, '0'));
@@ -964,17 +977,17 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
             } else {
               _updates.Estado = "Presupuesto";
             }
-            _context3.n = 27;
+            _context3.n = 28;
             return docRef.update(_updates);
-          case 27:
+          case 28:
             return _context3.a(2, {
               split: false,
               updates: _updates
             });
-          case 28:
+          case 29:
             return _context3.a(2);
         }
-      }, _callee3, null, [[19, 21]]);
+      }, _callee3, null, [[20, 22]]);
     }));
     return _confirmBudget.apply(this, arguments);
   }

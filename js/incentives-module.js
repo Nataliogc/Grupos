@@ -43,6 +43,15 @@
       '</tbody></table></div>';
   }
 
+  function productionRows(a) {
+    if (!groups) return null;
+    return core.productionFromGroups(a, core.linkedGroups(a, agreements, groups, window.NexusBudgetStatus.isBudgetRecord), today());
+  }
+
+  function totalsFor(a) {
+    return a.closure?.totals || core.summarize(a, productionRows(a) || []);
+  }
+
   function nextTranche(totals) {
     return totals.remaining === null ? 'Tramo máximo' : 'Faltan ' + escape(totals.remaining) + ' noches para el ' + escape(totals.nextRate) + ' %';
   }
@@ -77,7 +86,7 @@
       get('results-count').textContent = shown.length + (shown.length === 1 ? ' acuerdo' : ' acuerdos');
       get('results').innerHTML = table(['Agencia', 'Ejercicio', 'Hotel', 'Estado', 'Noches elegibles', 'Tramo', 'Próximo tramo', 'Rápel'],
         shown.map((a, index) => {
-          const totals = a.closure?.totals || core.summarize(a);
+          const totals = totalsFor(a);
           return ['<button type="button" class="incentives-agency" data-open="' + index + '">' + escape(a.agency) + '</button>',
             escape(a.year), escape(scopes[a.scope]), badge(a.status), escape(totals.nights), escape(totals.rate) + ' %', nextTranche(totals),
             '<strong class="incentives-amount">' + core.formatMoney(totals.incentive) + '</strong>'];
@@ -296,7 +305,7 @@
     if (!groups) return launch + '<p>Cargando presupuestos y reservas de Nexus…</p>';
     const links = core.linkedGroups(a, agreements, groups, window.NexusBudgetStatus.isBudgetRecord);
     return launch + '<p class="mb-3 text-sm text-slate-600">Coincidencias por agencia, hotel y fechas de estancia. ' +
-      'El rápel se calcula con el alojamiento elegible conciliado en Producción.</p>' +
+      'El rápel se calcula con el alojamiento a tarifa del acuerdo de las reservas confirmadas (pestaña Producción).</p>' +
       table(['Localizador', 'Grupo', 'Entrada', 'Salida', 'Estado'], links.map(({ group, confirmed, ambiguous }) => {
         const id = group.Reserva || group.uid;
         const href = (confirmed ? 'Gestion-de-Grupos.html?reserva=' : 'Presupuestos.html?id=') + encodeURIComponent(id);
@@ -308,20 +317,28 @@
   }
 
   function production(a) {
-    const importer = a.status === 'active' && editable.includes(member.roleKey) ?
-      '<form id="import" class="mb-4 space-y-3"><p class="text-sm">Importa las líneas conciliadas con Administración. Marca como cobrado solo el alojamiento facturado, consumido y cobrado hasta la fecha límite. Divide las estancias entre ejercicios y excluye extras, gratuidades, cancelaciones y no presentados.</p>' +
-      '<p class="text-sm">Usa la base del acuerdo (' + (a.base === 'iva' ? 'con IVA' : 'sin IVA') +
-      '). Estados admitidos: reservado, pendiente, cobrado y excluido. Para las líneas aún sin factura, usa un identificador provisional estable y actualiza la misma clave al conciliar.</p>' +
-      '<button type="button" id="template" class="' + button + '">Descargar plantilla CSV</button> ' +
-      '<input aria-label="Archivo de producción" type="file" name="file" accept=".csv,text/csv" required> ' +
-      '<button class="' + button + '">Importar producción</button></form>' : '';
-    return importer + table(['Hotel', 'Factura', 'Línea', 'Estancia', 'Tarifa', 'Noches', 'Importe', 'Cómputo'],
-      a.rows.map(row => [escape(scopes[row.hotel]), escape(row.factura), escape(row.linea), escape(row.estancia),
-        escape(row.codigo_tarifa), escape(row.noches), core.formatMoney(row.cents), escape(core.classify(row, a))]));
+    const intro = '<p class="mb-3 text-sm text-slate-600">Producción tomada de las reservas confirmadas en Nexus para esta agencia, hotel y ejercicio. ' +
+      'Cuenta el alojamiento a tarifa del acuerdo, sin gratuidades, y pasa a elegible cuando la estancia ha terminado. Importes ' +
+      (a.base === 'iva' ? 'con IVA' : 'sin IVA') + '.</p>';
+    if (a.closure?.rows) return intro + productionTable(a.closure.rows);
+    if (groupsError) return intro + '<p>No se han podido consultar las reservas de Nexus.</p>';
+    const rows = productionRows(a);
+    if (!rows) return intro + '<p>Cargando reservas de Nexus…</p>';
+    return intro + productionTable(rows);
+  }
+
+  function productionTable(rows) {
+    const localDate = date => escape(String(date || '').split('-').reverse().join('/'));
+    return table(['Localizador', 'Grupo', 'Hotel', 'Estancia', 'Hab.-noche acuerdo', 'Importe', 'Cómputo'],
+      rows.map(row => ['<a class="font-semibold text-emerald-800 underline" href="Gestion-de-Grupos.html?reserva=' +
+        encodeURIComponent(row.reserva) + '">' + escape(row.reserva) + '</a>', escape(row.grupo), escape(scopes[row.hotel] || ''),
+        localDate(row.entrada) + ' – ' + localDate(row.salida), escape(row.noches), core.formatMoney(row.cents),
+        escape(row.status === 'Reservado' ? 'Estancia pendiente' : row.status) +
+          (row.outside ? ' · ' + escape(row.outside) + ' fuera de tarifa' : '')]));
   }
 
   function summary(a) {
-    const t = a.closure?.totals || core.summarize(a);
+    const t = totalsFor(a);
     const nextTier = a.tiers.find(tier => tier.nights > t.nights);
     const target = nextTier?.nights || a.tiers.at(-1)?.nights || 1;
     const progress = Math.max(0, Math.min(100, Math.round(100 * t.nights / target)));
@@ -524,42 +541,14 @@
         return { status: 'active' };
       }));
     };
-    if (get('template')) get('template').onclick = () => {
-      const url = URL.createObjectURL(new Blob([core.columns.join(';') + '\r\n'], { type: 'text/csv;charset=utf-8' }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'produccion-incentivos.csv';
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    };
-    if (get('import')) get('import').onsubmit = event => {
-      event.preventDefault();
-      const file = event.currentTarget.elements.file.files[0];
-      run(async () => {
-        if (!window.Papa) throw new Error('El lector CSV no está disponible.');
-        if (file.size > 500000) throw new Error('El archivo supera el límite de 500 KB.');
-        const parsed = window.Papa.parse(await file.text(), { header: true, skipEmptyLines: 'greedy',
-          transformHeader: value => value.trim().toLowerCase() });
-        if (parsed.errors.length || !parsed.data.length || core.columns.some(name => !parsed.meta.fields.includes(name))) {
-          throw new Error('Comprueba las columnas y el formato con la plantilla de producción.');
-        }
-        await update(a, 'active', existing => {
-          const merged = new Map(existing.rows.map(row => [core.rowKey(row), row]));
-          for (const row of core.parseRows(parsed.data, existing)) merged.set(core.rowKey(row), row);
-          const rows = [...merged.values()];
-          if (new TextEncoder().encode(JSON.stringify(rows)).length > 450000) {
-            throw new Error('Este acuerdo ha alcanzado la capacidad de importación del piloto.');
-          }
-          return { rows };
-        });
-      });
-    };
     if (get('close')) get('close').onclick = () => {
       if (confirm('¿Confirmas que la producción está conciliada, la agencia está al corriente y apruebas el cierre definitivo?')) {
         run(() => update(a, 'active', existing => {
           if (today() <= existing.cutoff) throw new Error('La fecha límite de cobro aún no ha pasado.');
-          const totals = core.summarize(existing);
-          return { status: 'closed', closure: { date: today(), uid: member.uid, totals }, movements: [],
+          const rows = productionRows(existing);
+          if (!rows) throw new Error('Espera a que se carguen las reservas de Nexus.');
+          const totals = core.summarize(existing, rows);
+          return { status: 'closed', closure: { date: today(), uid: member.uid, totals, rows }, movements: [],
             remainingCents: totals.incentive };
         }));
       }
@@ -595,24 +584,11 @@
       tab = 'Condiciones';
       renderDetail();
     };
-    const canPreparePilot = canEdit && scopesAllowed.includes('guadiana');
-    get('pilot').onclick = () => {
-      const existing = agreements.find(a => a.scope === 'guadiana' && a.year === 2027 &&
-        a.agency.toLowerCase() === 'beijing universe flying season');
-      current = existing || {
-        agency: 'Beijing Universe Flying Season', year: 2027, status: 'draft', scope: 'guadiana',
-        base: 'iva', method: 'saldo', cutoff: '2027-12-31', rows: [], tiers: core.tiers,
-        tariffs: [{ code: 'DOBLE_AD', roomType: 'estandar', guests: 2, board: 'AD', priceCents: 7100 },
-          { code: 'INDIVIDUAL_AD', roomType: 'estandar', guests: 1, board: 'AD', priceCents: 6300 }]
-      };
-      tab = 'Condiciones';
-      renderDetail();
-      if (!existing) notice('Revisa los códigos del PMS y confirma la base, fecha límite y modalidad antes de activar el piloto.');
-    };
     window.nexusListenGroups(window.db, snapshot => {
       groups = snapshot.docs.map(doc => ({ ...doc.data(), uid: doc.id }));
       groupsError = false;
-      if (current && (tab === 'Reservas Nexus' || (tab === 'Datos fiscales' && !get('fiscal-registration')))) renderDetail();
+      if (agreements.length) renderList();
+      if (current && (['Reservas Nexus', 'Producción', 'Seguimiento'].includes(tab) || (tab === 'Datos fiscales' && !get('fiscal-registration')))) renderDetail();
     }, error => {
       console.error(error);
       groupsError = true;
@@ -621,7 +597,6 @@
     notice('Cargando acuerdos…');
     load().then(() => {
       get('new').hidden = !canEdit;
-      get('pilot').hidden = !canPreparePilot;
       const params = new URLSearchParams(window.location.search);
       current = agreements.find(a => a.id === params.get('acuerdo') && a.scope === params.get('hotel')) || null;
       if (current) { tab = 'Datos fiscales'; renderDetail(); }
