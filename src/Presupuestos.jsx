@@ -2130,6 +2130,18 @@
 
             // Lógica de Deep-link (?id=XXXX)
             const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.get('nuevaSerie') === '1') {
+              const agency = (urlParams.get('agencia') || '').trim().slice(0, 120);
+              const hotelKey = urlParams.get('hotel');
+              const hotel = { guadiana: 'Sercotel Guadiana', cumbria: 'Cumbria Spa&Hotel' }[hotelKey];
+              if (agency && hotel && window.getNexusAuthorizedHotels?.().includes(hotelKey)) {
+                setFormData({ ...DEFAULT_FORM_DATA, "Empresa/Agencia": agency,
+                  Hotel_Asignado: hotel, isMultiSegment: true, segments: [] });
+                setCurrentView('create');
+              }
+              window.history.replaceState({}, document.title, window.location.pathname);
+              return;
+            }
             const budgetId = urlParams.get('id');
             const shouldEdit = urlParams.get('edit') === '1';
 

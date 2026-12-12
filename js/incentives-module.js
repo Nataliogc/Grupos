@@ -93,16 +93,28 @@
 
   const rowEditors = {
     tariffs: { title: 'Tarifas admitidas', add: 'Añadir tarifa',
-      fields: [['tariffCode', 'Código de tarifa', 'maxlength="80"'], ['tariffLabel', 'Descripción y precio', 'maxlength="160"']] },
+      fields: [['roomType', 'Tipo de habitación', core.roomTypes],
+        ['guests', 'Personas', 'type="number" min="1" max="4" step="1"'],
+        ['board', 'Régimen', core.boards],
+        ['price', 'Precio (€ / hab.-noche)', 'type="number" min="0.01" max="999999.99" step="0.01"']] },
     tiers: { title: 'Tramos de rápel', add: 'Añadir tramo',
       fields: [['tierNights', 'Habitaciones-noche', 'type="number" min="1" max="99999" step="1"'],
         ['tierRate', 'Rápel (%)', 'type="number" min="0.01" max="99.99" step="0.01"']] }
   };
 
   function editorRow(config, values, editableRow) {
-    return '<div class="incentives-editor-row">' + config.fields.map(([name, label, attrs], index) =>
-      '<label>' + label + '<input class="' + field + '" name="' + name + '" value="' +
-      escape(values[index]) + '" ' + attrs + ' required></label>').join('') +
+    const controls = config.fields.map(([name, label, attrs], index) => {
+      const value = values[index];
+      const input = typeof attrs === 'string'
+        ? '<input class="' + field + '" name="' + name + '" value="' + escape(value) + '" ' + attrs + ' required>'
+        : '<select class="' + field + '" name="' + name + '" required><option value="">Seleccionar</option>' +
+          Object.entries(attrs).map(([key, text]) => '<option value="' + key + '"' +
+            (key === value ? ' selected' : '') + '>' + text + '</option>').join('') + '</select>';
+      return '<label>' + label + input + '</label>';
+    }).join('');
+    const legacy = values[5] ? '<p class="incentives-help incentives-legacy">' + escape(values[5]) + '</p>' : '';
+    return '<div class="incentives-editor-row">' + controls +
+      (config === rowEditors.tariffs ? '<input type="hidden" name="tariffCode" value="' + escape(values[4]) + '">' : '') + legacy +
       (editableRow ? '<button type="button" class="incentives-remove" data-remove aria-label="Quitar fila" title="Quitar fila">×</button>' : '') +
       '</div>';
   }
@@ -133,7 +145,11 @@
       select('Liquidación', 'method', { saldo: 'Saldo comercial', abono: 'Abono' }, a.method) +
       formField('Fecha límite de cobro', 'cutoff', a.cutoff, 'type="date"') + '</div>' +
       '<div class="incentives-editors">' +
-      rowEditor('tariffs', a.tariffs.length ? a.tariffs.map(t => [t.code, t.label]) : [['', '']], canEdit) +
+      rowEditor('tariffs', a.tariffs.length ? a.tariffs.map(t => {
+        const tariff = core.tariffDetails(t);
+        return [tariff.roomType, tariff.guests, tariff.board, tariff.priceCents ? tariff.priceCents / 100 : '',
+          tariff.code, tariff.roomType ? '' : tariff.label];
+      }) : [['estandar', 2, 'AD', '']], canEdit) +
       rowEditor('tiers', a.tiers.map(t => [t.nights, t.rate]), canEdit) + '</div>' +
       '<p class="text-sm text-slate-600">El porcentaje alcanzado se aplica a toda la producción elegible.</p>' +
       (canEdit ? '<button class="' + button + ' incentives-primary">Guardar borrador</button>' : '') + '</fieldset></form>' +
@@ -149,13 +165,48 @@
     ['Email', 'Correo electrónico'], ['Telefono', 'Teléfono']
   ];
 
+  function companyKey(a) {
+    return a.scope + '/' + a.id + '/' + a.agency;
+  }
+
+  function fiscalRegistration(a) {
+    if (!editable.includes(member.roleKey)) return '';
+    return '<form id="fiscal-registration" class="incentives-register"><h3>Dar de alta empresa / agencia</h3>' +
+      '<div class="incentives-fiscal">' + fiscalFields.map(([name, label]) => {
+        const required = ['Fiscal_RazonSocial', 'Fiscal_CIF'].includes(name);
+        const value = name === 'Fiscal_RazonSocial' ? a.agency : '';
+        const type = name === 'Email' ? 'email' : name === 'Telefono' ? 'tel' : 'text';
+        return '<label>' + label + '<input class="' + field + '" name="' + name + '" type="' + type +
+          '" maxlength="180" value="' + escape(value) + '"' + (required ? ' required' : '') + '></label>';
+      }).join('') + '</div><button class="' + button + ' incentives-primary">Guardar empresa / agencia</button></form>';
+  }
+
+  function saveFiscalRegistration(a, form) {
+    const company = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]).filter(([, value]) => value));
+    const cif = String(company.Fiscal_CIF || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (cif.length < 8 || !company.Fiscal_RazonSocial) throw new Error('Indica la razón social y un identificador fiscal válido.');
+    const ref = window.db.collection('companies').doc(cif);
+    company.Fiscal_CIF = cif;
+    company.incentiveAgencyNames = [core.normalizeName(a.agency)];
+    return window.db.runTransaction(async tx => {
+      const existing = await tx.get(ref);
+      if (existing.exists) throw new Error('Ese NIF ya está dado de alta en el fichero de empresas de Nexus.');
+      tx.set(ref, { ...company, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+    }).then(() => companyResults.set(companyKey(a), { records: [company] }));
+  }
+
   function fiscalData(a) {
-    const key = a.scope + '/' + a.id + '/' + a.agency;
+    const key = companyKey(a);
     if (!companyResults.has(key)) {
       companyResults.set(key, { loading: true });
-      window.db.collection('companies').where('Fiscal_RazonSocial', '==', a.agency).limit(2)
-        .get({ source: 'server' })
-        .then(snapshot => companyResults.set(key, { records: snapshot.docs.map(doc => doc.data()) }))
+      const companies = window.db.collection('companies');
+      Promise.all([
+        companies.where('Fiscal_RazonSocial', '==', a.agency).limit(2).get({ source: 'server' }),
+        companies.where('incentiveAgencyNames', 'array-contains', core.normalizeName(a.agency)).limit(2).get({ source: 'server' })
+      ]).then(snapshots => {
+        const records = new Map(snapshots.flatMap(snapshot => snapshot.docs.map(doc => [doc.id, doc.data()])));
+        companyResults.set(key, { records: [...records.values()] });
+      })
         .catch(() => companyResults.set(key, { error: true }))
         .finally(() => {
           if (current?.id === a.id && current?.scope === a.scope && tab === 'Datos fiscales') renderDetail();
@@ -178,17 +229,73 @@
     const company = [...candidates].sort((a, b) => completeness(b) - completeness(a))[0];
     if (!company) return result.error
       ? '<p>No se pudo consultar el fichero de empresas. Puedes verificar los datos desde la ficha de una reserva.</p>'
-      : '<p>No hay datos fiscales guardados para esta razón social. Puedes completarlos en la ficha de Empresa / Agencia de una reserva.</p>';
+      : '<p>No hay datos fiscales guardados para esta razón social.</p>' + fiscalRegistration(a);
     return '<dl class="incentives-fiscal">' + fiscalFields.map(([field, label]) =>
       '<div><dt>' + label + '</dt><dd>' + escape(company[field] || (field === 'Email' ? company.Fiscal_Email : '') || '—') + '</dd></div>'
     ).join('') + '</dl>';
   }
 
+  function documentTables(a) {
+    const rates = table(['Tipo de habitación', 'Personas', 'Régimen', 'Precio por habitación y noche'],
+      a.tariffs.map(item => {
+        const rate = core.tariffDetails(item);
+        return rate.roomType
+          ? [escape(core.roomTypes[rate.roomType]), escape(rate.guests), escape(core.boards[rate.board]), core.formatMoney(rate.priceCents)]
+          : [escape(rate.label || rate.code), '—', '—', '—'];
+      }));
+    const brackets = table(['Desde (habitaciones-noche)', 'Rápel anual'], a.tiers.map(tier =>
+      [escape(tier.nights), escape(tier.rate) + ' %']));
+    return '<h3>Tarifas acordadas</h3>' + rates + '<h3>Tramos de producción</h3>' + brackets;
+  }
+
+  function documentDraft(a) {
+    const terms = core.agreementText(a);
+    const blocks = terms.filter((_, index) => index % 2 === 0)
+      .map((heading, i) => heading + '\n' + terms[2 * i + 1]).join('\n\n');
+    return '<div class="incentives-document"><header><div><h3>Acuerdo comercial de incentivos ' + escape(a.year) +
+      '</h3><p>' + escape(a.agency) + ' · ' + escape(scopes[a.scope]) + '</p></div>' +
+      '<button class="' + button + ' incentives-primary" id="print-agreement" type="button">Imprimir / Guardar PDF</button></header>' +
+      documentTables(a) + '<label class="incentives-document-text">Texto del acuerdo' +
+      '<textarea id="agreement-text" class="' + field + '" rows="16">' + escape(blocks) + '</textarea></label></div>';
+  }
+
+  function printAgreement(a, text) {
+    const frame = document.createElement('iframe');
+    frame.title = 'Documento del acuerdo comercial';
+    frame.className = 'incentives-print-frame';
+    frame.srcdoc = '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Acuerdo comercial ' +
+      escape(a.agency) + ' ' + escape(a.year) + '</title><style>' +
+      '@page{size:A4;margin:16mm}body{font:10.5pt/1.45 Arial,sans-serif;color:#14243a;margin:0}header{border-bottom:2px solid #214d50;padding-bottom:9pt;margin-bottom:12pt}h1{font-size:21pt;margin:0}h2{font-size:12pt;margin:0 0 4pt}h3{font-size:11pt;margin:12pt 0 5pt;break-after:avoid}p{margin:0 0 8pt}table{width:100%;border-collapse:collapse;font-size:9.5pt}th,td{text-align:left;padding:5pt 6pt;border:1px solid #b9c9d4}th{background:#edf3f6}tr,section{break-inside:avoid}thead{display:table-header-group}.signatures{display:flex;justify-content:space-between;gap:24pt;margin-top:25pt}.signatures p{width:45%;border-top:1px solid #576774;padding-top:5pt}.status{font-size:9pt;letter-spacing:.08em;text-transform:uppercase;font-weight:bold}.terms p{white-space:pre-wrap}' +
+      '</style></head><body><header><p class="status">' + (a.status === 'draft' ? 'Borrador comercial · ' : '') +
+      escape(a.year) + '</p><h1>Acuerdo comercial de incentivos por volumen</h1><p>' + escape(a.agency) + ' · ' +
+      escape(core.scopeHotels(a.scope).map(key => scopes[key]).join(' y ')) + '</p></header>' + documentTables(a) +
+      '<div class="terms">' + text.split(/\n\s*\n/).map(block => {
+        const [heading, ...lines] = block.trim().split('\n');
+        return '<section><h3>' + escape(heading) + '</h3><p>' + escape(lines.join('\n')) + '</p></section>';
+      }).join('') + '</div><section class="signatures"><p>Por el establecimiento</p><p>Por la agencia</p></section></body></html>';
+    frame.onload = () => {
+      const printWindow = frame.contentWindow;
+      printWindow.addEventListener('afterprint', () => frame.remove(), { once: true });
+      printWindow.focus();
+      printWindow.print();
+    };
+    document.body.append(frame);
+  }
+
   function nexusReservations(a) {
-    if (groupsError) return '<p>No se han podido consultar las reservas de Nexus.</p>';
-    if (!groups) return '<p>Cargando presupuestos y reservas de Nexus…</p>';
+    const hotels = core.scopeHotels(a.scope);
+    const launch = editable.includes(member.roleKey) && a.status !== 'closed' &&
+      hotels.some(hotel => member.hotels.includes(hotel))
+      ? '<form id="new-series" class="incentives-series">' +
+        (hotels.length > 1 ? '<label>Hotel de la serie<select class="' + field + '" name="hotel">' +
+          hotels.filter(hotel => member.hotels.includes(hotel)).map(hotel =>
+            '<option value="' + hotel + '">' + escape(scopes[hotel]) + '</option>').join('') + '</select></label>'
+          : '<input type="hidden" name="hotel" value="' + hotels[0] + '">') +
+        '<button class="' + button + ' incentives-primary">Crear serie</button></form>' : '';
+    if (groupsError) return launch + '<p>No se han podido consultar las reservas de Nexus.</p>';
+    if (!groups) return launch + '<p>Cargando presupuestos y reservas de Nexus…</p>';
     const links = core.linkedGroups(a, agreements, groups, window.NexusBudgetStatus.isBudgetRecord);
-    return '<p class="mb-3 text-sm text-slate-600">Coincidencias por agencia, hotel y fechas de estancia. ' +
+    return launch + '<p class="mb-3 text-sm text-slate-600">Coincidencias por agencia, hotel y fechas de estancia. ' +
       'El rápel se calcula con el alojamiento elegible conciliado en Producción.</p>' +
       table(['Localizador', 'Grupo', 'Entrada', 'Salida', 'Estado'], links.map(({ group, confirmed, ambiguous }) => {
         const id = group.Reserva || group.uid;
@@ -234,15 +341,27 @@
 
   function settlement(a) {
     const canClose = closers.includes(member.roleKey);
-    if (!a.closure) return summary(a) +
-      (canClose && a.status === 'active' ? '<p class="my-3 text-sm">El cierre está disponible después del ' +
-        escape(a.cutoff) + '. Confirma antes que la producción esté conciliada y que la agencia esté al corriente de pago.</p>' +
-        '<button id="close" class="' + button + '"' + (today() > a.cutoff ? '' : ' disabled') + '>Validar y cerrar ejercicio</button>' : '');
+    const method = a.method === 'saldo' ? 'Saldo comercial' : 'Abono económico';
+    const localDate = date => escape(String(date).split('-').reverse().join('/'));
+    const settlementMetrics = values => '<dl class="incentives-metrics">' + values.map(([label, value]) =>
+      '<div><dt>' + label + '</dt><dd>' + value + '</dd></div>').join('') + '</dl>';
+    if (!a.closure) {
+      const ready = a.status === 'active' && today() > a.cutoff;
+      const status = a.status === 'draft' ? 'Acuerdo pendiente de aprobación' :
+        ready ? 'Pendiente de validación' : 'Pendiente de cierre del ejercicio';
+      const action = canClose && a.status === 'active'
+        ? '<p class="my-3 text-sm">Comprueba que la producción esté conciliada y que la agencia esté al corriente de pago.</p>' +
+          '<button id="close" class="' + button + ' incentives-primary"' + (ready ? '' : ' disabled') + '>Validar y cerrar ejercicio</button>'
+        : '';
+      return '<h3 class="incentives-section-title">' + status + '</h3>' +
+        settlementMetrics([['Modalidad', method], ['Fecha límite de cobro', localDate(a.cutoff)], ['Importe aprobado', '—']]) +
+        action + '<p class="mt-4 text-sm text-slate-600">Los movimientos de abono o saldo se registran después del cierre.</p>';
+    }
     const movements = a.movements || [];
     const remaining = a.remainingCents;
-    return '<p class="mb-4">Importe aprobado <strong>' + core.formatMoney(a.closure.totals.incentive) +
-      '</strong> · Pendiente <strong>' + core.formatMoney(remaining) + '</strong> · ' +
-      (a.method === 'saldo' ? 'Saldo comercial' : 'Abono') + ' · Cierre ' + escape(a.closure.date) + '</p>' +
+    return settlementMetrics([['Importe aprobado', core.formatMoney(a.closure.totals.incentive)],
+      ['Pendiente de aplicar', core.formatMoney(remaining)], ['Modalidad', method], ['Fecha de cierre', localDate(a.closure.date)]]) +
+      '<h3 class="incentives-section-title">Movimientos de liquidación</h3>' +
       table(['Fecha', 'Referencia', 'Importe'], movements.map(m => [escape(m.date), escape(m.reference), core.formatMoney(m.cents)])) +
       (canClose && remaining > 0 ? '<form id="movement" class="mt-4 flex flex-wrap items-end gap-3">' +
         '<label>Referencia del abono o reserva<input class="' + field + '" name="reference" maxlength="120" required></label>' +
@@ -253,7 +372,7 @@
   function renderDetail() {
     if (!current) return;
     const a = current;
-    const tabs = { 'Datos fiscales': fiscalData, Condiciones: conditions, 'Reservas Nexus': nexusReservations, Producción: production, Seguimiento: summary, Liquidación: settlement };
+    const tabs = { 'Datos fiscales': fiscalData, Condiciones: conditions, 'Redactar acuerdo': documentDraft, 'Reservas Nexus': nexusReservations, Producción: production, Seguimiento: summary, Liquidación: settlement };
     detail.hidden = false;
     const metadata = a.id ? '<p>' + escape(scopes[a.scope]) + ' · Ejercicio ' + escape(a.year) + '</p>' : '';
     detail.innerHTML = '<header class="incentives-detail-heading"><div><h2>' + escape(a.agency || 'Nuevo acuerdo') +
@@ -300,19 +419,31 @@
     const values = new FormData(form);
     const data = Object.fromEntries(values);
     const year = Number(data.year);
-    const labels = values.getAll('tariffLabel');
+    const guestsList = values.getAll('guests');
+    const boards = values.getAll('board');
+    const prices = values.getAll('price');
+    const codes = values.getAll('tariffCode');
     const rates = values.getAll('tierRate');
-    const tariffs = values.getAll('tariffCode').map((value, i) => {
-      const code = value.trim();
-      const label = labels[i].trim();
-      if (!code || !label) throw new Error('Revisa los códigos y las descripciones de tarifa.');
-      return { code, label };
+    const tarifsByCode = new Map((current?.tariffs || []).map(t => [t.code, core.tariffDetails(t)]));
+    const tariffs = values.getAll('roomType').map((roomType, i) => {
+      const guests = Number(guestsList[i]);
+      const board = boards[i];
+      const priceCents = Math.round(Number(prices[i]) * 100);
+      if (!core.roomTypes[roomType] || !core.boards[board] || ![1, 2, 3, 4].includes(guests) || !Number.isInteger(priceCents) || priceCents <= 0) {
+        throw new Error('Completa el tipo de habitación, las personas, el régimen y el precio.');
+      }
+      const prior = tarifsByCode.get(codes[i]);
+      const code = prior && (!prior.roomType || (prior.roomType === roomType && prior.guests === guests && prior.board === board))
+        ? prior.code : core.tariffCode(roomType, guests, board);
+      const tariff = { code, roomType, guests, board, priceCents };
+      return { ...tariff, label: core.tariffDescription(tariff) };
     });
     const tiers = values.getAll('tierNights').map((value, i) => ({
       nights: Number(value), rate: Number(rates[i])
     })).sort((a, b) => a.nights - b.nights);
     if (!tariffs.length || !tiers.length) throw new Error('Añade al menos una tarifa y un tramo.');
     if (new Set(tariffs.map(t => t.code)).size !== tariffs.length ||
+        new Set(tariffs.map(t => core.tariffCode(t.roomType, t.guests, t.board))).size !== tariffs.length ||
         tiers.some((tier, i) => i && (tier.nights === tiers[i - 1].nights || tier.rate <= tiers[i - 1].rate))) {
       throw new Error('Los códigos y umbrales deben ser únicos y los porcentajes deben aumentar.');
     }
@@ -338,6 +469,18 @@
   }
 
   function bindActions(a) {
+    if (get('print-agreement')) get('print-agreement').onclick = () => printAgreement(a, get('agreement-text').value);
+    const registration = get('fiscal-registration');
+    if (registration) registration.onsubmit = event => {
+      event.preventDefault();
+      run(() => saveFiscalRegistration(a, registration));
+    };
+    const series = get('new-series');
+    if (series) series.onsubmit = event => {
+      event.preventDefault();
+      const params = new URLSearchParams({ nuevaSerie: '1', agencia: a.agency, hotel: new FormData(series).get('hotel') });
+      window.location.assign('Presupuestos.html?' + params);
+    };
     const form = get('conditions');
     if (form) form.onclick = event => {
       const add = event.target.closest('[data-add]');
@@ -346,13 +489,13 @@
         const key = add.dataset.add;
         const rows = form.querySelector('[data-rows="' + key + '"]');
         if (rows.children.length >= (key === 'tariffs' ? 100 : 30)) return;
-        rows.insertAdjacentHTML('beforeend', editorRow(rowEditors[key], ['', ''], true));
+        rows.insertAdjacentHTML('beforeend', editorRow(rowEditors[key], key === 'tariffs' ? ['estandar', 2, 'AD', ''] : ['', ''], true));
         rows.lastElementChild.querySelector('input').focus();
       }
       if (remove) {
         const row = remove.closest('.incentives-editor-row');
         if (row.parentElement.children.length > 1) row.remove();
-        else row.querySelectorAll('input').forEach(input => { input.value = ''; });
+        else row.querySelectorAll('input, select').forEach(input => { input.value = ''; });
       }
     };
     if (form) form.onsubmit = event => {
@@ -371,7 +514,11 @@
         if (JSON.stringify(readConditions(form)) !== JSON.stringify({
           agency: existing.agency, year: existing.year, scope: existing.scope, base: existing.base,
           method: existing.method, cutoff: existing.cutoff,
-          tariffs: existing.tariffs.map(t => ({ code: t.code, label: t.label })),
+          tariffs: existing.tariffs.map(t => {
+            const { code, roomType, guests, board, priceCents } = core.tariffDetails(t);
+            const tariff = { code, roomType, guests, board, priceCents };
+            return { ...tariff, label: core.tariffDescription(tariff) };
+          }),
           tiers: existing.tiers.map(t => ({ nights: t.nights, rate: t.rate }))
         })) throw new Error('Guarda el borrador antes de aprobarlo.');
         return { status: 'active' };
@@ -455,8 +602,8 @@
       current = existing || {
         agency: 'Beijing Universe Flying Season', year: 2027, status: 'draft', scope: 'guadiana',
         base: 'iva', method: 'saldo', cutoff: '2027-12-31', rows: [], tiers: core.tiers,
-        tariffs: [{ code: 'DOBLE_AD', label: 'Doble AD · 71,00 €' },
-          { code: 'INDIVIDUAL_AD', label: 'Individual AD · 63,00 €' }]
+        tariffs: [{ code: 'DOBLE_AD', roomType: 'estandar', guests: 2, board: 'AD', priceCents: 7100 },
+          { code: 'INDIVIDUAL_AD', roomType: 'estandar', guests: 1, board: 'AD', priceCents: 6300 }]
       };
       tab = 'Condiciones';
       renderDetail();
@@ -465,11 +612,11 @@
     window.nexusListenGroups(window.db, snapshot => {
       groups = snapshot.docs.map(doc => ({ ...doc.data(), uid: doc.id }));
       groupsError = false;
-      if (current && ['Reservas Nexus', 'Datos fiscales'].includes(tab)) renderDetail();
+      if (current && (tab === 'Reservas Nexus' || (tab === 'Datos fiscales' && !get('fiscal-registration')))) renderDetail();
     }, error => {
       console.error(error);
       groupsError = true;
-      if (current && ['Reservas Nexus', 'Datos fiscales'].includes(tab)) renderDetail();
+      if (current && (tab === 'Reservas Nexus' || (tab === 'Datos fiscales' && !get('fiscal-registration')))) renderDetail();
     });
     notice('Cargando acuerdos…');
     load().then(() => {

@@ -104,7 +104,51 @@
     }).sort((a, b) => String(a.group.Entrada || '').localeCompare(String(b.group.Entrada || '')));
   }
 
-  const api = { columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups, matchesAgreement, normalizeName };
+  const roomTypes = { estandar: 'Habitación estándar', cuadruple: 'Cuádruple', suite: 'Suite', suite_superior: 'Suite superior' };
+  const boards = { HA: 'Solo alojamiento', AD: 'Alojamiento y desayuno', MP: 'Media pensión', PC: 'Pensión completa' };
+
+  function tariffDetails(tariff) {
+    if (tariff.roomType) return tariff;
+    const label = String(tariff.label ?? '').trim();
+    const legacy = /^(doble|individual)(?:\s+de uso individual)?\s+(HA|HD|AD|MP|PC)\s*[·-]\s*(\d+(?:[.,]\d{1,2})?)\s*€$/i.exec(label);
+    if (!legacy) return tariff;
+    return { ...tariff, roomType: 'estandar', guests: /^individual/i.test(label) || /uso individual/i.test(label) ? 1 : 2,
+      board: legacy[2].toUpperCase().replace(/^HD$/, 'AD'), priceCents: Math.round(Number(legacy[3].replace(',', '.')) * 100) };
+  }
+
+  function tariffCode(roomType, guests, board) {
+    if (roomType === 'estandar' && guests <= 2) return (guests === 1 ? 'INDIVIDUAL' : 'DOBLE') + '_' + board;
+    return roomType.toUpperCase() + '_' + guests + 'P_' + board;
+  }
+
+  function tariffDescription(tariff) {
+    return tariff.roomType ? roomTypes[tariff.roomType] + ' · ' + tariff.guests +
+      (tariff.guests === 1 ? ' persona' : ' personas') + ' · ' + tariff.board + ' · ' + formatMoney(tariff.priceCents)
+      : tariff.label;
+  }
+
+  function agreementText(a) {
+    const hotelsText = scopeHotels(a.scope).map(key => hotels[key]).join(' y ');
+    return [
+      'Vigencia y alcance',
+      'El acuerdo se aplica a ' + a.agency + ' para estancias del 1 de enero al 31 de diciembre de ' + a.year + ' en ' + hotelsText + '.' +
+        (a.scope === 'ambos' ? ' La producción de los dos hoteles se suma para determinar el tramo.' : ''),
+      'Producción elegible',
+      'Se computan las habitaciones-noche efectivamente ocupadas, facturadas y cobradas hasta el ' +
+        a.cutoff.split('-').reverse().join('/') + ', correspondientes a las tarifas del acuerdo. Se excluyen cancelaciones, no presentados, gratuidades, extras y servicios complementarios.',
+      'Cálculo del incentivo',
+      'El porcentaje del tramo alcanzado se aplica al total de la producción elegible ' +
+        (a.base === 'iva' ? 'con IVA incluido' : 'sin IVA') + '. Por debajo del primer umbral no se genera incentivo.',
+      'Condiciones de aplicación',
+      'La agencia deberá estar al corriente de sus obligaciones de pago. El incentivo es incompatible con otros descuentos o incentivos adicionales salvo autorización expresa. El acuerdo está sujeto a disponibilidad y no garantiza cupos.',
+      'Liquidación',
+      'Administración verificará la producción una vez cerrado el ejercicio. El incentivo se liquidará ' +
+        (a.method === 'saldo' ? 'como saldo comercial para futuras reservas.' : 'mediante un abono económico.') +
+        ' La renovación se revisará en función de los resultados del ejercicio.'
+    ];
+  }
+
+  const api = { columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups, matchesAgreement, normalizeName, roomTypes, boards, tariffDetails, tariffCode, tariffDescription, agreementText };
   if (typeof module !== 'undefined') module.exports = api;
   else root.NexusIncentives = api;
 })(globalThis);

@@ -76,3 +76,22 @@
 .incentives-fiscal > div { background: #f7f9fc; border: 1px solid #e1e9f4; border-radius: 12px; padding: 12px 14px; min-width: 0; }
 .incentives-fiscal dt { color: #405671; font-size: .79rem; font-weight: 750; }
 .incentives-fiscal dd { margin: 4px 0 0; font-size: .93rem; overflow-wrap: anywhere; }
+.incentives-editor:has([data-rows="tariffs"]) { grid-column: 1 / -1; }
+[data-rows="tariffs"] .incentives-editor-row { grid-template-columns: minmax(150px,1.3fr) minmax(72px,.5fr) minmax(150px,1.2fr) minmax(125px,1fr) auto; }
+.incentives-legacy { grid-column: 1 / -1; }
+.incentives-document { display: grid; gap: 12px; }
+.incentives-document > header { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 12px; }
+.incentives-document h3 { margin: 0; font-size: 1rem; font-weight: 850; }
+.incentives-document > header h3 { font-size: 1.15rem; }
+.incentives-document > header p { color: #546882; font-size: .88rem; }
+.incentives-document textarea { white-space: pre-wrap; }
+.incentives-print-frame { position: fixed; inset: auto 0 0 auto; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
+@media (max-width: 720px) {
+  [data-rows="tariffs"] .incentives-editor-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  [data-rows="tariffs"] .incentives-remove { justify-self: start; }
+}
+.incentives-register { display: grid; gap: 12px; margin-top: 16px; }
+.incentives-register h3 { font-weight: 850; }
+.incentives-register .incentives-fiscal > label { min-width: 0; }
+.incentives-register > button { justify-self: start; }
+.incentives-series { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 14px; }
