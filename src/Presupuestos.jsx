@@ -4494,11 +4494,10 @@ ${emailContent}`;
                 // [etiqueta, completo, qué falta, sección a la que lleva]
                 const missingClient = [['Nombre del Grupo', 'Nombre del grupo'], ['Com_Comercial', 'Comercial'], ['Com_Nombre_Contacto', 'Persona de contacto'], ['Com_Email_Contacto', 'Email']]
                   .filter(([field]) => !String(formData[field] || (field === 'Com_Comercial' ? getCurrentCommercialName() : '') || '').trim()).map(([, label]) => label);
-                let paymentsOk = !!formData.Es_Credito;
-                if (!paymentsOk) {
-                  try { const scopes = getPaymentScopes(formData); paymentsOk = scopes.length > 0 && scopes.every(scope => paymentPlanForScope(formData, scope).length > 0); }
-                  catch (e) { paymentsOk = !!formData.PaymentPlan_JSON && formData.PaymentPlan_JSON !== '[]'; }
-                }
+                // Barato: sin recalcular el reparto de la serie en cada tecla. Con importe, cada estancia tiene
+                // un plan propuesto salvo que se haya vaciado a propósito.
+                const savedPlan = Array.isArray(formData.PaymentPlan_JSON) ? formData.PaymentPlan_JSON.length > 0 : !!formData.PaymentPlan_JSON && formData.PaymentPlan_JSON !== '[]';
+                const paymentsOk = !!formData.Es_Credito || ((savedPlan || total > 0) && !(formData.emptySeriesPaymentScopes || []).length);
                 const checks = [
                   ['Cliente', missingClient.length === 0, 'Falta: ' + missingClient.join(' y '), 'sec-cliente'],
                   ['Fechas', dates.length > 0, 'Falta: fecha de entrada y salida' + (formData.isMultiSegment ? ' en los segmentos' : ''), 'sec-cliente'],

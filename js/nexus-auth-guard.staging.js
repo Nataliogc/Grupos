@@ -47,7 +47,8 @@
     if (!user) { deny('Inicia sesión con Firebase'); return; }
     try {
       if (typeof user.getIdToken === 'function') {
-        await user.getIdToken(true);
+        // Sin forzar renovación: las reglas no usan claims personalizados y así cada página no espera una llamada extra a Google.
+        await user.getIdToken();
       }
       const snapshot = await window.db.collection('access_members').doc(user.uid).get({source: 'server'});
       if (run !== sequence) return;
