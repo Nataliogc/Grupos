@@ -4488,13 +4488,21 @@ ${emailContent}`;
                 let total = 0;
                 try { total = calculateTotal(formData) || 0; } catch (e) { total = 0; }
                 const commission = Number(formData.agencyCommissionPercent) || 0;
+                // [etiqueta, completo, qué falta, sección a la que lleva]
+                const missingClient = [!String(formData["Nombre del Grupo"] || '').trim() && 'Nombre del grupo', !String(formData["Empresa/Agencia"] || '').trim() && 'Empresa / Agencia'].filter(Boolean);
+                let paymentsOk = !!formData.Es_Credito;
+                if (!paymentsOk) {
+                  try { const scopes = getPaymentScopes(formData); paymentsOk = scopes.length > 0 && scopes.every(scope => paymentPlanForScope(formData, scope).length > 0); }
+                  catch (e) { paymentsOk = !!formData.PaymentPlan_JSON && formData.PaymentPlan_JSON !== '[]'; }
+                }
                 const checks = [
-                  ['Cliente', !!(formData["Nombre del Grupo"] && formData["Empresa/Agencia"])],
-                  ['Fechas', dates.length > 0],
-                  ['Habitaciones', formData.isRatesOnly || rooms > 0],
-                  ['Tarifas', total > 0 || !!formData.isRatesOnly],
-                  ['Condiciones de pago', !!formData.Es_Credito || (Array.isArray(formData.PaymentPlan_JSON) ? formData.PaymentPlan_JSON.length > 0 : !!formData.PaymentPlan_JSON && formData.PaymentPlan_JSON !== '[]')]
+                  ['Cliente', missingClient.length === 0, 'Falta: ' + missingClient.join(' y '), 'sec-cliente'],
+                  ['Fechas', dates.length > 0, 'Falta: fecha de entrada y salida' + (formData.isMultiSegment ? ' en los segmentos' : ''), 'sec-cliente'],
+                  ['Habitaciones', formData.isRatesOnly || rooms > 0, 'Falta: al menos una habitación', formData.isMultiSegment ? 'sec-cliente' : 'sec-habitaciones'],
+                  ['Tarifas', total > 0 || !!formData.isRatesOnly, 'Falta: precio en las tarifas', 'sec-tarifas'],
+                  ['Condiciones de pago', paymentsOk, 'Falta: al menos un plazo de pago o marcar Crédito', 'sec-pagos']
                 ];
+                const pending = checks.filter(([, ok]) => !ok);
                 // Régimen: el elegido en cada noche (por defecto HD, como muestra el selector diario)
                 const boardCodes = Array.from(new Set(dates.map(d => {
                   const code = String(formData.dailyConfig?.[d]?.board || formData['Régimen'] || 'HD').split(' ')[0].toUpperCase();
@@ -4527,13 +4535,22 @@ ${emailContent}`;
                     {item('Pernoctaciones', formData.isRatesOnly || !paxNights ? '—' : `${paxNights} pax-noche · ${roomNights} hab-noche`)}
                     {item('Régimen', boardCodes.length ? boardCodes.join(' / ') : '—')}
                     {commission > 0 && item('Comisión agencia', `${formatNum(commission)} %`)}
-                    <ul className="ml-auto flex flex-wrap gap-1.5" aria-label="Estado de la ficha">
-                      {checks.map(([label, ok]) => (
-                        <li key={label} className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/5 text-slate-400'}`}>
-                          <i className={`fas ${ok ? 'fa-check-circle' : 'fa-circle'} text-[10px] ${ok ? '' : 'opacity-40'}`}></i>{label}
-                        </li>
-                      ))}
-                    </ul>
+                    <div className="ml-auto flex flex-col items-end gap-1">
+                      <ul className="flex flex-wrap justify-end gap-1.5" aria-label="Estado de la ficha">
+                        {checks.map(([label, ok, missing, target]) => (
+                          <li key={label}>
+                            <button type="button" title={ok ? label + ': completo' : missing}
+                              onClick={() => { const el = document.getElementById(target); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
+                              className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-400/15 text-amber-200 hover:bg-amber-400/25'}`}>
+                              <i className={`fas ${ok ? 'fa-check-circle' : 'fa-exclamation-circle'} text-[10px]`}></i>{label}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                      {pending.length > 0 && <p className="text-right text-[11px] font-semibold text-amber-200">
+                        {pending.map(([label, , missing]) => label + ' · ' + missing.replace(/^Falta: /, '')).join('   |   ')}
+                      </p>}
+                    </div>
                   </div>
                 );
               })()}
@@ -4563,7 +4580,7 @@ ${emailContent}`;
                 {/* FILA 1: Nombre de Grupo + Agencia + Comercial Encargado */}
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
                   <div className="md:col-span-5 space-y-1">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-tight ml-0.5">Nombre del Grupo / Evento</label>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-tight ml-0.5">Nombre del Grupo / Evento <span className="text-rose-500" title="Obligatorio">*</span></label>
                     <input 
                       type="text" 
                       value={formData["Nombre del Grupo"]} 
@@ -4573,7 +4590,7 @@ ${emailContent}`;
                     />
                   </div>
                   <div className="md:col-span-4 space-y-1">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-tight ml-0.5">Empresa / Agencia</label>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-tight ml-0.5">Empresa / Agencia <span className="text-rose-500" title="Obligatorio">*</span></label>
                     <input 
                       type="text" 
                       value={formData["Empresa/Agencia"]} 
@@ -4649,7 +4666,7 @@ ${emailContent}`;
                     <div className="contents">
                       {/* Fecha Entrada */}
                       <div className="flex flex-col gap-1 min-w-0">
-                        <label className="nx-label !mb-0">Entrada</label>
+                        <label className="nx-label !mb-0">Entrada <span className="text-rose-500" title="Obligatorio">*</span></label>
                         <input 
                           type="date" 
                           value={toInputDate(formData.Entrada)} 
@@ -4689,7 +4706,7 @@ ${emailContent}`;
                       </div>
                       {/* Fecha Salida */}
                       <div className="flex flex-col gap-1 min-w-0">
-                        <label className="nx-label !mb-0">Salida</label>
+                        <label className="nx-label !mb-0">Salida <span className="text-rose-500" title="Obligatorio">*</span></label>
                         <input 
                           type="date" 
                           value={toInputDate(formData.Salida)} 
@@ -4817,8 +4834,8 @@ ${emailContent}`;
                         </thead>
                         <tbody>
                           {formData.segments?.map((seg, idx) => (
-                            <tr key={idx} className="border-b border-slate-50 hover:bg-slate-50/50 transition-all">
-                              <td className="px-1 py-1 text-center text-xs font-black text-slate-600">{seg.id}</td>
+                            <tr key={idx} className={`border-b-2 border-slate-200 last:border-b-0 transition-all hover:bg-indigo-50/40 ${idx % 2 ? 'bg-slate-50/70' : 'bg-white'}`}>
+                              <td className="px-1 py-2 text-center align-middle border-l-4 border-indigo-400"><span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-indigo-100 text-[11px] font-black text-indigo-700">{seg.id}</span></td>
                               <td className="px-1 py-1">
                                 <input
                                   type="text"
@@ -5201,18 +5218,18 @@ ${emailContent}`;
                     </div>
 
                     {/* Casillas compactas y proporcionadas de tipologías de habitación */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
                       {currentRooms.map(type => {
                         const count = Number(formData.roomCounts?.[type]) || 0;
                         return (
-                        <div key={type} className={`flex items-center gap-3 px-2 py-2.5 border-b border-dashed border-slate-200 rounded-md transition-colors ${count > 0 ? 'bg-gradient-to-r from-indigo-50 to-transparent' : ''}`}>
+                        <div key={type} className={`flex items-center gap-2 px-2.5 py-1.5 border rounded-lg transition-colors ${count > 0 ? 'border-indigo-200 bg-indigo-50/70' : 'border-slate-200'}`}>
                           <div className="flex-1 min-w-0">
-                            <div className={`text-[13px] font-semibold ${count > 0 ? 'text-indigo-900' : 'text-slate-800'}`}>{type.charAt(0) + type.slice(1).toLowerCase()}</div>
-                            <div className="text-[11px] text-slate-400">{PAX_PER_ROOM[type] || 2} pax por habitación</div>
+                            <div className={`truncate text-xs font-semibold ${count > 0 ? 'text-indigo-900' : 'text-slate-800'}`} title={type}>{type.charAt(0) + type.slice(1).toLowerCase()}</div>
+                            <div className="text-[10px] leading-tight text-slate-400">{PAX_PER_ROOM[type] || 2} pax/hab.</div>
                           </div>
                           <div className={`flex items-center bg-white rounded-lg border overflow-hidden focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100 ${count > 0 ? 'border-indigo-300' : 'border-slate-300'}`}>
                             <button type="button" tabIndex="-1" aria-label={`Quitar una ${type}`} onClick={() => handleRoomCountChange(type, String(Math.max(0, count - 1)))}
-                              className="w-8 h-9 text-slate-400 hover:bg-slate-50 hover:text-indigo-600 disabled:opacity-30" disabled={count === 0}>
+                              className="w-6 h-7 text-slate-400 hover:bg-slate-50 hover:text-indigo-600 disabled:opacity-30" disabled={count === 0}>
                               <i className="fas fa-minus text-[9px]"></i>
                             </button>
                             <input
@@ -5222,10 +5239,10 @@ ${emailContent}`;
                               onChange={e => handleRoomCountChange(type, e.target.value)}
                               placeholder="0"
                               aria-label={`Habitaciones ${type}`}
-                              className="nx-plain w-12 h-9 border-x border-slate-200 bg-transparent text-sm font-bold text-slate-900 outline-none text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+                              className="nx-plain w-9 h-7 border-x border-slate-200 bg-transparent text-xs font-bold text-slate-900 outline-none text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
                             />
                             <button type="button" tabIndex="-1" aria-label={`Añadir una ${type}`} onClick={() => handleRoomCountChange(type, String(count + 1))}
-                              className="w-8 h-9 text-slate-400 hover:bg-slate-50 hover:text-indigo-600">
+                              className="w-6 h-7 text-slate-400 hover:bg-slate-50 hover:text-indigo-600">
                               <i className="fas fa-plus text-[9px]"></i>
                             </button>
                           </div>
@@ -6400,7 +6417,7 @@ ${emailContent}`;
               )}
 
               <div id="sec-pagos" className="grid grid-cols-1 gap-4 items-start min-w-0">
-              <div className="min-w-0 grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+              <div className="min-w-0 grid grid-cols-1 gap-4 items-start">
               {/* Comisión plegada cuando es 0 para dejar sitio a los plazos de las series */}
               {!(Number(formData.agencyCommissionPercent) > 0) && !commissionOpen ? (
                 <button type="button" onClick={() => setCommissionOpen(true)} aria-expanded="false"
@@ -6448,68 +6465,15 @@ ${emailContent}`;
               </div>
               )}
 
-              <section aria-labelledby="operational-terms-title" className={`nx-card !p-0 overflow-hidden min-w-0 ${!(Number(formData.agencyCommissionPercent) > 0) && !commissionOpen ? 'lg:col-span-2' : ''}`}>
-                <header className="nx-card-head border-b border-slate-100 px-5 py-3.5">
-                  <div className="nx-card-icon bg-amber-50 text-amber-600"><i className="fas fa-hourglass-half"></i></div>
-                  <h3 id="operational-terms-title" className="nx-card-title">4.2 Release y plazos operativos</h3>
-                  <span className="ml-auto text-[10px] font-semibold text-slate-400">Depósito y pago restante según 4.1</span>
-                </header>
-                <div className="overflow-x-auto">
-                  {(() => {
-                    const columns = paymentScopes.map(scope => ({
-                      ...scope,
-                      planLinked: !formData.Es_Credito && paymentPlanForScope(formData, scope).length > 0,
-                      terms: coherentTerms(linkTermsToPlan(scope.key ? formData.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms()
-                        : operationalTermsForForm(formData), formData.Es_Credito ? [] : paymentPlanForScope(formData, scope)))
-                    }));
-                    const setTerms = (scope, nextTerms) => setFormData(prev => scope.key
-                      ? { ...prev, seriesOperationalTerms: { ...prev.seriesOperationalTerms, [scope.key]: nextTerms } }
-                      : { ...prev, operationalTerms: nextTerms });
-                    if (!columns.some(scope => scope.terms)) return (
-                      <button type="button" className="m-3 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700"
-                        onClick={() => setTerms(columns[0] || {}, defaultOperationalTerms())}>
-                        Aplicar plazos predeterminados
-                      </button>
-                    );
-                    return <table className="w-full border-collapse text-left text-xs">
-                      <thead className="bg-white text-slate-600"><tr>
-                        <th scope="col" className="px-3 py-2">Plazo</th>
-                        {columns.map(scope => <th key={scope.key || 'joint'} scope="col" className="min-w-[155px] px-3 py-2">
-                          {scope.label || 'Días antes y fecha límite'}
-                        </th>)}
-                      </tr></thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {operationalTermsFor(formData).map(([key, label]) => <tr key={key} className="odd:bg-slate-50/60">
-                          <th scope="row" className="px-3 py-1.5 font-semibold text-slate-800">{label}</th>
-                          {columns.map(scope => {
-                            const fieldId = `term-${scope.key}-${key}`;
-                            const date = scope.terms && getPaymentLimitDate(scope.data, scope.terms[key]);
-                            return <td key={scope.key || 'joint'} className="px-3 py-1.5">
-                              {scope.terms && <div className="flex items-center gap-2 whitespace-nowrap">
-                                <input id={fieldId} aria-label={`${label}: días antes (${scope.label || 'grupo'})`}
-                                  type="number" min="0" step="1" value={scope.terms[key]}
-                                  readOnly={scope.planLinked && PLAN_LINKED_TERMS.includes(key)}
-                                  title={scope.planLinked && PLAN_LINKED_TERMS.includes(key) ? 'Se cambia en 4.1 Condiciones de pago (Días antes del plazo)' : undefined}
-                                  className="w-12 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-xs font-bold tabular-nums"
-                                  onChange={event => setTerms(scope, { ...scope.terms,
-                                    [key]: Math.max(0, Math.trunc(Number(event.target.value) || 0))
-                                  })} />
-                                {date ? <time dateTime={date} className="font-bold tabular-nums text-indigo-800">{formatDate(date)}</time>
-                                  : <span className="text-slate-500">Sin entrada</span>}
-                                {scope.planLinked && PLAN_LINKED_TERMS.includes(key) && <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[9px] font-bold text-indigo-600" title="Viene de 4.1 Condiciones de pago">4.1</span>}
-                              </div>}
-                            </td>;
-                          })}
-                        </tr>)}
-                      </tbody>
-                    </table>;
-                  })()}
-                </div>
-              </section>
               </div>
 
               {/* Bloque 4.1: Condiciones de pago */}
               <div className="nx-card space-y-4 min-w-0">
+                <div className="nx-card-head">
+                  <div className="nx-card-icon bg-indigo-50 text-indigo-500"><i className="fas fa-credit-card text-[10px]"></i></div>
+                  <h3 className="nx-card-title">4.1 Condiciones de pago y plazos</h3>
+                  {paymentScopes.some(scope => scope.key) && <span className="ml-auto text-[10px] font-semibold text-slate-400">Cada estancia con sus pagos y sus plazos</span>}
+                </div>
                 {getContractStays(formData).length > 1 && (
                   <label className="flex items-center gap-3 text-xs font-bold">
                     Gestión de pagos de la serie
@@ -6606,17 +6570,9 @@ ${emailContent}`;
                   const is100Covered = Math.abs(100 - totalPlanPercent) < 0.1 || (total > 0 && Math.abs(total - totalPlanAmount) < 0.5);
 
                   return (
-                    <fieldset disabled={lockedPlan} key={scope.key || "joint"} className="space-y-4">
-                      {scope.label && <h4 className="text-xs font-black text-indigo-800">{scope.label} · {formatDate(data.Entrada)} · {formatNum(total)} €</h4>}
-                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <div className="nx-card-icon bg-indigo-50 text-indigo-500">
-                            <i className="fas fa-credit-card text-[10px]"></i>
-                          </div>
-                          <div>
-                            <h3 className="nx-card-title">4.1 Condiciones de pago</h3>
-                          </div>
-                        </div>
+                    <fieldset disabled={lockedPlan} key={scope.key || "joint"} className={scope.label ? "space-y-3 rounded-2xl border-2 border-slate-200 p-3" : "space-y-3"}>
+                      <div className={`flex flex-col md:flex-row md:items-center justify-between gap-3 ${scope.label ? "-mx-3 -mt-3 rounded-t-2xl border-b border-slate-200 bg-slate-50 px-3 py-2" : ""}`}>
+                        {scope.label ? <h4 className="text-xs font-black text-indigo-800" style={{ borderLeft: "4px solid #6366f1", paddingLeft: 8 }}>{scope.label} · {formatDate(data.Entrada)} – {formatDate(data.Salida)} · {formatNum(total)} €</h4> : <span />}
                         <div className="flex flex-wrap items-center gap-2">
                           {quoteAgreement?.status === 'active' && (quoteAgreement.paymentPlan?.length > 0 || quoteAgreement.paymentMethod === 'credito') && (
                             <button type="button" title="Carga los plazos de pago pactados en el acuerdo comercial"
@@ -6743,6 +6699,40 @@ ${emailContent}`;
                           </div>
                         </div>
                       )}
+                      {(() => {
+                        const baseTerms = scope.key ? formData.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms() : operationalTermsForForm(formData);
+                        const planLinked = !formData.Es_Credito && plan.length > 0;
+                        const terms = coherentTerms(linkTermsToPlan(baseTerms, formData.Es_Credito ? [] : plan));
+                        const setTerm = (key, value) => setFormData(prev => {
+                          const current = scope.key ? prev.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms() : operationalTermsForForm(prev) || defaultOperationalTerms();
+                          const next = { ...current, [key]: Math.max(0, Math.trunc(Number(value) || 0)) };
+                          return scope.key ? { ...prev, seriesOperationalTerms: { ...prev.seriesOperationalTerms, [scope.key]: next } } : { ...prev, operationalTerms: next };
+                        });
+                        if (!terms) return (
+                          <button type="button" className="rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700" onClick={() => setTerm("release", 60)}>Aplicar plazos predeterminados</button>
+                        );
+                        const rows = operationalTermsFor(formData).filter(([key]) => !(planLinked && PLAN_LINKED_TERMS.includes(key)));
+                        return (
+                          <div className="rounded-xl border border-amber-100 bg-amber-50/40 px-3 py-2">
+                            <p className="mb-1.5 text-[9px] font-black uppercase tracking-widest text-amber-700"><i className="fas fa-hourglass-half mr-1"></i>Release y plazos operativos</p>
+                            <div className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2 xl:grid-cols-4">
+                              {rows.map(([key, label]) => {
+                                const date = getPaymentLimitDate(data, terms[key]);
+                                return (
+                                  <label key={key} className="flex items-center gap-2 text-[11px] font-semibold text-slate-700">
+                                    <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
+                                    <input type="number" min="0" step="1" value={terms[key] ?? ""} aria-label={`${label}: días antes${scope.label ? " (" + scope.label + ")" : ""}`}
+                                      onChange={event => setTerm(key, event.target.value)}
+                                      className="w-12 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-bold tabular-nums" />
+                                    <span className="w-[72px] text-right tabular-nums">{date ? <time dateTime={date} className="font-bold text-indigo-800">{formatDate(date)}</time> : <span className="text-slate-400">Sin entrada</span>}</span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                            {planLinked && <p className="mt-1 text-[10px] text-slate-500">El depósito y el pago restante son los «Días antes» de los plazos de pago de arriba.</p>}
+                          </div>
+                        );
+                      })()}
                     </fieldset>
                   );
                 })}
