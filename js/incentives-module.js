@@ -175,7 +175,9 @@
       notice('Cambios guardados.');
     } catch (error) {
       console.error(error);
-      notice(error.message || 'No se pudo completar la operación.');
+      notice(error.code === 'permission-denied'
+        ? 'Firestore ha rechazado la operación. Comprueba los permisos de tu perfil para este acuerdo.'
+        : error.message || 'No se pudo completar la operación.');
     } finally { busy = false; }
   }
 
@@ -302,7 +304,7 @@
     scopesAllowed = Object.keys(core.hotels).filter(key => member.hotels.includes(key));
     if (scopesAllowed.length === 2) scopesAllowed.push('ambos');
     if (!scopesAllowed.length) return notice('Tu perfil no tiene ningún hotel asignado.');
-    get('new').hidden = !editable.includes(member.roleKey);
+    const canEdit = editable.includes(member.roleKey);
     get('new').onclick = () => {
       const year = Math.max(2027, Number(today().slice(0, 4)));
       current = { agency: '', year, status: 'draft', scope: scopesAllowed[0], base: 'iva', method: 'saldo',
@@ -310,7 +312,7 @@
       tab = 'Condiciones';
       renderDetail();
     };
-    get('pilot').hidden = get('new').hidden || !scopesAllowed.includes('guadiana');
+    const canPreparePilot = canEdit && scopesAllowed.includes('guadiana');
     get('pilot').onclick = () => {
       const existing = agreements.find(a => a.scope === 'guadiana' && a.year === 2027 &&
         a.agency.toLowerCase() === 'beijing universe flying season');
@@ -325,7 +327,16 @@
       if (!existing) notice('Revisa los códigos del PMS y confirma la base, fecha límite y modalidad antes de activar el piloto.');
     };
     notice('Cargando acuerdos…');
-    load().then(() => notice('')).catch(error => notice('No se pudieron cargar los acuerdos. ' + error.message));
+    load().then(() => {
+      get('new').hidden = !canEdit;
+      get('pilot').hidden = !canPreparePilot;
+      notice('');
+    }).catch(error => {
+      console.error(error);
+      notice(error.code === 'permission-denied'
+        ? 'Firestore no permite leer los acuerdos. Verifica que las reglas de Incentivos estén publicadas y que tu perfil tenga acceso.'
+        : 'No se pudieron cargar los acuerdos. ' + error.message);
+    });
   }
 
   if (window.nexusVerifiedMember) start();

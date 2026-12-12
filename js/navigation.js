@@ -12,8 +12,8 @@
 
     
     // ─── Versión Única Global de Nexus Groups ───────────────────────────────
-    var NEXUS_GLOBAL_VERSION = (window.NEXUS_SYSTEM_INFO && window.NEXUS_SYSTEM_INFO.version) || window.NEXUS_VERSION || "V2.5.213";
-    var NEXUS_GLOBAL_DATE = (window.NEXUS_SYSTEM_INFO && window.NEXUS_SYSTEM_INFO.buildDate) || "12/12/2026 10:51";
+    var NEXUS_GLOBAL_VERSION = (window.NEXUS_SYSTEM_INFO && window.NEXUS_SYSTEM_INFO.version) || window.NEXUS_VERSION || "V2.5.214";
+    var NEXUS_GLOBAL_DATE = (window.NEXUS_SYSTEM_INFO && window.NEXUS_SYSTEM_INFO.buildDate) || "12/12/2026 11:14";
     window.NEXUS_VERSION = NEXUS_GLOBAL_VERSION;
 
 
@@ -404,8 +404,8 @@
                                 <h1 class="text-xs sm:text-sm font-black text-slate-800 leading-none font-outfit whitespace-nowrap">
                                     Nexus <span class="text-emerald-600">Groups</span>
                                 </h1>
-                                <span class="px-1.5 py-0.5 bg-slate-900 text-white rounded text-[8.5px] font-black uppercase tracking-wider shadow-2xs select-none" title="Versión Nexus Groups: V2.5.213 (12/12/2026 10:51)">
-                                    V2.5.213
+                                <span class="px-1.5 py-0.5 bg-slate-900 text-white rounded text-[8.5px] font-black uppercase tracking-wider shadow-2xs select-none" title="Versión Nexus Groups: V2.5.214 (12/12/2026 11:14)">
+                                    V2.5.214
                                 </span>
                             </div>
                             <div id="nexus-header-import-badge" class="flex items-center gap-1.5 whitespace-nowrap mt-0.5"></div>
@@ -526,14 +526,15 @@
         window.addEventListener("storage", event => {
             if (event.key === countKey) displayBudgetCount(event.newValue);
         });
-        if (window.db && currentUser) {
+        const budgetStatus = window.NexusBudgetStatus;
+        if (window.db && currentUser && typeof budgetStatus?.isActiveBudget === "function") {
             var listenGroups = typeof window.nexusListenGroups === "function"
                 ? window.nexusListenGroups
                 : function (dbInst, next) { return (window.nexusListen || ((ref, n) => ref.onSnapshot(n)))(dbInst.collection("groups"), next); };
             listenGroups(window.db, snapshot => {
                 const today = new Date().toISOString().slice(0, 10);
                 let count = 0;
-                snapshot.forEach(doc => { if (window.NexusBudgetStatus.isActiveBudget(doc.data(), today)) count++; });
+                snapshot.forEach(doc => { if (budgetStatus.isActiveBudget(doc.data(), today)) count++; });
                 displayBudgetCount(count);
                 try { localStorage.setItem(countKey, String(count)); } catch (_) {}
             });
