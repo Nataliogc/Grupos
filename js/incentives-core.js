@@ -104,7 +104,7 @@
     }).sort((a, b) => String(a.group.Entrada || '').localeCompare(String(b.group.Entrada || '')));
   }
 
-  const api = { columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups, matchesAgreement };
+  const api = { columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups, matchesAgreement, normalizeName };
   if (typeof module !== 'undefined') module.exports = api;
   else root.NexusIncentives = api;
 })(globalThis);

@@ -19,6 +19,7 @@
   let current = null;
   let groups = null;
   let groupsError = false;
+  const companyResults = new Map();
   let tab = 'Condiciones';
   let busy = false;
 
@@ -82,7 +83,7 @@
             '<strong class="incentives-amount">' + core.formatMoney(totals.incentive) + '</strong>'];
         }));
       list.querySelectorAll('[data-open]').forEach(node => {
-        node.onclick = () => { current = shown[Number(node.dataset.open)]; tab = 'Seguimiento'; renderDetail(); };
+        node.onclick = () => { current = shown[Number(node.dataset.open)]; tab = 'Datos fiscales'; renderDetail(); };
       });
     };
     yearFilter.onchange = scopeFilter.onchange = statusFilter.onchange = show;
@@ -138,6 +139,49 @@
       (canEdit ? '<button class="' + button + ' incentives-primary">Guardar borrador</button>' : '') + '</fieldset></form>' +
       (a.id && a.status === 'draft' && ['admin', 'direction'].includes(member.roleKey)
         ? '<button id="activate" class="' + button + ' mt-3">Aprobar y activar acuerdo</button>' : '');
+  }
+
+  const fiscalFields = [
+    ['Fiscal_RazonSocial', 'Razón social'], ['Fiscal_CIF', 'NIF / CIF / VAT'],
+    ['Fiscal_Direccion', 'Dirección fiscal'], ['Fiscal_CP', 'Código postal'],
+    ['Fiscal_Poblacion', 'Población'], ['Fiscal_Provincia', 'Provincia'],
+    ['Fiscal_Pais', 'País'], ['Persona_Contacto', 'Persona de contacto'],
+    ['Email', 'Correo electrónico'], ['Telefono', 'Teléfono']
+  ];
+
+  function fiscalData(a) {
+    const key = a.scope + '/' + a.id + '/' + a.agency;
+    if (!companyResults.has(key)) {
+      companyResults.set(key, { loading: true });
+      window.db.collection('companies').where('Fiscal_RazonSocial', '==', a.agency).limit(2)
+        .get({ source: 'server' })
+        .then(snapshot => companyResults.set(key, { records: snapshot.docs.map(doc => doc.data()) }))
+        .catch(() => companyResults.set(key, { error: true }))
+        .finally(() => {
+          if (current?.id === a.id && current?.scope === a.scope && tab === 'Datos fiscales') renderDetail();
+        });
+    }
+    const result = companyResults.get(key);
+    if (result.loading || (!groups && !groupsError && !result.records?.length)) return '<p>Buscando datos fiscales…</p>';
+    const normalize = core.normalizeName;
+    const directory = result.records || [];
+    const linked = (groups || []).filter(group =>
+      normalize(group.Fiscal_RazonSocial) === normalize(a.agency) &&
+      core.scopeHotels(a.scope).some(hotel => normalize(group.Hotel_Asignado || group.Hotel).includes(hotel)));
+    const candidates = directory.length ? directory : linked;
+    const identifiers = new Set(candidates.map(company =>
+      String(company.Fiscal_CIF || '').toUpperCase().replace(/[^A-Z0-9]/g, '')).filter(Boolean));
+    if (directory.length > 1 || identifiers.size > 1) {
+      return '<p>Hay varias fichas fiscales para esta razón social. Comprueba el NIF en la ficha de Empresa / Agencia de la reserva.</p>';
+    }
+    const completeness = company => fiscalFields.filter(([field]) => String(company[field] || '').trim()).length;
+    const company = [...candidates].sort((a, b) => completeness(b) - completeness(a))[0];
+    if (!company) return result.error
+      ? '<p>No se pudo consultar el fichero de empresas. Puedes verificar los datos desde la ficha de una reserva.</p>'
+      : '<p>No hay datos fiscales guardados para esta razón social. Puedes completarlos en la ficha de Empresa / Agencia de una reserva.</p>';
+    return '<dl class="incentives-fiscal">' + fiscalFields.map(([field, label]) =>
+      '<div><dt>' + label + '</dt><dd>' + escape(company[field] || (field === 'Email' ? company.Fiscal_Email : '') || '—') + '</dd></div>'
+    ).join('') + '</dl>';
   }
 
   function nexusReservations(a) {
@@ -209,7 +253,7 @@
   function renderDetail() {
     if (!current) return;
     const a = current;
-    const tabs = { Condiciones: conditions, 'Reservas Nexus': nexusReservations, Producción: production, Seguimiento: summary, Liquidación: settlement };
+    const tabs = { 'Datos fiscales': fiscalData, Condiciones: conditions, 'Reservas Nexus': nexusReservations, Producción: production, Seguimiento: summary, Liquidación: settlement };
     detail.hidden = false;
     const metadata = a.id ? '<p>' + escape(scopes[a.scope]) + ' · Ejercicio ' + escape(a.year) + '</p>' : '';
     detail.innerHTML = '<header class="incentives-detail-heading"><div><h2>' + escape(a.agency || 'Nuevo acuerdo') +
@@ -421,11 +465,11 @@
     window.nexusListenGroups(window.db, snapshot => {
       groups = snapshot.docs.map(doc => ({ ...doc.data(), uid: doc.id }));
       groupsError = false;
-      if (current && tab === 'Reservas Nexus') renderDetail();
+      if (current && ['Reservas Nexus', 'Datos fiscales'].includes(tab)) renderDetail();
     }, error => {
       console.error(error);
       groupsError = true;
-      if (current && tab === 'Reservas Nexus') renderDetail();
+      if (current && ['Reservas Nexus', 'Datos fiscales'].includes(tab)) renderDetail();
     });
     notice('Cargando acuerdos…');
     load().then(() => {
@@ -433,7 +477,7 @@
       get('pilot').hidden = !canPreparePilot;
       const params = new URLSearchParams(window.location.search);
       current = agreements.find(a => a.id === params.get('acuerdo') && a.scope === params.get('hotel')) || null;
-      if (current) { tab = 'Seguimiento'; renderDetail(); }
+      if (current) { tab = 'Datos fiscales'; renderDetail(); }
       notice('');
     }).catch(error => {
       console.error(error);
