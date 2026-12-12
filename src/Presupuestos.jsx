@@ -8325,10 +8325,11 @@ ${emailContent}`;
                         </p>
                       )}
                       {documentPaymentScopes.filter(scope => scope.rows.length || scope.terms || scope.key).map(scope => (
-                        <section key={scope.key || "joint"} className="space-y-2 break-inside-avoid">
+                        <section key={scope.key || "joint"} className={scope.label ? "quote-stay-block break-inside-avoid rounded-2xl print:rounded-lg border border-slate-300 overflow-hidden" : "space-y-2 break-inside-avoid"}>
                           {scope.label && (
-                            <h4 className="text-xs font-black text-slate-800">
-                              {scope.label} · {formatDate(scope.data.Entrada)} – {formatDate(scope.data.Salida)} · {formatNum(scope.total)} €
+                            <h4 className="quote-stay-head flex items-center justify-between gap-3 px-4 py-2 text-xs font-black text-slate-800 bg-slate-100 border-b border-slate-300" style={{ borderLeft: `4px solid ${brandHex}` }}>
+                              <span>{scope.label} · {formatDate(scope.data.Entrada)} – {formatDate(scope.data.Salida)}</span>
+                              <span className="whitespace-nowrap">{formatNum(scope.total)} €</span>
                             </h4>
                           )}
                           {scope.rows.length > 0 && (
@@ -8352,7 +8353,7 @@ ${emailContent}`;
                             </div>
                           )}
                           {scope.terms && (
-                            <div className="space-y-1">
+                            <div className="quote-terms space-y-1">
                               <h4 className="text-[10px] font-black uppercase">Release y plazos operativos</h4>
                               <ul className="grid grid-cols-2 gap-1 text-[9px]">
                                 {OPERATIONAL_TERMS.map(([key, label]) => {
@@ -8572,6 +8573,7 @@ ${emailContent}`;
                             </div>
                           )}
                         </div>
+                        <p className="quote-legal-note !mt-3 print:!mt-2 text-center text-[9px] print:text-[6.5px] italic text-slate-400">Este documento no tiene validez como factura</p>
                       </div>
 
                       {isConfirmationDoc && (
@@ -8602,7 +8604,7 @@ ${emailContent}`;
                             <div className="flex items-end justify-between gap-6 pt-6 print:pt-3">
                               <div className="print:pl-2">
                                 <p className="text-[11px] print:text-[8px] text-slate-500">Atentamente,</p>
-                                <p className={`mt-3 print:mt-2 text-base print:text-[11px] font-bold ${accent}`}>{signer || department}</p>
+                                <p className={`quote-signer mt-3 print:mt-2 text-base print:text-[11px] font-bold ${accent}`}>{signer || department}</p>
                                 <p className="text-[11px] print:text-[8px] text-slate-600">{signer ? department + ' · ' : ''}{hotelName}</p>
                                 {signerEmail && <p className="text-[11px] print:text-[8px] text-slate-500">{signerEmail}</p>}
                               </div>
@@ -8610,10 +8612,9 @@ ${emailContent}`;
                                 {[hotelInfo.city, docDate].filter(Boolean).join(', ')}
                               </p>
                             </div>
-                            <div className={`mt-6 print:mt-3 pt-2 border-t ${isCumbria ? 'border-blue-900/30' : 'border-orange-600/30'} text-center text-[9px] print:text-[6.5px] leading-relaxed text-slate-400`}>
+                            <div className={`quote-hotel-info mt-6 print:mt-3 pt-2 border-t ${isCumbria ? 'border-blue-900/30' : 'border-orange-600/30'} text-center text-[9px] print:text-[6.5px] leading-relaxed text-slate-400`}>
                               <p>{[hotelName, hotelInfo.address, hotelInfo.city].filter(Boolean).join(' · ')}</p>
                               <p>{[hotelInfo.phone && `Tel. ${hotelInfo.phone}`, hotelInfo.email, hotelInfo.web].filter(Boolean).join(' · ')}</p>
-                              <p className="italic">Este documento no tiene validez como factura</p>
                             </div>
                           </div>
                         );

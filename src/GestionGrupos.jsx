@@ -7135,6 +7135,135 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
         });
       }, [processedData, savedDistributionsByReserva, groupedData]);
 
+      // PRUEBAS · Envío masivo de los grupos del listado al PMS de pruebas (Nexo Hotel).
+      // Sin coste de Firebase: no lee ni escribe nada; la dirección y el token se guardan solo en este navegador.
+      const PMS_TEST_KEY = 'nexusPmsTest';
+      const PMS_PAX = { 'DOBLE DE USO INDIVIDUAL': 1, 'DOBLE': 2, 'DOBLE + SUPLETORIA': 3, 'DOBLE + SUPLETORIA NIÑO': 3, 'CUÁDRUPLE': 4, 'SUITE': 2, 'SUITE SUPERIOR': 2 };
+      const [pmsSending, setPmsSending] = useState(false);
+      const pmsNextDay = (date) => { const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() + 1); return toInputDate(d); };
+      const buildPmsLinesForGroup = (group) => {
+        const records = group.records || [];
+        const rlRec = records.find(r => r.RoomingList_JSON && r.RoomingList_JSON !== '[]');
+        const items = rlRec ? getAccommodationItems(rlRec.RoomingList_JSON, 'pms-bulk').filter(it => !isPureServiceItem(it)) : [];
+        const buckets = {};
+        const add = (type, regime, price, date, qty) => {
+          const key = [type, regime, price].join('|');
+          buckets[key] = buckets[key] || {};
+          buckets[key][date] = (buckets[key][date] || 0) + qty;
+        };
+        let generic = false;
+        if (items.length) {
+          items.forEach(it => {
+            const qty = Math.max(0, Number(it.qty) || 1);
+            const dIn = toInputDate(it.dateIn || it.checkIn || group.arrival);
+            if (!qty || !/^\d{4}-\d{2}-\d{2}$/.test(dIn || '')) return;
+            const dOut = toInputDate(it.dateOut || it.checkOut || '');
+            let nights = 1;
+            if (/^\d{4}-\d{2}-\d{2}$/.test(dOut || '') && dOut > dIn) nights = Math.round((new Date(dOut + 'T12:00:00') - new Date(dIn + 'T12:00:00')) / 86400000);
+            else if (Number(it.nights) > 1) nights = Number(it.nights);
+            let d = dIn;
+            for (let n = 0; n < nights; n++) { add(String(it.type || it.roomType || 'DOBLE').trim(), it.regime || it.regimen || records[0]?.['Régimen'] || '', Number(it.price) || 0, d, qty); d = pmsNextDay(d); }
+          });
+        } else {
+          // Sin rooming: se usan las líneas del listado (habitaciones y fechas) con tipo Doble genérico
+          records.forEach(r => {
+            const dIn = toInputDate(r['Entrada'] || group.arrival), dOut = toInputDate(r['Salida'] || group.departure);
+            const rooms = parseInt(r['Cant. Habitaciones'] || r['Cant.'] || r['Hab.'] || r['Habitaciones'] || 0, 10) || 0;
+            if (!rooms || !/^\d{4}-\d{2}-\d{2}$/.test(dIn || '') || !/^\d{4}-\d{2}-\d{2}$/.test(dOut || '') || dOut <= dIn) return;
+            const nights = Math.round((new Date(dOut + 'T12:00:00') - new Date(dIn + 'T12:00:00')) / 86400000);
+            const rate = Math.round(((parseNum(r['Importe(*)']) || 0) / (rooms * nights)) * 100) / 100;
+            generic = true;
+            let d = dIn;
+            for (let n = 0; n < nights; n++) { add('DOBLE', r['Régimen'] || '', rate, d, rooms); d = pmsNextDay(d); }
+          });
+        }
+        const lines = {};
+        Object.entries(buckets).forEach(([key, byDate]) => {
+          const [type, regime, price] = key.split('|');
+          let open = [], prev = null;
+          const close = slot => {
+            const k = [type, regime, price, slot.in, slot.out].join('|');
+            lines[k] = lines[k] || { type, board: regime, rate: Number(price), arrival: slot.in, departure: slot.out, rooms: 0, pax: PMS_PAX[type] || 2 };
+            lines[k].rooms++;
+          };
+          Object.keys(byDate).sort().forEach(date => {
+            if (prev && pmsNextDay(prev) !== date) { open.forEach(close); open = []; }
+            const qty = byDate[date];
+            open.slice(qty).forEach(close);
+            open = open.slice(0, qty);
+            while (open.length < qty) open.push({ in: date, out: null });
+            open.forEach(slot => { slot.out = pmsNextDay(date); });
+            prev = date;
+          });
+          open.forEach(close);
+        });
+        return { lines: Object.values(lines).sort((a, b) => a.arrival.localeCompare(b.arrival) || a.type.localeCompare(b.type)), generic };
+      };
+      const sendAllToPmsTest = async () => {
+        if (pmsSending) return;
+        let cfg = {};
+        try { cfg = JSON.parse(localStorage.getItem(PMS_TEST_KEY) || '{}'); } catch (e) { cfg = {}; }
+        if (!cfg.url || !cfg.token) {
+          const url = window.prompt('Dirección del PMS de pruebas:', cfg.url || 'http://localhost:3100');
+          if (!url) return;
+          const token = window.prompt('Token de Nexus (aparece en la ventana de "iniciar-pruebas-nexus.bat"):', '');
+          if (!token) return;
+          cfg = { url: url.trim().replace(/\/+$/, ''), token: token.trim() };
+          try { localStorage.setItem(PMS_TEST_KEY, JSON.stringify(cfg)); } catch (e) { /* sin almacenamiento */ }
+        }
+        const today = toInputDate(new Date());
+        const candidates = (groupedData || []).filter(g => {
+          const out = toInputDate(g.departure || g.records?.[0]?.['Salida']);
+          return out && out >= today && !/ANUL|CANCEL/i.test(String(g.status || ''));
+        });
+        const prepared = candidates.map(g => ({ g, ...buildPmsLinesForGroup(g) }));
+        const sendable = prepared.filter(x => x.lines.length);
+        const skipped = prepared.filter(x => !x.lines.length);
+        if (!sendable.length) { alert('No hay grupos del listado actual (con salida desde hoy) que tengan habitaciones y fechas para enviar.'); return; }
+        const genericCount = sendable.filter(x => x.generic).length;
+        if (!window.confirm(`PRUEBAS · Enviar al PMS (${cfg.url})\n\nSe enviarán ${sendable.length} grupos del listado actual (salida desde hoy, sin anulados).`
+          + (genericCount ? `\n${genericCount} no tienen rooming: se envían como habitaciones Dobles con el importe repartido por noche.` : '')
+          + (skipped.length ? `\n${skipped.length} sin habitaciones o fechas: no se envían.` : '')
+          + `\n\nSe crea o actualiza el bloqueo y las reservas de cada grupo. ¿Continuar?`)) return;
+        setPmsSending(true);
+        const ok = [], failed = [], warnings = [];
+        try {
+          for (const { g, lines } of sendable) {
+            const rec = g.records?.[0] || {};
+            const estado = String(g.status || rec['Estado'] || '').toUpperCase();
+            const payload = {
+              budgetId: String(g.id || rec['Reserva'] || ''), hotel: g.hotel || rec['Hotel_Asignado'] || rec['Hotel'] || '',
+              name: g.name || rec['Nombre del Grupo'] || '', agency: g.agency || rec['Empresa/Agencia'] || '', board: rec['Régimen'] || '',
+              status: /ANUL|CANCEL/.test(estado) ? 'cancelado' : /CONFIRM/.test(estado) ? 'confirmado' : 'tentativo',
+              contact: { name: rec.Com_Nombre_Contacto || '', email: rec.Com_Email_Contacto || '', phone: rec.Com_Telefono_Contacto || '' },
+              lines
+            };
+            try {
+              const response = await fetch(cfg.url + '/api/nexus/sync', {
+                method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cfg.token }, body: JSON.stringify(payload)
+              });
+              const data = await response.json().catch(() => ({}));
+              if (response.status === 401) { localStorage.removeItem(PMS_TEST_KEY); throw Object.assign(new Error('El token no es válido. Vuelve a pulsar el botón e introdúcelo de nuevo.'), { stop: true }); }
+              if (!response.ok) throw new Error(data.error || ('Error ' + response.status));
+              ok.push(payload.name);
+              (data.warnings || []).forEach(w => warnings.push(`${payload.name}: ${w}`));
+            } catch (error) {
+              if (error.stop || error instanceof TypeError) throw error;
+              failed.push(`${payload.name}: ${error.message}`);
+            }
+          }
+          alert(`PMS de pruebas actualizado\n\nEnviados: ${ok.length} de ${sendable.length}`
+            + (failed.length ? `\n\nCon error:\n${failed.slice(0, 15).map(x => '· ' + x).join('\n')}` : '')
+            + (warnings.length ? `\n\nAvisos:\n${warnings.slice(0, 15).map(x => '· ' + x).join('\n')}${warnings.length > 15 ? `\n… y ${warnings.length - 15} más` : ''}` : ''));
+        } catch (error) {
+          alert(`No se pudo enviar al PMS de pruebas (enviados ${ok.length} antes del fallo).\n\n` + (error instanceof TypeError
+            ? 'Comprueba que "iniciar-pruebas-nexus.bat" está abierto en este PC y que el navegador permite el acceso a la red local.'
+            : error.message));
+        } finally {
+          setPmsSending(false);
+        }
+      };
+
       const dailyHotelOptions = useMemo(() => {
         return Array.from(new Set(
           dailyOccupancyList
@@ -16964,6 +17093,18 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                     </button>
 
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={sendAllToPmsTest}
+                    disabled={pmsSending}
+                    className="flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-300 rounded-lg px-2.5 h-8 text-[10px] font-bold transition-all shadow-sm disabled:opacity-50"
+                    title="Envía los grupos del listado actual (salida desde hoy) al PMS de pruebas"
+                  >
+                    <i className={`fas ${pmsSending ? 'fa-spinner fa-spin' : 'fa-plug'}`}></i>
+                    <span>{pmsSending ? 'Enviando…' : 'Enviar al PMS'}</span>
+                    <span className="rounded bg-amber-400 px-1 py-0.5 text-[8px] text-slate-900">Pruebas</span>
+                  </button>
 
                   <button
                     onClick={() => { setTimeout(() => window.print(), 150); }}

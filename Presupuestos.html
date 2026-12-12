@@ -230,6 +230,18 @@
 
     @page { size: A4 portrait; margin: 10mm; }
 
+    /* Cada estancia de la serie en su propio bloque */
+    #quote-document .quote-stay-block > :not(.quote-stay-head) { margin: 10px 14px; }
+    #quote-document .quote-stay-block > :last-child { margin-bottom: 12px; }
+    #quote-document .quote-stay-block .quote-payment-plan { border-radius: 10px; }
+    #quote-document .quote-stay-block + .quote-stay-block { margin-top: 14px; }
+    @media print {
+      #quote-document .quote-stay-block > :not(.quote-stay-head) { margin: 4px 8px !important; }
+      #quote-document .quote-stay-block > :last-child { margin-bottom: 6px !important; }
+      #quote-document .quote-stay-block + .quote-stay-block { margin-top: 8px !important; }
+      #quote-document .quote-stay-head { padding: 3px 8px !important; font-size: 8.5pt !important; }
+      #quote-document .quote-stay-head * { font-size: 8.5pt !important; }
+    }
     @media print {
       html, body { margin: 0 !important; padding: 0 !important; }
       body *:has(#quote-document) {
@@ -263,12 +275,12 @@
         line-height: 1.2 !important;
       }
       #quote-document * {
-        font-size: 9pt !important;
+        font-size: 8pt !important;
         line-height: 1.2 !important;
         letter-spacing: normal !important;
       }
       #quote-document h1 { font-size: 16pt !important; }
-      #quote-document h2, #quote-document h3, #quote-document h4 { font-size: 10pt !important; }
+      #quote-document h2, #quote-document h3, #quote-document h4 { font-size: 9pt !important; }
       #quote-document table { width: 100% !important; }
       #quote-document th { font-size: 8pt !important; }
       #quote-document .quote-service-table tbody td:nth-child(2) {
@@ -346,6 +358,23 @@
       #quote-document .mb-8 { margin-bottom: 8px !important; }
       #quote-document .pt-5 { padding-top: 8px !important; }
       #quote-document img { max-height: 42px !important; }
+      /* Escala tipográfica homogénea del documento impreso (cuerpo 8pt, secundarios 7pt) */
+      #quote-document th { font-size: 6.5pt !important; }
+      #quote-document .quote-intro, #quote-document .quote-intro strong { font-size: 8pt !important; }
+      #quote-document .quote-summary span, #quote-document .quote-contact span { font-size: 6.5pt !important; }
+      #quote-document .quote-clause-grid * { font-size: 6pt !important; line-height: 1.25 !important; }
+      #quote-document .quote-payment-plan h4 { font-size: 7pt !important; }
+      #quote-document .quote-payment-plan > div:last-child * { font-size: 7.5pt !important; line-height: 1.2 !important; }
+      #quote-document .quote-payment-plan > div:last-child p + p { font-size: 6.5pt !important; }
+      #quote-document .quote-terms h4 { font-size: 7.5pt !important; }
+      #quote-document .quote-terms li { font-size: 7.5pt !important; }
+      #quote-document .quote-service-table .quote-total-row td:first-child,
+      #quote-document .quote-service-table .quote-total-row td:first-child * { font-size: 7.5pt !important; }
+      #quote-document .quote-service-table .quote-total-row td:last-child { font-size: 12pt !important; line-height: 1.1 !important; }
+      #quote-document .quote-footer * { font-size: 7.5pt !important; }
+      #quote-document .quote-footer .quote-signer { font-size: 9pt !important; }
+      #quote-document .quote-footer .quote-hotel-info, #quote-document .quote-footer .quote-hotel-info * { font-size: 6.5pt !important; }
+      #quote-document .quote-legal-note { font-size: 6.5pt !important; }
 
       .no-print {
         display: none !important;
@@ -463,7 +492,7 @@
 </script>
   <script src="js/agencyCommissionService.js?v=1"></script>
   <script src="js/incentives-core.js?v=2.5.238"></script>
-  <script src="js/Presupuestos.js?v=2.5.227"></script>
+  <script src="js/Presupuestos.js?v=2.5.248"></script>
 </body>
 
 </html>
