@@ -1745,6 +1745,7 @@
       const [seriesDatesInput, setSeriesDatesInput] = useState('');
       const [seriesDatesError, setSeriesDatesError] = useState('');
       const [seriesDatesOpen, setSeriesDatesOpen] = useState(false);
+      const [clausesOpen, setClausesOpen] = useState(false);
       const [agreementApplied, setAgreementApplied] = useState('');
       const incentiveAgency = formData["Empresa/Agencia"];
       const incentiveHotel = formData.Hotel_Asignado;
@@ -4245,17 +4246,17 @@ ${emailContent}`;
                   <i className="fas fa-arrow-left"></i>
                 </button>
                 <div>
-                  <h2 className="text-xl font-black text-slate-800 tracking-tight">
+                  <h2 className="text-lg font-bold text-slate-900 tracking-tight leading-tight">
                     {formData.uid ? (isFormLocked ? `Presupuesto de Referencia (${formLockedInfo.label} - Solo Consulta)` : 'Editar Presupuesto') : 'Nueva Cotización de Grupo'}
                   </h2>
-                  <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">
-                    {isFormLocked ? `Referencia inmutable en ${formLockedInfo.label}. Modo solo consulta.` : 'Completa los campos para generar el documento'}
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {isFormLocked ? `Referencia inmutable en ${formLockedInfo.label}. Modo solo consulta.` : ([formData["Nombre del Grupo"], formData["Empresa/Agencia"]].filter(Boolean).join(' · ') || 'Completa los campos para generar el documento')}
                   </p>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-4">
                 <div className="flex items-center gap-2">
-                  <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest mr-2">Fase / Estado:</span>
+                  <span className="sr-only">Fase / Estado</span>
                   {isFormLocked ? (
                     <span className={`rounded-xl px-4 py-2 text-xs font-black uppercase flex items-center gap-1.5 border ${
                       formLockedInfo.isTentativa 
@@ -4268,7 +4269,7 @@ ${emailContent}`;
                     <select 
                       value={formData.Com_Estado_Interno || 'PRESUPUESTO'} 
                       onChange={e => setFormData({ ...formData, Com_Estado_Interno: e.target.value })}
-                      className="bg-amber-50 text-amber-700 border-none rounded-xl px-4 py-2 text-xs font-black outline-none ring-2 ring-amber-100 focus:ring-amber-300 transition-all cursor-pointer uppercase"
+                      className="bg-amber-50 text-amber-800 border border-amber-200 rounded-full pl-4 pr-8 py-1.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-amber-200 transition-all cursor-pointer"
                     >
                       <option value="PRESUPUESTO">Presupuesto</option>
                       <option value="ENVIADO">Enviado</option>
@@ -4282,7 +4283,7 @@ ${emailContent}`;
                   )}
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest mr-2">Hotel:</span>
+                  <span className="sr-only">Hotel</span>
                   <select 
                     value={formData.Hotel_Asignado} 
                     disabled={isFormLocked}
@@ -4290,18 +4291,37 @@ ${emailContent}`;
                       const newH = e.target.value;
                       handleBudgetHotelChange(newH);
                     }}
-                    className="bg-indigo-50 text-indigo-700 border-none rounded-xl px-4 py-2 text-xs font-black outline-none ring-2 ring-indigo-100 focus:ring-indigo-300 transition-all cursor-pointer disabled:opacity-60"
+                    className="bg-indigo-50 text-indigo-800 border border-indigo-200 rounded-full pl-4 pr-8 py-1.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-200 transition-all cursor-pointer disabled:opacity-60"
                   >
                     <option value="Sercotel Guadiana">Sercotel Guadiana</option>
                     <option value="Cumbria Spa&Hotel">Cumbria Spa&Hotel</option>
                   </select>
                 </div>
+                {!isFormLocked && (
+                  <div className="flex items-center gap-2 pl-2 md:border-l border-slate-200">
+                    <button type="button" onClick={() => setCurrentView('dashboard')}
+                      className="px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50">Cancelar</button>
+                    <button type="button" onClick={handleSave}
+                      className="px-4 py-2 rounded-lg bg-indigo-600 text-xs font-semibold text-white shadow-md shadow-indigo-200/60 hover:bg-indigo-700">Guardar cotización</button>
+                  </div>
+                )}
               </div>
             </div>
 
+            <nav aria-label="Secciones de la ficha" className="print:hidden -mt-1 flex flex-wrap gap-1">
+              {[['sec-cliente', 'Cliente y estancia'], ['sec-habitaciones', 'Habitaciones'], ['sec-tarifas', 'Tarifas'], ['sec-pagos', 'Comisión y pagos'], ['sec-extras', 'Extras'], ['sec-clausulas', 'Cláusulas y notas']].map(([id, label], i) => (
+                <a key={id} href={'#' + id} onClick={e => { const el = document.getElementById(id); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }}
+                  className="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-500 hover:bg-white hover:text-slate-900">
+                  <span className="mr-1.5 text-slate-300">{i + 1}</span>{label}
+                </a>
+              ))}
+            </nav>
+
+            <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] gap-4 items-start">
+
             <fieldset disabled={isFormLocked} className={`nx-ficha grid grid-cols-1 gap-4 border-none p-0 m-0 ${isFormLocked ? 'opacity-85' : ''}`}>
               {/* Bloque 1: Información Básica */}
-              <div className="nx-card space-y-4">
+              <div id="sec-cliente" className="nx-card space-y-4">
                 <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
                   <div className="nx-card-icon bg-indigo-50 text-indigo-600">
                     <i className="fas fa-info-circle"></i>
@@ -4394,7 +4414,7 @@ ${emailContent}`;
                 )}
                 {/* FILA 3: ESTANCIA Y FECHAS (Compacta, proporcionada y agrupada) */}
                 {!formData.isMultiSegment ? (
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 rounded-xl bg-gradient-to-r from-indigo-50/70 to-slate-50/40 border border-indigo-100/70 p-3">
+                  <div className="grid grid-cols-2 md:grid-cols-[180px_110px_180px_110px] gap-3 rounded-xl bg-slate-50 border border-slate-200 p-3.5">
                     <div className="contents">
                       {/* Fecha Entrada */}
                       <div className="flex flex-col gap-1 min-w-0">
@@ -4901,7 +4921,7 @@ ${emailContent}`;
               {/* Bloque 2: Tipología de Habitaciones y Modo de Cotización Unificado */}
               {!formData.isRatesOnly ? (
                 <>
-                  <div className="nx-card space-y-4">
+                  <div id="sec-habitaciones" className="nx-card space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                       <div className="flex items-center gap-2.5">
                         <div className="nx-card-icon bg-emerald-50 text-emerald-600">
@@ -4927,18 +4947,18 @@ ${emailContent}`;
                     </div>
 
                     {/* Casillas compactas y proporcionadas de tipologías de habitación */}
-                    <div className="grid gap-2.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))' }}>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
                       {currentRooms.map(type => {
                         const count = Number(formData.roomCounts?.[type]) || 0;
                         return (
-                        <div key={type} className={`p-2.5 rounded-xl border transition-all flex flex-col gap-2 ${count > 0 ? 'bg-indigo-50/70 border-indigo-200 shadow-sm' : 'bg-slate-50/70 border-slate-200/80 hover:border-indigo-200'}`}>
-                          <div className="flex items-center justify-between gap-2">
-                            <label className={`text-[10px] font-bold uppercase tracking-tight truncate ${count > 0 ? 'text-indigo-800' : 'text-slate-600'}`} title={type}>{type}</label>
-                            <span className="text-[9px] font-bold text-slate-400 shrink-0">{PAX_PER_ROOM[type] || 2} pax</span>
+                        <div key={type} className={`flex items-center gap-3 px-2 py-2.5 border-b border-dashed border-slate-200 rounded-md transition-colors ${count > 0 ? 'bg-gradient-to-r from-indigo-50 to-transparent' : ''}`}>
+                          <div className="flex-1 min-w-0">
+                            <div className={`text-[13px] font-semibold ${count > 0 ? 'text-indigo-900' : 'text-slate-800'}`}>{type.charAt(0) + type.slice(1).toLowerCase()}</div>
+                            <div className="text-[11px] text-slate-400">{PAX_PER_ROOM[type] || 2} pax por habitación</div>
                           </div>
-                          <div className="flex items-center bg-white rounded-lg border border-slate-200 overflow-hidden focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-400">
+                          <div className={`flex items-center bg-white rounded-lg border overflow-hidden focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100 ${count > 0 ? 'border-indigo-300' : 'border-slate-300'}`}>
                             <button type="button" tabIndex="-1" aria-label={`Quitar una ${type}`} onClick={() => handleRoomCountChange(type, String(Math.max(0, count - 1)))}
-                              className="w-8 h-8 shrink-0 text-slate-400 hover:bg-slate-50 hover:text-indigo-600 disabled:opacity-30" disabled={count === 0}>
+                              className="w-8 h-9 text-slate-400 hover:bg-slate-50 hover:text-indigo-600 disabled:opacity-30" disabled={count === 0}>
                               <i className="fas fa-minus text-[9px]"></i>
                             </button>
                             <input
@@ -4948,10 +4968,10 @@ ${emailContent}`;
                               onChange={e => handleRoomCountChange(type, e.target.value)}
                               placeholder="0"
                               aria-label={`Habitaciones ${type}`}
-                              className="w-full min-w-0 bg-transparent text-sm font-black text-slate-800 outline-none text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+                              className="nx-plain w-12 h-9 border-x border-slate-200 bg-transparent text-sm font-bold text-slate-900 outline-none text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
                             />
                             <button type="button" tabIndex="-1" aria-label={`Añadir una ${type}`} onClick={() => handleRoomCountChange(type, String(count + 1))}
-                              className="w-8 h-8 shrink-0 text-slate-400 hover:bg-slate-50 hover:text-indigo-600">
+                              className="w-8 h-9 text-slate-400 hover:bg-slate-50 hover:text-indigo-600">
                               <i className="fas fa-plus text-[9px]"></i>
                             </button>
                           </div>
@@ -5003,7 +5023,7 @@ ${emailContent}`;
 
                   {/* Bloque 3: Tarifas Detalladas (si hay fechas) */}
                   {stayDates.length > 0 && (
-                    <div className="nx-card space-y-5 animate-slide-up">
+                    <div id="sec-tarifas" className="nx-card space-y-5 animate-slide-up">
                       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                         <div className="flex items-center gap-3">
                           <div className="nx-card-icon bg-indigo-50 text-indigo-500">
@@ -5468,6 +5488,7 @@ ${emailContent}`;
               ) : (
                 /* Bloque 2: Tarifas por Régimen y Habitación (Modo Grid) */
                 <div 
+                  id="sec-tarifas"
                   className="nx-card space-y-5 focus:outline-none focus:ring-2 focus:ring-indigo-500/10 transition-all"
                   tabIndex="0"
                   onPaste={(e) => {
@@ -6069,7 +6090,7 @@ ${emailContent}`;
                 </div>
               )}
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 480px), 1fr))', gap: '16px', alignItems: 'start' }}>
+              <div id="sec-pagos" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))', gap: '16px', alignItems: 'start' }}>
               <div className="min-w-0 space-y-3">
               <div className="nx-card space-y-4">
                 <div className="nx-card-head"><div className="nx-card-icon bg-violet-50 text-violet-600"><i className="fas fa-percent"></i></div><h3 className="nx-card-title">4. Comisión de agencia</h3></div>
@@ -6392,7 +6413,7 @@ ${emailContent}`;
               </div>
 
               {/* Bloque 4.5: Otros Cargos / Extras y Suplementos Detallados */}
-              <div className="nx-card space-y-4">
+              <div id="sec-extras" className="nx-card space-y-4">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <div className="nx-card-icon bg-teal-50 text-teal-600">
@@ -6606,20 +6627,24 @@ ${emailContent}`;
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
+              <div id="sec-clausulas" className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
               {/* Bloque 5: Cláusulas de Documentos (Presupuesto y Confirmación) */}
               <div className="nx-card space-y-5 xl:col-span-2">
-                <div className="flex items-center gap-3">
+                <button type="button" onClick={() => setClausesOpen(open => !open)} aria-expanded={clausesOpen}
+                  className="w-full flex items-center gap-3 text-left group">
                   <div className="nx-card-icon bg-indigo-50 text-indigo-500">
                     <i className="fas fa-file-signature text-[10px]"></i>
                   </div>
-                  <div>
+                  <div className="flex-1">
                     <h3 className="nx-card-title">5. Cláusulas de Documentos</h3>
-                    <p className="text-[8px] text-slate-400 font-bold uppercase tracking-tighter mt-0.5">Define las condiciones legales para este grupo</p>
+                    <p className="text-[11px] text-slate-400 font-medium mt-0.5">{clausesOpen ? 'Condiciones legales del presupuesto y de la confirmación' : 'Se aplican las cláusulas generales del hotel. Pulsa para revisarlas o editarlas.'}</p>
                   </div>
-                </div>
+                  <span className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-bold text-slate-500 group-hover:border-indigo-300 group-hover:text-indigo-700">
+                    {clausesOpen ? 'Ocultar' : 'Mostrar'} <i className={`fas fa-chevron-down text-[9px] transition-transform ${clausesOpen ? 'rotate-180' : ''}`}></i>
+                  </span>
+                </button>
 
-                {(() => {
+                {clausesOpen && (() => {
                   const fHotel = formData.Hotel_Asignado || formData.Hotel || "";
                   const fIsCumbria = fHotel.toLowerCase().includes("cumbria");
                   const fHotelKey = fIsCumbria ? 'cumbria' : 'guadiana';
@@ -6819,7 +6844,7 @@ ${emailContent}`;
               </div>
 
               {/* Bloque 6: Notas Internas */}
-              <div className="nx-card space-y-4 xl:sticky xl:top-[130px]">
+              <div className="nx-card space-y-4">
                 <div className="flex items-center gap-3">
                   <div className="nx-card-icon bg-slate-100 text-slate-500">
                     <i className="fas fa-notes-medical text-[10px]"></i>
@@ -6830,11 +6855,65 @@ ${emailContent}`;
                   value={formData.Com_Notas}
                   onChange={e => setFormData({ ...formData, Com_Notas: e.target.value })}
                   placeholder="Añade detalles relevantes..."
-                  className="w-full bg-slate-50 border border-slate-100 rounded-xl px-4 py-3 text-xs font-medium text-slate-600 outline-none focus:border-indigo-500 min-h-[180px] resize-y transition-all"
+                  className="w-full bg-slate-50 border border-slate-100 rounded-xl px-4 py-3 text-xs font-medium text-slate-600 outline-none focus:border-indigo-500 min-h-[110px] resize-y transition-all"
                 />
               </div>
               </div>
             </fieldset>
+
+            <aside className="print:hidden xl:sticky xl:top-[140px] space-y-3">
+              {(() => {
+                const dates = getCurrentStayDates(formData);
+                const roomsList = getRoomTypesForHotel(formData.Hotel_Asignado);
+                const rooms = formData.isMultiSegment
+                  ? (formData.segments || []).reduce((sum, seg) => sum + (Number(seg.rooms) || 0), 0)
+                  : roomsList.reduce((sum, type) => sum + (Number(formData.roomCounts?.[type]) || 0), 0);
+                const pax = formData.isMultiSegment
+                  ? (formData.segments || []).reduce((sum, seg) => sum + (Number(seg.pax) || 0), 0)
+                  : (Number(formData["Pax."]) || roomsList.reduce((sum, type) => sum + (Number(formData.roomCounts?.[type]) || 0) * (PAX_PER_ROOM[type] || 2), 0));
+                let total = 0;
+                try { total = calculateTotal(formData) || 0; } catch (e) { total = 0; }
+                const commission = Number(formData.agencyCommissionPercent) || 0;
+                const checks = [
+                  ['Cliente', !!(formData["Nombre del Grupo"] && formData["Empresa/Agencia"])],
+                  ['Fechas', dates.length > 0],
+                  ['Habitaciones', formData.isRatesOnly || rooms > 0],
+                  ['Tarifas', total > 0 || !!formData.isRatesOnly],
+                  ['Condiciones de pago', !!formData.Es_Credito || (Array.isArray(formData.PaymentPlan_JSON) ? formData.PaymentPlan_JSON.length > 0 : !!formData.PaymentPlan_JSON && formData.PaymentPlan_JSON !== '[]')]
+                ];
+                const row = (label, value) => (
+                  <div className="flex items-center justify-between gap-3 border-t border-white/10 py-2 text-[13px]">
+                    <span className="text-slate-400">{label}</span><span className="text-right font-semibold text-white">{value}</span>
+                  </div>
+                );
+                return (
+                  <>
+                    <div className="rounded-2xl bg-slate-900 p-5 text-slate-200 shadow-lg shadow-slate-900/10">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">{formData.isRatesOnly ? 'Cotización solo tarifas' : 'Total estimado'}</div>
+                      <div className="mt-1 mb-4 text-3xl font-extrabold tracking-tight text-white tabular-nums">{formData.isRatesOnly ? '—' : `${formatNum(total)} €`}</div>
+                      {row('Hotel', formData.Hotel_Asignado || '—')}
+                      {row('Estancia', dates.length ? `${formatDate(dates[0])} · ${dates.length} ${dates.length === 1 ? 'noche' : 'noches'}` : '—')}
+                      {row('Habitaciones', formData.isRatesOnly ? '—' : `${rooms} hab. · ${pax} pax`)}
+                      {row('Régimen', formData['Régimen'] || '—')}
+                      {commission > 0 && row('Comisión agencia', `${formatNum(commission)} %`)}
+                    </div>
+                    <div className="nx-card !p-0">
+                      <ul className="px-4 py-2">
+                        {checks.map(([label, ok]) => (
+                          <li key={label} className="flex items-center gap-2.5 py-1.5 text-[13px] text-slate-600">
+                            <span className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2 ${ok ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-300'}`}>
+                              {ok && <i className="fas fa-check text-[8px]"></i>}
+                            </span>
+                            {label}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </>
+                );
+              })()}
+            </aside>
+            </div>
 
             <div className="flex gap-3 justify-end pt-2">
               {isFormLocked ? (

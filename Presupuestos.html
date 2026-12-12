@@ -86,32 +86,42 @@
       font-family: 'Inter', sans-serif;
     }
 
-    /* ===== Ficha de presupuesto: tarjetas unificadas ===== */
-    .nx-card { background:#fff; border:1px solid rgb(226 232 240 / .9); border-radius:16px; padding:18px 20px;
-      box-shadow:0 1px 2px rgb(15 23 42 / .04), 0 4px 16px -8px rgb(15 23 42 / .06); min-width:0; }
-    .nx-card-head { display:flex; align-items:center; gap:10px; }
-    .nx-card-title { font-size:12px; font-weight:800; color:#1e293b; text-transform:uppercase; letter-spacing:.06em; line-height:1.2; }
-    .nx-card-title + p, .nx-card-head p { letter-spacing:0; }
-    .nx-card-icon { width:28px; height:28px; border-radius:9px; display:inline-flex; align-items:center; justify-content:center;
-      font-size:12px; flex-shrink:0; }
+    /* ===== Ficha de presupuesto (diseño V2.5.224) ===== */
+    .nx-card { background:#fff; border:1px solid #e2e8f0; border-radius:14px; padding:18px 20px; min-width:0;
+      box-shadow:0 1px 2px rgb(15 23 42 / .03); scroll-margin-top:150px; }
+    [id^="sec-"] { scroll-margin-top:150px; }
+    .nx-card-head { display:flex; align-items:center; gap:12px; }
+    .nx-card-title { font-size:15px; font-weight:700; color:#0f172a; text-transform:none; letter-spacing:-.005em; line-height:1.25; }
+    .nx-card-icon { width:30px; height:30px; border-radius:9px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
     .nx-card-icon i { font-size:12px; }
-    .nx-label { display:block; font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:.04em; margin-bottom:4px; }
-    .nx-ficha input:focus-visible, .nx-ficha select:focus-visible, .nx-ficha textarea:focus-visible { outline:none; }
+    .nx-label { display:block; font-size:12px; font-weight:600; color:#334155; margin-bottom:6px; }
+    /* Etiquetas en texto normal, sin mayúsculas diminutas */
+    .nx-ficha label.uppercase, .nx-ficha .nx-label { text-transform:none; letter-spacing:0; font-size:12px; font-weight:600; color:#334155; }
+    .nx-ficha h3 + p.uppercase, .nx-ficha .nx-card-head p { text-transform:none; letter-spacing:0; font-size:12px; font-weight:500; color:#64748b; }
+    /* Campos: borde visible, fondo blanco y texto legible */
+    .nx-ficha :is(input,select,textarea).border:not(.nx-plain) { background-color:#fff; border-color:#cbd5e1; border-radius:9px;
+      font-size:13px; font-weight:500; color:#0f172a; box-shadow:none; }
+    .nx-ficha :is(input,select).border:not(.nx-plain):not([type=checkbox]):not([type=radio]):not(table *) { min-height:36px; }
+    .nx-ficha :is(input,select,textarea).border:not(.nx-plain):hover { border-color:#94a3b8; }
+    .nx-ficha :is(input,select,textarea).border:not(.nx-plain):focus { border-color:#4f46e5; box-shadow:0 0 0 3px #e0e7ff; outline:none; }
+    .nx-ficha :is(input,select,textarea).border:disabled { background-color:#f1f5f9; color:#94a3b8; }
+    .nx-ficha :is(input,textarea)::placeholder { color:#94a3b8; font-weight:400; }
+    .nx-ficha input[type=checkbox] { accent-color:#4f46e5; }
     .nx-ficha table th { white-space:nowrap; }
+    .nx-ficha input[type=number]::-webkit-inner-spin-button { opacity:.4; }
     /* Plazos de pago: tabla compacta (cabeceras solo en la primera fila) */
-    .nx-pay { border:1px solid rgb(226 232 240); border-radius:12px; overflow:hidden; }
-    .nx-pay-row { padding:8px 10px; background:#fff; }
-    .nx-pay-row:nth-child(odd) { background:rgb(248 250 252); }
-    .nx-pay-row + .nx-pay-row { border-top:1px solid rgb(241 245 249); }
-    .nx-pay > :not(.nx-pay-row) { padding:8px 10px; border-top:1px solid rgb(241 245 249); background:#fff; }
+    .nx-pay { border:1px solid #e2e8f0; border-radius:12px; overflow:hidden; }
+    .nx-pay-row { padding:8px 12px; background:#fff; }
+    .nx-pay-row:nth-child(even) { background:#f8fafc; }
+    .nx-pay-row + .nx-pay-row { border-top:1px solid #f1f5f9; }
+    .nx-pay > :not(.nx-pay-row) { padding:10px 12px; border-top:1px solid #f1f5f9; background:#fff; }
+    .nx-pay-row label { text-transform:none !important; letter-spacing:0 !important; font-size:11px !important; font-weight:600 !important; color:#64748b !important; }
     @media (min-width:1024px) {
       .nx-pay-row:not(:first-child) > div > label { display:none; }
-      .nx-pay-row:not(:first-child) > label.space-y-1 { font-size:0; }
-      .nx-pay-row:not(:first-child) > label.space-y-1 > input { font-size:10px; }
-      .nx-pay-row:not(:first-child) > div.space-y-1, .nx-pay-row:not(:first-child) > label.space-y-1 { margin-top:0; }
+      .nx-pay-row:not(:first-child) > label.space-y-1 { font-size:0 !important; }
+      .nx-pay-row:not(:first-child) > label.space-y-1 > input { font-size:13px; }
     }
-    .nx-ficha input[type=number]::-webkit-inner-spin-button { opacity:.4; }
-    @media (max-width: 640px) { .nx-card { padding:14px; border-radius:14px; } }
+    @media (max-width: 640px) { .nx-card { padding:14px; border-radius:12px; } }
 
     /* Smooth transitions on interactive elements */
     button,
@@ -452,8 +462,8 @@
 
 </script>
   <script src="js/agencyCommissionService.js?v=1"></script>
-  <script src="js/incentives-core.js?v=2.5.222"></script>
-  <script src="js/Presupuestos.js?v=2.5.222"></script>
+  <script src="js/incentives-core.js?v=2.5.224"></script>
+  <script src="js/Presupuestos.js?v=2.5.224"></script>
 </body>
 
 </html>
