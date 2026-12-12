@@ -62,7 +62,7 @@
 
                     if (count > 0) {
                         let price = 0;
-                        let regime = config.board || group["Régimen"] || "AD";
+                        let regime = config.board || group["Régimen"] || "HD";
                         let gratuities = 0;
                         let discount = 0;
 
@@ -765,7 +765,7 @@
             const handleDailyConfigChange = (date, type, field, val) => {
                 const newConfig = { ...(extractedData.dailyConfig || {}) };
                 if (!newConfig[date]) newConfig[date] = {};
-                if (!newConfig[date][type]) newConfig[date][type] = { price: 0, board: extractedData["Régimen"] || "AD" };
+                if (!newConfig[date][type]) newConfig[date][type] = { price: 0, board: extractedData["Régimen"] || "HD" };
 
                 newConfig[date][type][field] = val;
 
@@ -1343,7 +1343,7 @@
 
                                                                                         <div className="space-y-1.5">
                                                                                             {selectedTypes.map(type => {
-                                                                                                const config = (extractedData.dailyConfig || {})[date]?.[type] || { price: 0, board: extractedData["Régimen"] || "AD", gratuities: 0, discount: 0 };
+                                                                                                const config = (extractedData.dailyConfig || {})[date]?.[type] || { price: 0, board: extractedData["Régimen"] || "HD", gratuities: 0, discount: 0 };
                                                                                                 const configCount = config.count !== undefined && config.count !== '' ? parseInt(config.count) : null;
                                                                                                 const count = configCount !== null ? configCount : ((extractedData.roomCounts || {})[type] || 0);
                                                                                                 const subtotalWithoutDiscount = (count - (parseInt(config.gratuities) || 0)) * (parseFloat(config.price) || 0);
@@ -1375,7 +1375,7 @@
                                                                                                         <div className="px-1">
                                                                                                             <select
                                                                                                                 className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-[10px] font-black text-slate-600 outline-none focus:bg-white focus:border-indigo-500 transition-colors"
-                                                                                                                value={config.board || extractedData["Régimen"] || "AD"}
+                                                                                                                value={config.board || extractedData["Régimen"] || "HD"}
                                                                                                                 onChange={e => handleDailyConfigChange(date, type, 'board', e.target.value)}
                                                                                                             >
                                                                                                                 {BOARD_TYPES.map(b => (

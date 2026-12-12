@@ -7139,7 +7139,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
       // Sin coste de Firebase: no lee ni escribe nada; la dirección y el token se guardan solo en este navegador.
       const PMS_TEST_KEY = 'nexusPmsTest';
       const PMS_PAX = { 'DOBLE DE USO INDIVIDUAL': 1, 'DOBLE': 2, 'DOBLE + SUPLETORIA': 3, 'DOBLE + SUPLETORIA NIÑO': 3, 'CUÁDRUPLE': 4, 'SUITE': 2, 'SUITE SUPERIOR': 2 };
-      const [pmsSending, setPmsSending] = useState(false);
+      const [pmsSending, setPmsSending] = useState(() => false);
       const pmsNextDay = (date) => { const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() + 1); return toInputDate(d); };
       const buildPmsLinesForGroup = (group) => {
         const records = group.records || [];
@@ -12763,7 +12763,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
                 if (count > 0) {
                    let price = 0;
-                   let regime = (config && config.board) ? config.board : (group["Régimen"] || "AD");
+                   let regime = (config && config.board) ? config.board : (group["Régimen"] || "HD");
                    let gratuities = 0;
                    let discount = 0;
 
@@ -12794,7 +12794,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                        if (gridPk) price = parseFloat(grid[boardKey][gridPk] || 0);
                      }
                      if (price === 0) {
-                       const fallbackBoard = (group["Régimen"] || "AD").split(' ')[0];
+                       const fallbackBoard = (group["Régimen"] || "HD").split(' ')[0];
                        if (grid[fallbackBoard]) {
                          const gridPk2 = Object.keys(grid[fallbackBoard]).find(k => k.trim().toLowerCase() === v.type.trim().toLowerCase());
                          if (gridPk2) price = parseFloat(grid[fallbackBoard][gridPk2] || 0);
@@ -12882,13 +12882,13 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                     dateOut: dOut,
                     pax: pax,
                     price: imp,
-                    regime: r["Régimen"] || "AD",
+                    regime: r["Régimen"] || "HD",
                   });
                 } else {
                   const existing = uniqueSegments.get(key);
                   existing.pax += pax;
                   existing.price += imp;
-                  if (!existing.regime || existing.regime === "AD") {
+                  if (!existing.regime || existing.regime === "AD" || existing.regime === "HD") {
                     existing.regime = r["Régimen"] || existing.regime;
                   }
                 }
@@ -12996,7 +12996,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                             dateOut: curOut,
                             qty: cat.count,
                             pax: cat.paxPerRoom,
-                            regime: seg.regime || "AD",
+                            regime: seg.regime || "HD",
                             price: catPricePerRoom.toFixed(2),
                             nights: 1,
                             total: catTotal.toFixed(2),
@@ -13017,7 +13017,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                         dateOut: dateOutIso,
                         qty: qty,
                         pax: 2,
-                        regime: seg.regime || "AD",
+                        regime: seg.regime || "HD",
                         price: (dailyPrice / qty).toFixed(2),
                         nights: totalDays,
                         total: seg.price.toFixed(2),

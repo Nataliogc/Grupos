@@ -62,12 +62,18 @@
     const format = value => String(value).split("-").reverse().join("/");
     const terms = group.operationalTerms || {};
     const lines = [];
+    const isMealBoard = board => /^(MP|PC|TI)\b|MEDIA PENSI|PENSI[OÓ]N COMPLETA|TODO INCLUIDO/i.test(String(board || "").trim());
+    const hasMeals = isMealBoard(group["Régimen"])
+      || Object.values(group.dailyConfig || {}).some(day => isMealBoard(day && day.board))
+      || (group.extraCharges || []).some(extra => /almuerzo|cena|comida|men[uú]|c[oó]ctel|coffee|restaura/i.test(
+        [extra && extra.commissionService, extra && extra.concept, extra && extra.description].filter(Boolean).join(" ")));
     for (const [key, label] of [
       ["release", "Release de habitaciones"],
       ["rooming", "Rooming list"],
       ["menus", "Confirmación de menús"],
       ["allergies", "Comunicación de alergias e intolerancias"]
     ]) {
+      if (!hasMeals && (key === "menus" || key === "allergies")) continue;
       const explicit = key === "release" ? String(group.Com_Vencimiento_Rel || "") : "";
       if (/^\d{4}-\d{2}-\d{2}$/.test(explicit)) {
         lines.push({ label, date: format(explicit) });

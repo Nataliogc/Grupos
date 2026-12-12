@@ -31,11 +31,13 @@ test('payment references never assume a deposit when there is credit or no plan'
 
 test('confirmation respects saved release and date-only operational deadlines', () => {
     const first = operationalSummary({
-        Entrada: '04/01/2028', Com_Vencimiento_Rel: '2027-12-01',
+        Entrada: '04/01/2028', Com_Vencimiento_Rel: '2027-12-01', 'Régimen': 'MP',
         operationalTerms: { release: 30, rooming: 7, menus: 4, allergies: 3 }
     });
     const second = operationalSummary({ Entrada: '2028-01-12', operationalTerms: { rooming: 7 } });
     assert.deepEqual(first.map(term => term.date), ['01/12/2027', '28/12/2027', '31/12/2027', '01/01/2028']);
     assert.deepEqual(second.map(term => term.date), ['05/01/2028']);
     assert.deepEqual(operationalSummary({ Entrada: '2028-01-12' }), []);
+    const noMeals = operationalSummary({ Entrada: '2028-01-12', 'Régimen': 'HD', operationalTerms: { rooming: 7, menus: 4, allergies: 3 } });
+    assert.deepEqual(noMeals.map(term => term.label), ['Rooming list']);
 });

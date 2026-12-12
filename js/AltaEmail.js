@@ -83,7 +83,7 @@ var buildRoomingList = function buildRoomingList(group) {
       }
       if (count > 0) {
         var price = 0;
-        var regime = config.board || group["Régimen"] || "AD";
+        var regime = config.board || group["Régimen"] || "HD";
         var gratuities = 0;
         var discount = 0;
         if (config.prices) {
@@ -886,7 +886,7 @@ var App = function App() {
     if (!newConfig[date]) newConfig[date] = {};
     if (!newConfig[date][type]) newConfig[date][type] = {
       price: 0,
-      board: extractedData["Régimen"] || "AD"
+      board: extractedData["Régimen"] || "HD"
     };
     newConfig[date][type][field] = val;
     setExtractedData(_objectSpread(_objectSpread({}, extractedData), {}, {
@@ -1500,7 +1500,7 @@ var App = function App() {
       var _date;
       var config = ((_date = (extractedData.dailyConfig || {})[date]) === null || _date === void 0 ? void 0 : _date[type]) || {
         price: 0,
-        board: extractedData["Régimen"] || "AD",
+        board: extractedData["Régimen"] || "HD",
         gratuities: 0,
         discount: 0
       };
@@ -1540,7 +1540,7 @@ var App = function App() {
         className: "px-1"
       }, /*#__PURE__*/React.createElement("select", {
         className: "w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-[10px] font-black text-slate-600 outline-none focus:bg-white focus:border-indigo-500 transition-colors",
-        value: config.board || extractedData["Régimen"] || "AD",
+        value: config.board || extractedData["Régimen"] || "HD",
         onChange: function onChange(e) {
           return handleDailyConfigChange(date, type, 'board', e.target.value);
         }

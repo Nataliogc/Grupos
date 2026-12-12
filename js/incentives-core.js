@@ -105,15 +105,17 @@
   }
 
   const roomTypes = { estandar: 'Habitación estándar', cuadruple: 'Cuádruple', suite: 'Suite', suite_superior: 'Suite superior' };
-  const boards = { HA: 'Solo alojamiento', AD: 'Alojamiento y desayuno', MP: 'Media pensión', PC: 'Pensión completa' };
+  const boards = { HA: 'Solo alojamiento', HD: 'Alojamiento y desayuno', MP: 'Media pensión', PC: 'Pensión completa' };
+  // AD y HD son lo mismo: se usa siempre HD (y HA en lugar de SA). Los acuerdos antiguos guardados con AD se leen como HD.
+  const normalizeBoard = board => String(board || '').trim().toUpperCase().split(' ')[0].replace(/^AD$/, 'HD').replace(/^SA$/, 'HA');
 
   function tariffDetails(tariff) {
-    if (tariff.roomType) return tariff;
+    if (tariff.roomType) return tariff.board && normalizeBoard(tariff.board) !== tariff.board ? { ...tariff, board: normalizeBoard(tariff.board) } : tariff;
     const label = String(tariff.label ?? '').trim();
     const legacy = /^(doble|individual)(?:\s+de uso individual)?\s+(HA|HD|AD|MP|PC)\s*[·-]\s*(\d+(?:[.,]\d{1,2})?)\s*€$/i.exec(label);
     if (!legacy) return tariff;
     return { ...tariff, roomType: 'estandar', guests: /^individual/i.test(label) || /uso individual/i.test(label) ? 1 : 2,
-      board: legacy[2].toUpperCase().replace(/^HD$/, 'AD'), priceCents: Math.round(Number(legacy[3].replace(',', '.')) * 100) };
+      board: normalizeBoard(legacy[2]), priceCents: Math.round(Number(legacy[3].replace(',', '.')) * 100) };
   }
 
   function tariffCode(roomType, guests, board) {
@@ -217,7 +219,7 @@
     const type = normalizeName(room);
     const roomType = type.startsWith('doble') ? 'estandar' : type.startsWith('cuadruple') ? 'cuadruple'
       : type === 'suite superior' ? 'suite_superior' : type === 'suite' ? 'suite' : '';
-    const regime = String(board || '').split(' ')[0].replace(/^HD$/, 'AD').replace(/^SA$/, 'HA');
+    const regime = normalizeBoard(board);
     return agreement.tariffs.map(tariffDetails).find(t =>
       t.roomType === roomType && t.board === regime && t.guests === Number(guests)) || null;
   }
@@ -277,7 +279,7 @@
     }).sort((a, b) => a.entrada.localeCompare(b.entrada));
   }
 
-  const api = { gratuityText, paymentMethods, paymentText, cancellationText, productionFromGroups, columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups, matchesAgreement, normalizeName, roomTypes, boards, tariffDetails, tariffCode, tariffDescription, agreementText, parseSeriesDates, quoteTariff };
+  const api = { gratuityText, paymentMethods, paymentText, cancellationText, productionFromGroups, columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups, matchesAgreement, normalizeName, roomTypes, boards, normalizeBoard, tariffDetails, tariffCode, tariffDescription, agreementText, parseSeriesDates, quoteTariff };
   if (typeof module !== 'undefined') module.exports = api;
   else root.NexusIncentives = api;
 })(globalThis);

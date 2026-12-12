@@ -168,7 +168,7 @@
         const tariff = core.tariffDetails(t);
         return [tariff.roomType, tariff.guests, tariff.board, tariff.priceCents ? tariff.priceCents / 100 : '',
           tariff.code, tariff.roomType ? '' : tariff.label];
-      }) : [['estandar', 2, 'AD', '']], canEdit) +
+      }) : [['estandar', 2, 'HD', '']], canEdit) +
       rowEditor('tiers', a.tiers.map(t => [t.nights, t.rate]), canEdit) + '</div>' +
       '<div class="incentives-editors">' +
       '<div>' + select('Medio de pago', 'paymentMethod', { '': 'Sin especificar', ...core.paymentMethods }, a.paymentMethod || '') +
@@ -595,7 +595,7 @@
         const key = add.dataset.add;
         const rows = form.querySelector('[data-rows="' + key + '"]');
         if (rows.children.length >= (key === 'tariffs' ? 100 : 30)) return;
-        rows.insertAdjacentHTML('beforeend', editorRow(rowEditors[key], key === 'tariffs' ? ['estandar', 2, 'AD', ''] : ['', ''], true));
+        rows.insertAdjacentHTML('beforeend', editorRow(rowEditors[key], key === 'tariffs' ? ['estandar', 2, 'HD', ''] : ['', ''], true));
         rows.lastElementChild.querySelector('input').focus();
       }
       if (remove) {

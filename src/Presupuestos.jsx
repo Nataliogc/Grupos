@@ -1496,6 +1496,20 @@
       ["allergies", "Comunicación de alergias e intolerancias", 7]
     ];
 
+    // Menús y alergias solo tienen sentido si hay comidas o cenas (MP/PC/TI) o servicios de restauración.
+    const MEAL_TERM_KEYS = ['menus', 'allergies'];
+    const groupHasMeals = group => {
+      if (!group) return false;
+      const isMealBoard = board => /^(MP|PC|TI)\b|MEDIA PENSI|PENSI[OÓ]N COMPLETA|TODO INCLUIDO/i.test(String(board || '').trim());
+      if (isMealBoard(group['Régimen'])) return true;
+      if (Object.values(group.dailyConfig || {}).some(day => isMealBoard(day?.board))) return true;
+      if (group.isRatesOnly && Object.entries(group.ratesOnlyGrid || {}).some(([board, prices]) =>
+        isMealBoard(board) && Object.values(prices || {}).some(price => Number(price) > 0))) return true;
+      return (group.extraCharges || []).some(extra => /almuerzo|cena|comida|men[uú]|cocktail|c[oó]ctel|coffee|restaura/i.test(
+        [extra?.commissionService, extra?.concept, extra?.description, extra?.name].filter(Boolean).join(' ')));
+    };
+    const operationalTermsFor = group => groupHasMeals(group) ? OPERATIONAL_TERMS : OPERATIONAL_TERMS.filter(([key]) => !MEAL_TERM_KEYS.includes(key));
+
     const defaultOperationalTerms = () => Object.fromEntries(
       OPERATIONAL_TERMS.map(([key, , days]) => [key, days])
     );
@@ -1505,6 +1519,19 @@
       ...terms,
       release: Math.max(Number(terms.release) || 0, Number(terms.deposit) || 0)
     } : terms;
+
+    // Depósito inicial y Pago restante salen de 4.1 Condiciones de pago (primer y último plazo):
+    // así los plazos operativos y el plan de pagos nunca se contradicen.
+    const linkTermsToPlan = (terms, plan) => {
+      if (!terms) return terms;
+      const rows = (plan || []).filter(row => row && !row.isCredit);
+      const days = row => Number.isFinite(Number(row?.releaseDays)) ? Math.max(0, Math.trunc(Number(row.releaseDays))) : null;
+      if (!rows.length || days(rows[0]) == null) return terms;
+      const deposit = days(rows[0]);
+      const balance = rows.length > 1 ? days(rows[rows.length - 1]) : deposit;
+      return { ...terms, deposit, balance: balance == null ? terms.balance : balance };
+    };
+    const PLAN_LINKED_TERMS = ['deposit', 'balance'];
 
     const operationalTermsForForm = groupData => coherentTerms(groupData.operationalTerms ||
       (!groupData.uid ? defaultOperationalTerms() : null));
@@ -1835,6 +1862,39 @@
         (applicableIncentives.length === 1 ? applicableIncentives[0] :
           incentiveLookup.records.length === 1 ? incentiveLookup.records[0] : null);
       const agreementNights = quoteAgreement ? quoteNights.filter(date => Number(date.slice(0, 4)) === quoteAgreement.year) : [];
+
+      // Si la agencia tiene contrato, se rellenan los datos de contacto vacíos con los de su ficha de empresa.
+      // Una sola lectura (máx. 2 documentos) por agencia y solo cuando hay contrato, para ahorrar Firebase.
+      const [agreementContact, setAgreementContact] = useState(null);
+      const agreementContactKey = React.useRef('');
+      const hasAgreement = incentiveLookup.records.length > 0;
+      useEffect(() => {
+        const core = window.NexusIncentives;
+        const agency = String(incentiveAgency || '').trim();
+        if (currentView !== 'create' || !hasAgreement || !agency || !core || !window.db) { setAgreementContact(null); return; }
+        const key = core.normalizeName(agency);
+        if (agreementContactKey.current === key) return;
+        agreementContactKey.current = key;
+        let cancelled = false;
+        window.db.collection('companies').where('incentiveAgencyNames', 'array-contains', key).limit(2).get()
+          .then(snapshot => {
+            if (cancelled) return;
+            const docs = snapshot.docs.map(doc => doc.data());
+            const company = docs.find(c => c.Persona_Contacto || c.Email || c.Telefono) || docs[0];
+            if (!company) { setAgreementContact(null); return; }
+            const contact = { name: String(company.Persona_Contacto || '').trim(), email: String(company.Email || company.Fiscal_Email || '').trim(), phone: String(company.Telefono || '').trim() };
+            if (!contact.name && !contact.email && !contact.phone) { setAgreementContact(null); return; }
+            setAgreementContact(contact);
+            setFormData(prev => ({
+              ...prev,
+              Com_Nombre_Contacto: String(prev.Com_Nombre_Contacto || '').trim() ? prev.Com_Nombre_Contacto : contact.name,
+              Com_Email_Contacto: String(prev.Com_Email_Contacto || '').trim() ? prev.Com_Email_Contacto : contact.email,
+              Com_Telefono_Contacto: String(prev.Com_Telefono_Contacto || '').trim() ? prev.Com_Telefono_Contacto : contact.phone
+            }));
+          })
+          .catch(() => { agreementContactKey.current = ''; });
+        return () => { cancelled = true; };
+      }, [currentView, hasAgreement, incentiveAgency]);
 
       function addSeriesDates() {
         try {
@@ -2967,8 +3027,15 @@
           return;
         }
         const finalTotal = cents(paymentScopes.reduce((sum, scope) => sum + scope.total, 0));
-        const operationalTerms = operationalTermsForForm(normalizedFormData);
+        const jointScope = paymentScopes.find(scope => !scope.key);
+        const operationalTerms = coherentTerms(linkTermsToPlan(operationalTermsForForm(normalizedFormData),
+          jointScope && !normalizedFormData.Es_Credito ? paymentPlanForScope(normalizedFormData, jointScope) : []));
         if (operationalTerms) normalizedFormData.operationalTerms = operationalTerms;
+        paymentScopes.filter(scope => scope.key).forEach(scope => {
+          const stayTerms = normalizedFormData.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms();
+          normalizedFormData.seriesOperationalTerms = { ...(normalizedFormData.seriesOperationalTerms || {}),
+            [scope.key]: coherentTerms(linkTermsToPlan(stayTerms, normalizedFormData.Es_Credito ? [] : paymentPlanForScope(normalizedFormData, scope))) };
+        });
         const originalPlan = oldRec?.PaymentPlan_JSON;
         if (getSeriesPaymentMode(normalizedFormData) === "independent" && paymentScopes[0].key) {
           normalizedFormData.seriesPaymentMode = "independent";
@@ -4739,11 +4806,11 @@ ${emailContent}`;
                         <thead>
                           <tr className="bg-slate-50 border-b border-slate-100">
                             <th className="px-2 py-2 text-[9px] font-black text-slate-400 uppercase tracking-widest w-12 text-center">ID</th>
-                            <th className="px-2 py-2 text-[9px] font-black text-slate-400 uppercase tracking-widest w-24">Grupo</th>
+                            <th className="px-2 py-2 text-[9px] font-black text-slate-400 uppercase tracking-widest w-16">Grupo</th>
                             <th className="px-2 py-2 text-[9px] font-black text-slate-400 uppercase tracking-widest">Distribución de habitaciones</th>
-                            <th className="px-2 py-2 text-[9px] font-black text-slate-400 uppercase tracking-widest w-32">Entrada</th>
-                            <th className="px-2 py-2 text-[9px] font-black text-slate-400 uppercase tracking-widest w-24 text-center">Días (mín. 1)</th>
-                            <th className="px-2 py-2 text-[9px] font-black text-slate-400 uppercase tracking-widest w-32">Salida</th>
+                            <th className="px-2 py-2 text-[9px] font-black text-slate-400 uppercase tracking-widest w-[118px]">Entrada</th>
+                            <th className="px-2 py-2 text-[9px] font-black text-slate-400 uppercase tracking-widest w-14 text-center">Días</th>
+                            <th className="px-2 py-2 text-[9px] font-black text-slate-400 uppercase tracking-widest w-[118px]">Salida</th>
                             <th className="px-2 py-2 text-[9px] font-black text-slate-400 uppercase tracking-widest">Notas / Ocupantes</th>
                             <th className="px-2 py-2 text-[9px] font-black text-slate-400 uppercase tracking-widest w-12 text-center"></th>
                           </tr>
@@ -4751,8 +4818,8 @@ ${emailContent}`;
                         <tbody>
                           {formData.segments?.map((seg, idx) => (
                             <tr key={idx} className="border-b border-slate-50 hover:bg-slate-50/50 transition-all">
-                              <td className="px-1.5 py-1 text-center text-xs font-black text-slate-600">{seg.id}</td>
-                              <td className="px-1.5 py-1">
+                              <td className="px-1 py-1 text-center text-xs font-black text-slate-600">{seg.id}</td>
+                              <td className="px-1 py-1">
                                 <input
                                   type="text"
                                   value={seg.travelerGroupId || ''}
@@ -4763,11 +4830,11 @@ ${emailContent}`;
                                     updated[idx] = { ...updated[idx], travelerGroupId: val };
                                     setFormData({ ...formData, segments: updated });
                                   }}
-                                  className="w-full bg-slate-50 border border-slate-100 rounded-lg px-2 py-1 text-xs font-bold text-center text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500"
+                                  className="w-full bg-slate-50 border border-slate-100 rounded-md px-1 py-0.5 text-[11px] font-bold text-center text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500"
                                 />
                               </td>
-                              <td className="px-1.5 py-1 align-middle">
-                                <div className="space-y-1">
+                              <td className="px-1 py-1 align-middle">
+                                <div className="space-y-0.5">
                                   {(() => {
                                     const allocs = (seg.roomAllocations && seg.roomAllocations.length > 0)
                                       ? seg.roomAllocations
@@ -4792,7 +4859,7 @@ ${emailContent}`;
                                     return (
                                       <>
                                         {allocs.map((alloc, aIdx) => (
-                                          <div key={aIdx} className="flex gap-1.5 items-center">
+                                          <div key={aIdx} className="flex gap-1 items-center">
                                             <input
                                               type="number"
                                               min="1"
@@ -4803,9 +4870,8 @@ ${emailContent}`;
                                                 newAllocs[aIdx] = { ...newAllocs[aIdx], rooms: val };
                                                 updateAllocs(newAllocs);
                                               }}
-                                              className="w-14 bg-slate-50 border border-slate-100 rounded-md px-1.5 py-1 text-xs font-bold text-center text-slate-700 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+                                              className="w-10 bg-slate-50 border border-slate-100 rounded-md px-1 py-0.5 text-[11px] font-bold text-center text-slate-700 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
                                             />
-                                            <span className="text-[9px] text-slate-400 font-bold uppercase">hab</span>
                                             <span className="text-slate-300">×</span>
                                             <select
                                               value={alloc.roomType || 'DOBLE DE USO INDIVIDUAL'}
@@ -4815,13 +4881,13 @@ ${emailContent}`;
                                                 newAllocs[aIdx] = { ...newAllocs[aIdx], roomType: val };
                                                 updateAllocs(newAllocs);
                                               }}
-                                              className="flex-1 bg-slate-50 border border-slate-100 rounded-md px-1.5 py-1 text-xs font-bold text-slate-700 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 cursor-pointer min-w-[120px]"
+                                              className="flex-1 max-w-[220px] bg-slate-50 border border-slate-100 rounded-md px-1 py-0.5 text-[11px] font-bold text-slate-700 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 cursor-pointer min-w-[110px]"
                                             >
                                               {currentRooms.map(t => (
                                                 <option key={t} value={t}>{t}</option>
                                               ))}
                                             </select>
-                                            <span className="shrink-0 rounded-md bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-600 tabular-nums" title="Personas calculadas: habitaciones × plazas del tipo">
+                                            <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 tabular-nums" title="Personas calculadas: habitaciones × plazas del tipo">
                                               {Math.max(1, Number(alloc.rooms) || 1) * (PAX_PER_ROOM[alloc.roomType || 'DOBLE DE USO INDIVIDUAL'] || 2)} pax
                                             </span>
                                             {allocs.length > 1 && (
@@ -4843,15 +4909,15 @@ ${emailContent}`;
                                             const newAllocs = [...allocs, { pax: 1, rooms: 1, roomType: 'DOBLE DE USO INDIVIDUAL' }];
                                             updateAllocs(newAllocs);
                                           }}
-                                          className="text-[9px] font-black uppercase text-indigo-500 hover:text-indigo-700 mt-0.5 ml-1 flex items-center gap-1.5 transition-colors"
+                                          className="text-[9px] font-bold text-indigo-500 hover:text-indigo-700 ml-0.5 flex items-center gap-1 transition-colors"
                                         >
-                                          <i className="fas fa-plus"></i> Añadir tipo de habitación
+                                          <i className="fas fa-plus"></i> Otro tipo
                                         </button>
                                         {(() => {
                                           const start = toInputDate(seg.in);
                                           if (!quoteAgreement || quoteAgreement.status !== 'active' || !window.NexusIncentives || !isCompleteDate(start) || Number(start.slice(0, 4)) !== quoteAgreement.year) return null;
                                           const missing = Array.from(new Set(allocs.map(x => x.roomType || 'DOBLE DE USO INDIVIDUAL'))).filter(type =>
-                                            !['HA', 'AD', 'MP', 'PC'].some(board => window.NexusIncentives.quoteTariff(quoteAgreement, start, type, board, PAX_PER_ROOM[type] || 2)));
+                                            !['HA', 'HD', 'MP', 'PC'].some(board => window.NexusIncentives.quoteTariff(quoteAgreement, start, type, board, PAX_PER_ROOM[type] || 2)));
                                           return missing.length > 0 && <p role="alert" className="text-[10px] font-semibold text-amber-700"><i className="fas fa-exclamation-triangle mr-1"></i>No está en el acuerdo: {missing.join(', ')}</p>;
                                         })()}
                                       </>
@@ -4859,7 +4925,7 @@ ${emailContent}`;
                                   })()}
                                 </div>
                               </td>
-                              <td className="px-1.5 py-1">
+                              <td className="px-1 py-1">
                                 <input
                                   type="date"
                                   value={toInputDate(seg.in)}
@@ -4886,10 +4952,10 @@ ${emailContent}`;
                                       }
                                     }
                                   }}
-                                  className="w-full bg-slate-50 border border-slate-100 rounded-lg px-2 py-1 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500"
+                                  className="w-full bg-slate-50 border border-slate-100 rounded-md px-1.5 py-0.5 text-[11px] font-bold text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500"
                                 />
                               </td>
-                              <td className="px-1.5 py-1">
+                              <td className="px-1 py-1">
                                 <input
                                   type="number"
                                   min="1"
@@ -4903,12 +4969,12 @@ ${emailContent}`;
                                     updated[idx] = { ...updated[idx], in: inDate, out: newOut };
                                     setFormData({ ...formData, segments: updated });
                                   }}
-                                  className="w-full bg-slate-50 border border-slate-100 rounded-lg px-2 py-1 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 text-center"
-                                  placeholder="Mín. 1"
+                                  className="w-full bg-slate-50 border border-slate-100 rounded-md px-1.5 py-0.5 text-[11px] font-bold text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 text-center"
+                                  placeholder="1"
                                   title="Número de días de estancia (mínimo 1 día desde la entrada)"
                                 />
                               </td>
-                              <td className="px-1.5 py-1">
+                              <td className="px-1 py-1">
                                 <input
                                   type="date"
                                   value={toInputDate(seg.out)}
@@ -4929,10 +4995,10 @@ ${emailContent}`;
                                       }
                                     }
                                   }}
-                                  className="w-full bg-slate-50 border border-slate-100 rounded-lg px-2 py-1 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500"
+                                  className="w-full bg-slate-50 border border-slate-100 rounded-md px-1.5 py-0.5 text-[11px] font-bold text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500"
                                 />
                               </td>
-                              <td className="px-1.5 py-1">
+                              <td className="px-1 py-1">
                                 <input
                                   type="text"
                                   value={seg.notes || ''}
@@ -4943,10 +5009,10 @@ ${emailContent}`;
                                     updated[idx] = { ...updated[idx], notes: val };
                                     setFormData({ ...formData, segments: updated });
                                   }}
-                                  className="w-full bg-slate-50 border border-slate-100 rounded-lg px-2 py-1 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500"
+                                  className="w-full bg-slate-50 border border-slate-100 rounded-md px-1.5 py-0.5 text-[11px] font-bold text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500"
                                 />
                               </td>
-                              <td className="px-1.5 py-1 text-center">
+                              <td className="px-1 py-1 text-center">
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -5712,7 +5778,7 @@ ${emailContent}`;
                                 {(() => {
                                   if (!quoteAgreement || quoteAgreement.status !== 'active' || !window.NexusIncentives || Number(String(date).slice(0, 4)) !== quoteAgreement.year) return null;
                                   const board = formData.dailyConfig?.[date]?.board || formData['Régimen'] || 'HD';
-                                  const regime = String(board).split(' ')[0].replace(/^HD$/, 'AD').replace(/^SA$/, 'HA');
+                                  const regime = String(board).split(' ')[0].replace(/^AD$/, 'HD').replace(/^SA$/, 'HA');
                                   const boardInAgreement = (quoteAgreement.tariffs || []).map(window.NexusIncentives.tariffDetails).some(t => t.board === regime);
                                   const missing = selectedTypes.filter(t => !window.NexusIncentives.quoteTariff(quoteAgreement, date, t, board, PAX_PER_ROOM[t] || 2));
                                   if (boardInAgreement && !missing.length) return null;
@@ -6385,14 +6451,16 @@ ${emailContent}`;
               <section aria-labelledby="operational-terms-title" className={`nx-card !p-0 overflow-hidden min-w-0 ${!(Number(formData.agencyCommissionPercent) > 0) && !commissionOpen ? 'lg:col-span-2' : ''}`}>
                 <header className="nx-card-head border-b border-slate-100 px-5 py-3.5">
                   <div className="nx-card-icon bg-amber-50 text-amber-600"><i className="fas fa-hourglass-half"></i></div>
-                  <h3 id="operational-terms-title" className="nx-card-title">Release y plazos operativos</h3>
+                  <h3 id="operational-terms-title" className="nx-card-title">4.2 Release y plazos operativos</h3>
+                  <span className="ml-auto text-[10px] font-semibold text-slate-400">Depósito y pago restante según 4.1</span>
                 </header>
                 <div className="overflow-x-auto">
                   {(() => {
                     const columns = paymentScopes.map(scope => ({
                       ...scope,
-                      terms: scope.key ? formData.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms()
-                        : operationalTermsForForm(formData)
+                      planLinked: !formData.Es_Credito && paymentPlanForScope(formData, scope).length > 0,
+                      terms: coherentTerms(linkTermsToPlan(scope.key ? formData.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms()
+                        : operationalTermsForForm(formData), formData.Es_Credito ? [] : paymentPlanForScope(formData, scope)))
                     }));
                     const setTerms = (scope, nextTerms) => setFormData(prev => scope.key
                       ? { ...prev, seriesOperationalTerms: { ...prev.seriesOperationalTerms, [scope.key]: nextTerms } }
@@ -6411,7 +6479,7 @@ ${emailContent}`;
                         </th>)}
                       </tr></thead>
                       <tbody className="divide-y divide-slate-100">
-                        {OPERATIONAL_TERMS.map(([key, label]) => <tr key={key} className="odd:bg-slate-50/60">
+                        {operationalTermsFor(formData).map(([key, label]) => <tr key={key} className="odd:bg-slate-50/60">
                           <th scope="row" className="px-3 py-1.5 font-semibold text-slate-800">{label}</th>
                           {columns.map(scope => {
                             const fieldId = `term-${scope.key}-${key}`;
@@ -6420,12 +6488,15 @@ ${emailContent}`;
                               {scope.terms && <div className="flex items-center gap-2 whitespace-nowrap">
                                 <input id={fieldId} aria-label={`${label}: días antes (${scope.label || 'grupo'})`}
                                   type="number" min="0" step="1" value={scope.terms[key]}
+                                  readOnly={scope.planLinked && PLAN_LINKED_TERMS.includes(key)}
+                                  title={scope.planLinked && PLAN_LINKED_TERMS.includes(key) ? 'Se cambia en 4.1 Condiciones de pago (Días antes del plazo)' : undefined}
                                   className="w-12 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-xs font-bold tabular-nums"
                                   onChange={event => setTerms(scope, { ...scope.terms,
                                     [key]: Math.max(0, Math.trunc(Number(event.target.value) || 0))
                                   })} />
                                 {date ? <time dateTime={date} className="font-bold tabular-nums text-indigo-800">{formatDate(date)}</time>
                                   : <span className="text-slate-500">Sin entrada</span>}
+                                {scope.planLinked && PLAN_LINKED_TERMS.includes(key) && <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[9px] font-bold text-indigo-600" title="Viene de 4.1 Condiciones de pago">4.1</span>}
                               </div>}
                             </td>;
                           })}
@@ -7303,7 +7374,8 @@ ${emailContent}`;
           rows: resolvePaymentDates(g.PaymentPlan_JSON, scope.data).filter(row =>
             scope.key ? row.stayId === scope.key : true
           ),
-          terms: coherentTerms(scope.key ? g.seriesOperationalTerms?.[scope.key] : g.operationalTerms)
+          terms: coherentTerms(linkTermsToPlan(scope.key ? g.seriesOperationalTerms?.[scope.key] : g.operationalTerms,
+            g.Es_Credito ? [] : resolvePaymentDates(g.PaymentPlan_JSON, scope.data).filter(row => scope.key ? row.stayId === scope.key : true)))
         }));
         const independentConditions = documentPaymentScopes.some(scope => scope.key);
 
@@ -8356,7 +8428,7 @@ ${emailContent}`;
                             <div className="quote-terms space-y-1">
                               <h4 className="text-[10px] font-black uppercase">Release y plazos operativos</h4>
                               <ul className="grid grid-cols-2 gap-1 text-[9px]">
-                                {OPERATIONAL_TERMS.map(([key, label]) => {
+                                {operationalTermsFor(g).map(([key, label]) => {
                                   const date = getPaymentLimitDate(scope.data, scope.terms[key]);
                                   return <li key={key}>{label} · {date ? formatDate(date) : "Entrada pendiente"}</li>;
                                 })}
