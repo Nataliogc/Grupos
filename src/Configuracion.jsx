@@ -973,11 +973,11 @@
                                                 <div className="grid grid-cols-2 gap-4">
                                                     <div>
                                                         <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 ml-1">Email</label>
-                                                        <input type="email" value={config[activeHotel].email} onChange={(e) => handleChange(activeHotel, 'email', e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-700 font-semibold focus:border-[#2d5a43] outline-none transition-all" />
+                                                        <input type="email" inputMode="email" value={config[activeHotel].email} onChange={(e) => handleChange(activeHotel, 'email', window.nxEmailInput(e.target.value))} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-700 font-semibold focus:border-[#2d5a43] outline-none transition-all" />
                                                     </div>
                                                     <div>
                                                         <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 ml-1">Teléfono</label>
-                                                        <input type="text" value={config[activeHotel].tel} onChange={(e) => handleChange(activeHotel, 'tel', e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-700 font-semibold focus:border-[#2d5a43] outline-none transition-all" />
+                                                        <input type="tel" inputMode="tel" maxLength={25} value={config[activeHotel].tel} onChange={(e) => handleChange(activeHotel, 'tel', window.nxPhoneInput(e.target.value))} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-700 font-semibold focus:border-[#2d5a43] outline-none transition-all" />
                                                     </div>
                                                 </div>
                                                 <div>

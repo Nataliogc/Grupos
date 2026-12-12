@@ -2983,6 +2983,10 @@
           alert('Revisa las fechas: la salida debe ser posterior a la entrada (máximo 366 noches).');
           return;
         }
+        if (String(formData.Com_Email_Contacto || '').trim() && !window.nxIsValidEmail(formData.Com_Email_Contacto)) {
+          alert('El email de contacto no es válido. Ejemplo: nombre@dominio.com');
+          return;
+        }
         if (formData.averageStayCondition && JSON.stringify(getCurrentStayDates(formData)) !== JSON.stringify(formData.averageStayCondition.dates)) {
           alert('La tarifa media estaba calculada para ' + formData.averageStayCondition.nights + ' noches y las fechas han cambiado. Reaplica Tarifa Media Estancia o elige tarifas de grupos/recomendadas antes de guardar.');
           return;
@@ -4493,7 +4497,7 @@ ${emailContent}`;
                 const commission = Number(formData.agencyCommissionPercent) || 0;
                 // [etiqueta, completo, qué falta, sección a la que lleva]
                 const missingClient = [['Nombre del Grupo', 'Nombre del grupo'], ['Com_Comercial', 'Comercial'], ['Com_Nombre_Contacto', 'Persona de contacto'], ['Com_Email_Contacto', 'Email']]
-                  .filter(([field]) => !String(formData[field] || (field === 'Com_Comercial' ? getCurrentCommercialName() : '') || '').trim()).map(([, label]) => label);
+                  .filter(([field]) => { const v = String(formData[field] || (field === 'Com_Comercial' ? getCurrentCommercialName() : '') || '').trim(); return !v || (field === 'Com_Email_Contacto' && !window.nxIsValidEmail(v)); }).map(([, label]) => label);
                 // Barato: sin recalcular el reparto de la serie en cada tecla. Con importe, cada estancia tiene
                 // un plan propuesto salvo que se haya vaciado a propósito.
                 const savedPlan = Array.isArray(formData.PaymentPlan_JSON) ? formData.PaymentPlan_JSON.length > 0 : !!formData.PaymentPlan_JSON && formData.PaymentPlan_JSON !== '[]';
@@ -4634,20 +4638,33 @@ ${emailContent}`;
                   </div>
                   <div className="sm:col-span-5 space-y-1">
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-tight ml-0.5">Email <span className="text-rose-500" title="Obligatorio">*</span></label>
-                    <input 
-                      type="email" 
-                      value={formData.Com_Email_Contacto} 
-                      onChange={e => setFormData({ ...formData, Com_Email_Contacto: e.target.value })}
-                      placeholder="email@ejemplo.com"
-                      className="w-full bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-lg px-3 py-1.5 text-xs font-bold outline-none focus:ring-1 focus:ring-indigo-500 transition-all text-slate-800 shadow-2xs"
-                    />
+                    {(() => {
+                      const emailVal = formData.Com_Email_Contacto || '';
+                      const emailBad = emailVal.trim() !== '' && !window.nxIsValidEmail(emailVal);
+                      return (<>
+                        <input 
+                          type="email" 
+                          inputMode="email"
+                          autoComplete="email"
+                          value={emailVal} 
+                          onChange={e => setFormData({ ...formData, Com_Email_Contacto: window.nxEmailInput(e.target.value) })}
+                          placeholder="email@ejemplo.com"
+                          aria-invalid={emailBad}
+                          className={`w-full bg-slate-50/80 hover:bg-white focus:bg-white border ${emailBad ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500' : 'border-slate-200 focus:border-indigo-500 focus:ring-indigo-500'} rounded-lg px-3 py-1.5 text-xs font-bold outline-none focus:ring-1 transition-all text-slate-800 shadow-2xs`}
+                        />
+                        {emailBad && <p role="alert" className="text-[10px] font-semibold text-rose-600 ml-0.5">Email no válido (ej. nombre@dominio.com)</p>}
+                      </>);
+                    })()}
                   </div>
                   <div className="sm:col-span-3 space-y-1">
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-tight ml-0.5">Teléfono</label>
                     <input 
-                      type="text" 
+                      type="tel" 
+                      inputMode="tel"
+                      autoComplete="tel"
+                      maxLength={25}
                       value={formData.Com_Telefono_Contacto} 
-                      onChange={e => setFormData({ ...formData, Com_Telefono_Contacto: e.target.value })}
+                      onChange={e => setFormData({ ...formData, Com_Telefono_Contacto: window.nxPhoneInput(e.target.value) })}
                       placeholder="Número de teléfono..."
                       className="w-full bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-lg px-3 py-1.5 text-xs font-bold outline-none focus:ring-1 focus:ring-indigo-500 transition-all text-slate-800 shadow-2xs"
                     />

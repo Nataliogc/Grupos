@@ -447,6 +447,27 @@
     return "bg-amber-100 text-amber-700 border-amber-200";
   }
 
+  // ── Saneado de campos de contacto (al teclear/pegar) ──
+  // Email: solo caracteres válidos en direcciones (varias separadas por ; o ,), sin espacios internos.
+  function sanitizeEmailInput(val) {
+    return String(val == null ? "" : val)
+      .replace(/[\s]+/g, "")
+      .replace(/[^A-Za-z0-9.!#$%&'*+\/=?^_`{|}~@;,-]/g, "");
+  }
+  // Teléfono: dígitos, espacios, guiones, paréntesis y un "+" solo al principio.
+  function sanitizePhoneInput(val) {
+    var s = String(val == null ? "" : val).replace(/[^0-9+\s()\-]/g, "");
+    var lead = /^\s*\+/.test(s) ? "+" : "";
+    return (lead + s.replace(/\+/g, "")).replace(/\s{2,}/g, " ").replace(/^\s+/, "").slice(0, 25);
+  }
+  function isValidEmail(val) {
+    var s = String(val || "").trim();
+    if (!s) return false;
+    return s.split(/[;,]/).filter(Boolean).every(function (e) {
+      return /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(e.trim());
+    });
+  }
+
   // ── Exportar al scope global y módulos ────────────────
   var utilsExport = {
     parseNum: parseNum,
@@ -466,10 +487,16 @@
     toInputDate: toInputDate,
     isCompleteDate: isCompleteDate,
     COLORS: COLORS,
+    sanitizeEmailInput: sanitizeEmailInput,
+    sanitizePhoneInput: sanitizePhoneInput,
+    isValidEmail: isValidEmail,
   };
 
   if (typeof window !== "undefined") {
     window.NexusUtils = utilsExport;
+    window.nxEmailInput = sanitizeEmailInput;
+    window.nxPhoneInput = sanitizePhoneInput;
+    window.nxIsValidEmail = isValidEmail;
   }
   if (typeof module !== "undefined" && module.exports) {
     module.exports = utilsExport;

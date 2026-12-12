@@ -1430,11 +1430,11 @@
                                                             </div>
                                                             <div className="flex-1 min-w-[200px] max-w-sm">
                                                                 <label className="text-[9px] font-black text-slate-500 uppercase tracking-wider mb-1 block">Email</label>
-                                                                <input className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-bold" value={extractedData["Com_Email_Contacto"] || ""} onChange={(e) => updateField("Com_Email_Contacto", e.target.value)} />
+                                                                <input type="email" inputMode="email" className={`w-full bg-white border ${(extractedData["Com_Email_Contacto"] || "").trim() && !window.nxIsValidEmail(extractedData["Com_Email_Contacto"]) ? "border-rose-400" : "border-slate-200"} rounded-lg px-2.5 py-1.5 text-xs font-bold`} value={extractedData["Com_Email_Contacto"] || ""} onChange={(e) => updateField("Com_Email_Contacto", window.nxEmailInput(e.target.value))} />
                                                             </div>
                                                             <div className="w-40">
                                                                 <label className="text-[9px] font-black text-slate-500 uppercase tracking-wider mb-1 block">Teléfono</label>
-                                                                <input className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-bold" value={extractedData["Com_Telefono_Contacto"] || ""} onChange={(e) => updateField("Com_Telefono_Contacto", e.target.value)} />
+                                                                <input type="tel" inputMode="tel" maxLength={25} className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-bold" value={extractedData["Com_Telefono_Contacto"] || ""} onChange={(e) => updateField("Com_Telefono_Contacto", window.nxPhoneInput(e.target.value))} />
                                                             </div>
                                                         </div>
                                                     </div>

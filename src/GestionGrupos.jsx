@@ -7199,70 +7199,173 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
         });
         return { lines: Object.values(lines).sort((a, b) => a.arrival.localeCompare(b.arrival) || a.type.localeCompare(b.type)), generic };
       };
-      const sendAllToPmsTest = async () => {
-        if (pmsSending) return;
+      // Configuración del PMS guardada solo en este navegador
+      const getPmsConfig = (ask) => {
         let cfg = {};
         try { cfg = JSON.parse(localStorage.getItem(PMS_TEST_KEY) || '{}'); } catch (e) { cfg = {}; }
-        if (!cfg.url || !cfg.token) {
+        if ((!cfg.url || !cfg.token) && ask) {
           const url = window.prompt('Dirección del PMS (Nexo Hotel):', cfg.url || 'http://localhost:3000');
-          if (!url) return;
+          if (!url) return null;
           const token = window.prompt('Token de Nexus (está en la carpeta pms, archivo data/config.json):', '');
-          if (!token) return;
+          if (!token) return null;
           cfg = { url: url.trim().replace(/\/+$/, ''), token: token.trim() };
           try { localStorage.setItem(PMS_TEST_KEY, JSON.stringify(cfg)); } catch (e) { /* sin almacenamiento */ }
         }
+        return cfg.url && cfg.token ? cfg : null;
+      };
+      // Huella del contenido enviado: si cambia el grupo en Nexus, cambia la huella y se marca como pendiente
+      const pmsHash = (obj) => {
+        const str = JSON.stringify(obj);
+        let h1 = 0x811c9dc5, h2 = 0x01000193;
+        for (let i = 0; i < str.length; i++) {
+          const c = str.charCodeAt(i);
+          h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+          h2 = Math.imul(h2 ^ c, 2246822519) >>> 0;
+        }
+        return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
+      };
+      const buildPmsPayload = (g) => {
+        const { lines, generic } = buildPmsLinesForGroup(g);
+        const rec = g.records?.[0] || {};
+        const estado = String(g.status || rec['Com_Estado_Interno'] || rec['Estado'] || '').toUpperCase();
+        const payload = {
+          budgetId: String(g.id || rec['Reserva'] || ''), hotel: g.hotel || rec['Hotel_Asignado'] || rec['Hotel'] || '',
+          name: g.name || rec['Nombre del Grupo'] || '', agency: g.agency || rec['Empresa/Agencia'] || '', board: rec['Régimen'] || '',
+          status: /ANUL|CANCEL/.test(estado) ? 'cancelado' : /CONFIRM/.test(estado) ? 'confirmado' : 'tentativo',
+          contact: { name: rec.Com_Nombre_Contacto || '', email: rec.Com_Email_Contacto || '', phone: rec.Com_Telefono_Contacto || '' },
+          lines
+        };
+        return { payload, generic, hash: pmsHash(payload) };
+      };
+      // Estado de lo que tiene el PMS: { state: 'off'|'loading'|'ok'|'error', budgets, checkedAt }
+      const [pmsInfo, setPmsInfo] = useState(() => ({ state: 'off', budgets: {} }));
+      const loadPmsStatus = async () => {
+        const cfg = getPmsConfig(false);
+        if (!cfg) { setPmsInfo({ state: 'off', budgets: {} }); return null; }
+        setPmsInfo(prev => ({ ...prev, state: prev.state === 'ok' ? 'ok' : 'loading' }));
+        try {
+          const response = await fetch(cfg.url + '/api/nexus/budgets', { headers: { Authorization: 'Bearer ' + cfg.token } });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.error || ('Error ' + response.status));
+          const info = { state: 'ok', budgets: data.budgets || {}, checkedAt: new Date() };
+          setPmsInfo(info);
+          return info;
+        } catch (error) {
+          setPmsInfo({ state: 'error', budgets: {}, error: error instanceof TypeError ? 'No se puede conectar con el PMS' : error.message });
+          return null;
+        }
+      };
+      useEffect(() => {
+        loadPmsStatus();
+        const timer = setInterval(loadPmsStatus, 60000);
+        const onFocus = () => loadPmsStatus();
+        window.addEventListener('focus', onFocus);
+        return () => { clearInterval(timer); window.removeEventListener('focus', onFocus); };
+      }, []);
+      // Estado de un grupo respecto al PMS
+      const pmsGroupState = (g) => {
         const today = toInputDate(new Date());
-        const candidates = (groupedData || []).filter(g => {
-          const out = toInputDate(g.departure || g.records?.[0]?.['Salida']);
-          return out && out >= today && !/ANUL|CANCEL/i.test(String(g.status || ''));
+        const out = toInputDate(g.departure || g.records?.[0]?.['Salida']);
+        const built = buildPmsPayload(g);
+        const remote = pmsInfo.budgets[built.payload.budgetId];
+        const cancelled = built.payload.status === 'cancelado';
+        if (!out || out < today) return { key: 'past', built };
+        if (!built.payload.lines.length) return { key: 'nodata', built };
+        if (cancelled && !remote) return { key: 'na', built };
+        if (pmsInfo.state === 'off') return { key: 'off', built };
+        if (pmsInfo.state === 'error') return { key: 'error', built };
+        if (pmsInfo.state !== 'ok') return { key: 'loading', built };
+        if (!remote) return { key: 'new', built };
+        if (remote.hash !== built.hash) return { key: 'changed', built, remote };
+        return { key: 'synced', built, remote };
+      };
+      const pmsDate = (s) => {
+        const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(s || ''));
+        return m ? `${m[3]}/${m[2]} ${m[4]}:${m[5]}` : '';
+      };
+      const postToPms = async (cfg, built) => {
+        const response = await fetch(cfg.url + '/api/nexus/sync', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cfg.token },
+          body: JSON.stringify({ ...built.payload, hash: built.hash })
         });
-        const prepared = candidates.map(g => ({ g, ...buildPmsLinesForGroup(g) }));
-        const sendable = prepared.filter(x => x.lines.length);
-        const skipped = prepared.filter(x => !x.lines.length);
-        if (!sendable.length) { alert('No hay grupos del listado actual (con salida desde hoy) que tengan habitaciones y fechas para enviar.'); return; }
-        const genericCount = sendable.filter(x => x.generic).length;
-        if (!window.confirm(`Enviar al PMS (${cfg.url})\n\nSe enviarán ${sendable.length} grupos del listado actual (salida desde hoy, sin anulados).`
+        const data = await response.json().catch(() => ({}));
+        if (response.status === 401) { localStorage.removeItem(PMS_TEST_KEY); throw Object.assign(new Error('El token no es válido. Vuelve a pulsar el botón e introdúcelo de nuevo.'), { stop: true }); }
+        if (!response.ok) throw new Error(data.error || ('Error ' + response.status));
+        return data;
+      };
+      const PMS_OFFLINE_MSG = 'Comprueba que el PMS (Nexo Hotel) está abierto en este PC y que el navegador permite el acceso a la red local (candado junto a la dirección → Configuración del sitio → Acceso a la red local: Permitir).';
+      const [pmsSendingId, setPmsSendingId] = useState(() => null);
+      // Envío de un solo grupo (botón de la columna PMS)
+      const sendGroupToPms = async (g) => {
+        if (pmsSending || pmsSendingId) return;
+        const cfg = getPmsConfig(true);
+        if (!cfg) return;
+        const built = buildPmsPayload(g);
+        if (!built.payload.lines.length) { alert('Este grupo no tiene habitaciones con fechas para enviar al PMS.'); return; }
+        const resumen = built.payload.lines.map(l => `· ${l.rooms} × ${l.type} (${l.board}) ${l.arrival} → ${l.departure} a ${l.rate} €`).join('\n');
+        if (!window.confirm(`Enviar al PMS: ${built.payload.name}\n\n${resumen}`
+          + (built.generic ? '\n\nNo tiene rooming: se envía como habitaciones Dobles con el importe repartido por noche.' : '')
+          + '\n\nSe crea o actualiza el bloqueo y las reservas del grupo. ¿Continuar?')) return;
+        setPmsSendingId(built.payload.budgetId);
+        try {
+          const data = await postToPms(cfg, built);
+          const avisos = (data.warnings || []).length ? '\n\nAvisos:\n' + data.warnings.map(w => '· ' + w).join('\n') : '';
+          if (avisos) alert(`PMS actualizado (${data.hotel})${avisos}`);
+        } catch (error) {
+          alert('No se pudo enviar al PMS.\n\n' + (error instanceof TypeError ? PMS_OFFLINE_MSG : error.message));
+        } finally {
+          setPmsSendingId(null);
+          loadPmsStatus();
+        }
+      };
+      // Envío de todos los grupos con cambios pendientes (botón de la barra)
+      const sendAllToPmsTest = async () => {
+        if (pmsSending || pmsSendingId) return;
+        const cfg = getPmsConfig(true);
+        if (!cfg) return;
+        const info = await loadPmsStatus();
+        if (!info) { alert('No se pudo enviar al PMS.\n\n' + PMS_OFFLINE_MSG); return; }
+        const today = toInputDate(new Date());
+        const prepared = (groupedData || []).map(g => ({ g, ...buildPmsPayload(g) })).filter(x => {
+          const out = toInputDate(x.g.departure || x.g.records?.[0]?.['Salida']);
+          const remote = info.budgets[x.payload.budgetId];
+          if (!out || out < today || !x.payload.lines.length) return false;
+          if (x.payload.status === 'cancelado' && !remote) return false;
+          return !remote || remote.hash !== x.hash;
+        });
+        if (!prepared.length) { alert('El PMS está al día: no hay grupos del listado actual con cambios sin enviar.'); return; }
+        const nuevos = prepared.filter(x => !info.budgets[x.payload.budgetId]).length;
+        const genericCount = prepared.filter(x => x.generic).length;
+        if (!window.confirm(`Enviar al PMS (${cfg.url})\n\n${prepared.length} grupos pendientes: ${nuevos} sin enviar y ${prepared.length - nuevos} con cambios.`
           + (genericCount ? `\n${genericCount} no tienen rooming: se envían como habitaciones Dobles con el importe repartido por noche.` : '')
-          + (skipped.length ? `\n${skipped.length} sin habitaciones o fechas: no se envían.` : '')
           + `\n\nSe crea o actualiza el bloqueo y las reservas de cada grupo. ¿Continuar?`)) return;
         setPmsSending(true);
         const ok = [], failed = [], warnings = [];
         try {
-          for (const { g, lines } of sendable) {
-            const rec = g.records?.[0] || {};
-            const estado = String(g.status || rec['Estado'] || '').toUpperCase();
-            const payload = {
-              budgetId: String(g.id || rec['Reserva'] || ''), hotel: g.hotel || rec['Hotel_Asignado'] || rec['Hotel'] || '',
-              name: g.name || rec['Nombre del Grupo'] || '', agency: g.agency || rec['Empresa/Agencia'] || '', board: rec['Régimen'] || '',
-              status: /ANUL|CANCEL/.test(estado) ? 'cancelado' : /CONFIRM/.test(estado) ? 'confirmado' : 'tentativo',
-              contact: { name: rec.Com_Nombre_Contacto || '', email: rec.Com_Email_Contacto || '', phone: rec.Com_Telefono_Contacto || '' },
-              lines
-            };
+          for (const built of prepared) {
             try {
-              const response = await fetch(cfg.url + '/api/nexus/sync', {
-                method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cfg.token }, body: JSON.stringify(payload)
-              });
-              const data = await response.json().catch(() => ({}));
-              if (response.status === 401) { localStorage.removeItem(PMS_TEST_KEY); throw Object.assign(new Error('El token no es válido. Vuelve a pulsar el botón e introdúcelo de nuevo.'), { stop: true }); }
-              if (!response.ok) throw new Error(data.error || ('Error ' + response.status));
-              ok.push(payload.name);
-              (data.warnings || []).forEach(w => warnings.push(`${payload.name}: ${w}`));
+              const data = await postToPms(cfg, built);
+              ok.push(built.payload.name);
+              (data.warnings || []).forEach(w => warnings.push(`${built.payload.name}: ${w}`));
             } catch (error) {
               if (error.stop || error instanceof TypeError) throw error;
-              failed.push(`${payload.name}: ${error.message}`);
+              failed.push(`${built.payload.name}: ${error.message}`);
             }
           }
-          alert(`PMS actualizado\n\nEnviados: ${ok.length} de ${sendable.length}`
+          alert(`PMS actualizado\n\nEnviados: ${ok.length} de ${prepared.length}`
             + (failed.length ? `\n\nCon error:\n${failed.slice(0, 15).map(x => '· ' + x).join('\n')}` : '')
             + (warnings.length ? `\n\nAvisos:\n${warnings.slice(0, 15).map(x => '· ' + x).join('\n')}${warnings.length > 15 ? `\n… y ${warnings.length - 15} más` : ''}` : ''));
         } catch (error) {
-          alert(`No se pudo enviar al PMS (enviados ${ok.length} antes del fallo).\n\n` + (error instanceof TypeError
-            ? 'Comprueba que el PMS (Nexo Hotel) está abierto en este PC y que se ha reiniciado con reiniciar.bat y que el navegador permite el acceso a la red local.'
-            : error.message));
+          alert(`No se pudo enviar al PMS (enviados ${ok.length} antes del fallo).\n\n` + (error instanceof TypeError ? PMS_OFFLINE_MSG : error.message));
         } finally {
           setPmsSending(false);
+          loadPmsStatus();
         }
       };
+      const pmsPendingCount = useMemo(() => {
+        if (pmsInfo.state !== 'ok') return 0;
+        return (groupedData || []).filter(g => { const k = pmsGroupState(g).key; return k === 'new' || k === 'changed'; }).length;
+      }, [groupedData, pmsInfo]);
 
       const dailyHotelOptions = useMemo(() => {
         return Array.from(new Set(
@@ -17099,10 +17202,16 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                     onClick={sendAllToPmsTest}
                     disabled={pmsSending}
                     className="flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-300 rounded-lg px-2.5 h-8 text-[10px] font-bold transition-all shadow-sm disabled:opacity-50"
-                    title="Envía los grupos del listado actual (salida desde hoy) al PMS (Nexo Hotel)"
+                    title={pmsInfo.state === 'ok' ? (pmsPendingCount ? `${pmsPendingCount} grupos con cambios sin enviar al PMS (Nexo Hotel). Pulsa para enviarlos.` : 'El PMS (Nexo Hotel) está al día con el listado actual') : pmsInfo.state === 'error' ? `PMS: ${pmsInfo.error}` : 'Envía al PMS (Nexo Hotel) los grupos del listado actual que tengan cambios'}
                   >
                     <i className={`fas ${pmsSending ? 'fa-spinner fa-spin' : 'fa-plug'}`}></i>
                     <span>{pmsSending ? 'Enviando…' : 'Enviar al PMS'}</span>
+                    {!pmsSending && pmsInfo.state === 'ok' && (
+                      <span className={`ml-0.5 px-1.5 rounded-full text-[9px] font-black ${pmsPendingCount ? 'bg-orange-500 text-white' : 'bg-emerald-100 text-emerald-700'}`}>
+                        {pmsPendingCount ? pmsPendingCount : '✓'}
+                      </span>
+                    )}
+                    {!pmsSending && pmsInfo.state === 'error' && <span className="ml-0.5 px-1.5 rounded-full text-[9px] font-black bg-slate-200 text-slate-500">sin conexión</span>}
                   </button>
 
                   <button
@@ -19748,6 +19857,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                           <th className="px-3 py-3 font-black text-right">Importe</th>
                           <th className="px-3 py-3 font-black text-center">Estado</th>
                           <th className="px-3 py-3 font-black text-center">Revisión</th>
+                          <th className="px-3 py-3 font-black text-center">PMS</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -20404,12 +20514,42 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                   </span>
                                 )}
                               </td>
+
+                              {/* PMS (Nexo Hotel): estado de sincronización y envío del grupo */}
+                              <td className="px-3 py-2 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                                {(() => {
+                                  const ps = pmsGroupState(group);
+                                  const busy = pmsSendingId === ps.built.payload.budgetId;
+                                  if (ps.key === 'past' || ps.key === 'na') return <span className="text-slate-300 text-xs font-bold">-</span>;
+                                  if (ps.key === 'nodata') return <span className="text-[10px] font-bold text-slate-400" title="Sin habitaciones o fechas: no se puede enviar al PMS">Sin datos</span>;
+                                  const look = {
+                                    synced: ['bg-emerald-50 text-emerald-700 border-emerald-200', `En PMS ✓`, `Sincronizado con el PMS el ${pmsDate(ps.remote?.syncedAt)} · ${ps.remote?.reservations ?? 0} reservas. Pulsa para reenviarlo.`],
+                                    changed: ['bg-orange-50 text-orange-700 border-orange-300', 'Cambios · Enviar', `El grupo ha cambiado en Nexus desde el último envío (${pmsDate(ps.remote?.syncedAt)}). Pulsa para actualizar el PMS.`],
+                                    new: ['bg-amber-50 text-amber-700 border-amber-300', 'No enviado · Enviar', 'Este grupo todavía no está en el PMS. Pulsa para enviarlo.'],
+                                    off: ['bg-slate-50 text-slate-500 border-slate-200', 'Conectar PMS', 'Pulsa para indicar la dirección y el token del PMS y enviar el grupo.'],
+                                    error: ['bg-slate-50 text-slate-400 border-slate-200', 'PMS sin conexión', `${pmsInfo.error || 'No se puede conectar con el PMS'}. Pulsa para intentar enviarlo.`],
+                                    loading: ['bg-slate-50 text-slate-400 border-slate-200', 'Comprobando…', 'Comprobando el estado en el PMS'],
+                                  }[ps.key];
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => { e.stopPropagation(); sendGroupToPms(group); }}
+                                      disabled={busy || pmsSending}
+                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold border shadow-2xs hover:brightness-95 disabled:opacity-60 ${look[0]}`}
+                                      title={look[2]}
+                                    >
+                                      <i className={`fas ${busy ? 'fa-spinner fa-spin' : ps.key === 'synced' ? 'fa-check' : 'fa-plug'} text-[9px]`}></i>
+                                      <span>{busy ? 'Enviando…' : look[1]}</span>
+                                    </button>
+                                  );
+                                })()}
+                              </td>
                             </tr>
                           );
                         })}
                         {groupedData.length === 0 && (
                           <tr>
-                            <td colSpan="9" className="px-6 py-12 text-center text-slate-400 text-sm font-medium">
+                            <td colSpan="10" className="px-6 py-12 text-center text-slate-400 text-sm font-medium">
                               No hay grupos que coincidan con los filtros.
                             </td>
                           </tr>
@@ -29375,7 +29515,7 @@ const base =
 
                                   ...tempClientData,
 
-                                  Email: e.target.value,
+                                  Email: window.nxEmailInput(e.target.value),
 
                                 })
 
@@ -29397,7 +29537,11 @@ const base =
 
                             <input
 
-                              type="text"
+                              type="tel"
+
+                              inputMode="tel"
+
+                              maxLength={25}
 
                               className="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl px-4 text-sm font-bold text-slate-700 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all shadow-sm"
 
@@ -29409,7 +29553,7 @@ const base =
 
                                   ...tempClientData,
 
-                                  Telefono: e.target.value,
+                                  Telefono: window.nxPhoneInput(e.target.value),
 
                                 })
 
@@ -30061,7 +30205,7 @@ const base =
 
                               ...aiReviewData,
 
-                              Email: e.target.value,
+                              Email: window.nxEmailInput(e.target.value),
 
                             })
 
@@ -31252,7 +31396,7 @@ const base =
                               type="tel"
                               placeholder="Teléfono móvil (ej. 600000000)"
                               value={payGoldMobile}
-                              onChange={(e) => setPayGoldMobile(e.target.value)}
+                              onChange={(e) => setPayGoldMobile(window.nxPhoneInput(e.target.value))}
                               className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 focus:ring-2 focus:ring-amber-500 outline-none"
                             />
                           )}
@@ -31271,7 +31415,7 @@ const base =
                               type="email"
                               placeholder="Email del cliente (ej. reservas@agencia.com)"
                               value={payGoldEmail}
-                              onChange={(e) => setPayGoldEmail(e.target.value)}
+                              onChange={(e) => setPayGoldEmail(window.nxEmailInput(e.target.value))}
                               className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs text-slate-800 focus:ring-2 focus:ring-amber-500 outline-none"
                             />
                           )}

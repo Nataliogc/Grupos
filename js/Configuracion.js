@@ -1284,18 +1284,21 @@ var App = function App() {
     className: "block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 ml-1"
   }, "Email"), /*#__PURE__*/React.createElement("input", {
     type: "email",
+    inputMode: "email",
     value: config[activeHotel].email,
     onChange: function onChange(e) {
-      return handleChange(activeHotel, 'email', e.target.value);
+      return handleChange(activeHotel, 'email', window.nxEmailInput(e.target.value));
     },
     className: "w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-700 font-semibold focus:border-[#2d5a43] outline-none transition-all"
   })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
     className: "block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 ml-1"
   }, "Tel\xE9fono"), /*#__PURE__*/React.createElement("input", {
-    type: "text",
+    type: "tel",
+    inputMode: "tel",
+    maxLength: 25,
     value: config[activeHotel].tel,
     onChange: function onChange(e) {
-      return handleChange(activeHotel, 'tel', e.target.value);
+      return handleChange(activeHotel, 'tel', window.nxPhoneInput(e.target.value));
     },
     className: "w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-700 font-semibold focus:border-[#2d5a43] outline-none transition-all"
   }))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {

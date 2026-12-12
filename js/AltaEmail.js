@@ -1596,20 +1596,25 @@ var App = function App() {
   }, /*#__PURE__*/React.createElement("label", {
     className: "text-[9px] font-black text-slate-500 uppercase tracking-wider mb-1 block"
   }, "Email"), /*#__PURE__*/React.createElement("input", {
-    className: "w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-bold",
+    type: "email",
+    inputMode: "email",
+    className: "w-full bg-white border ".concat((extractedData["Com_Email_Contacto"] || "").trim() && !window.nxIsValidEmail(extractedData["Com_Email_Contacto"]) ? "border-rose-400" : "border-slate-200", " rounded-lg px-2.5 py-1.5 text-xs font-bold"),
     value: extractedData["Com_Email_Contacto"] || "",
     onChange: function onChange(e) {
-      return updateField("Com_Email_Contacto", e.target.value);
+      return updateField("Com_Email_Contacto", window.nxEmailInput(e.target.value));
     }
   })), /*#__PURE__*/React.createElement("div", {
     className: "w-40"
   }, /*#__PURE__*/React.createElement("label", {
     className: "text-[9px] font-black text-slate-500 uppercase tracking-wider mb-1 block"
   }, "Tel\xE9fono"), /*#__PURE__*/React.createElement("input", {
+    type: "tel",
+    inputMode: "tel",
+    maxLength: 25,
     className: "w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-bold",
     value: extractedData["Com_Telefono_Contacto"] || "",
     onChange: function onChange(e) {
-      return updateField("Com_Telefono_Contacto", e.target.value);
+      return updateField("Com_Telefono_Contacto", window.nxPhoneInput(e.target.value));
     }
   })))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("p", {
     className: "text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2 flex items-center gap-2"
