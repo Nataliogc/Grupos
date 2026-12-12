@@ -12,8 +12,8 @@
 
     
     // ─── Versión Única Global de Nexus Groups ───────────────────────────────
-    var NEXUS_GLOBAL_VERSION = (window.NEXUS_SYSTEM_INFO && window.NEXUS_SYSTEM_INFO.version) || window.NEXUS_VERSION || "V2.5.212";
-    var NEXUS_GLOBAL_DATE = (window.NEXUS_SYSTEM_INFO && window.NEXUS_SYSTEM_INFO.buildDate) || "10/12/2026 14:56";
+    var NEXUS_GLOBAL_VERSION = (window.NEXUS_SYSTEM_INFO && window.NEXUS_SYSTEM_INFO.version) || window.NEXUS_VERSION || "V2.5.213";
+    var NEXUS_GLOBAL_DATE = (window.NEXUS_SYSTEM_INFO && window.NEXUS_SYSTEM_INFO.buildDate) || "12/12/2026 10:51";
     window.NEXUS_VERSION = NEXUS_GLOBAL_VERSION;
 
 
@@ -359,6 +359,7 @@
             ['Admin.html#inicio','Inicio','house','indigo'], ['Gestion-de-Grupos.html','Grupos','users','green'], ['Calendario.html','Calendario','calendar','blue'],
             ['Peticiones.html','Peticiones','inbox','amber'], ['Presupuestos.html','Presupuestos','clipboard-list','blue'], ['Depositos.html','Depósitos','wallet','green'],
             ['Proformas.html','Proformas','file-text','green'], ['AltaEmail.html','Alta por email','mail','amber'], ['Objetivos-Grupos.html','Objetivos','target','indigo'],
+            ['Incentivos.html','Incentivos por volumen','trending-up','green'],
             ['https://nataliogc.github.io/menus-eventos/admin.html','Menús Eventos','utensils','rose'],
             ['https://nataliogc.github.io/Menus-Turisticos/','Menús Turísticos','map','rose'],
             ['https://nataliogc.github.io/menus-cocteles/','Menús Cócteles','martini','rose'],
@@ -403,8 +404,8 @@
                                 <h1 class="text-xs sm:text-sm font-black text-slate-800 leading-none font-outfit whitespace-nowrap">
                                     Nexus <span class="text-emerald-600">Groups</span>
                                 </h1>
-                                <span class="px-1.5 py-0.5 bg-slate-900 text-white rounded text-[8.5px] font-black uppercase tracking-wider shadow-2xs select-none" title="Versión Nexus Groups: V2.5.212 (10/12/2026 14:56)">
-                                    V2.5.212
+                                <span class="px-1.5 py-0.5 bg-slate-900 text-white rounded text-[8.5px] font-black uppercase tracking-wider shadow-2xs select-none" title="Versión Nexus Groups: V2.5.213 (12/12/2026 10:51)">
+                                    V2.5.213
                                 </span>
                             </div>
                             <div id="nexus-header-import-badge" class="flex items-center gap-1.5 whitespace-nowrap mt-0.5"></div>

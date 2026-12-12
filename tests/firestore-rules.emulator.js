@@ -461,3 +461,31 @@ test('Editor autorizado guarda un tramo manual y la ficha económica del hotel',
   assert.equal((await fsPatch(doc, {...payment, RoomingList_JSON:'[]', 'Pax.':'18', 'Importe(*)':'705.60'}, editor.idToken)).status, 200);
   assert.equal((await fsPatch(doc, {...payment, Com_Pagado:'706.00', PayGold_UltimaAutorizacion:'fake'}, editor.idToken)).status, 403);
 });
+
+test('Incentivos: restringe el acceso por hotel, la aprobación y la liquidación', async () => {
+  const commercial = users.commercialCumbria;
+  const direction = users.directionAll;
+  const collection = 'incentive_scopes/cumbria/agreements';
+  const path = collection + '/pilot';
+  const draft = { agency: 'Piloto', scope: 'cumbria', year: 2027, base: 'iva', method: 'saldo',
+    cutoff: '2027-12-31', status: 'draft', rows: [], updatedBy: commercial.uid,
+    tariffs: [{ code: 'AD', label: 'Doble AD' }], tiers: [{ nights: 150, rate: 1 }] };
+
+  assert.equal((await fsCreate(collection, 'pilot', draft, commercial.idToken)).status, 200);
+  assert.equal((await fsGet(path, users.receptionGuadiana.idToken)).status, 403);
+  assert.equal((await fsCreate('incentive_scopes/ambos/agreements', 'pilot',
+    { ...draft, scope: 'ambos' }, commercial.idToken)).status, 403);
+  assert.equal((await fsPatch(path, { status: 'active', updatedBy: commercial.uid }, commercial.idToken)).status, 403);
+  assert.equal((await fsPatch(path, { status: 'active', updatedBy: direction.uid }, direction.idToken)).status, 200);
+  assert.equal((await fsPatch(path, { rows: [{ hotel: 'cumbria' }], updatedBy: commercial.uid }, commercial.idToken)).status, 200);
+  const close = { status: 'closed', closure: { uid: direction.uid, totals: { incentive: 11910 } },
+    movements: [], remainingCents: 11910, updatedBy: direction.uid };
+  assert.equal((await fsPatch(path, close, commercial.idToken)).status, 403);
+  assert.equal((await fsPatch(path, close, direction.idToken)).status, 200);
+  assert.equal((await fsPatch(path, { rows: [], updatedBy: direction.uid }, direction.idToken)).status, 403);
+  const movement = { reference: 'Reserva 1', cents: 10000, uid: direction.uid };
+  const apply = { movements: [movement], remainingCents: 1910, updatedBy: direction.uid };
+  assert.equal((await fsPatch(path, { ...apply, remainingCents: 9999 }, direction.idToken)).status, 403);
+  assert.equal((await fsPatch(path, apply, direction.idToken)).status, 200);
+  assert.equal((await fsPatch(path, apply, direction.idToken)).status, 403);
+});

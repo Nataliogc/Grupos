@@ -64,6 +64,70 @@ service cloud.firestore {
       return h != '' ? hasHotel(h) : permitted(['admin']);
     }
 
+    match /incentive_scopes/{scope}/agreements/{agreementId} {
+      function canAccessScope() {
+        return scope == 'ambos' ? hasAllHotels()
+          : scope in ['guadiana', 'cumbria'] && hasHotel(scope);
+      }
+      function commercialEditor() {
+        return permitted(['admin', 'direction', 'commercial']);
+      }
+      function settlementEditor() {
+        return permitted(['admin', 'direction', 'administration']);
+      }
+      function changesOnly(fields) {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields.concat(['updatedBy']));
+      }
+      function validConditions(data) {
+        return data.scope == scope
+          && data.agency is string && data.agency.size() > 0 && data.agency.size() <= 120
+          && data.year is int && data.year >= 2027 && data.year <= 2099
+          && data.base in ['iva', 'neta'] && data.method in ['saldo', 'abono']
+          && data.cutoff is string && data.cutoff.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && data.tariffs is list && data.tariffs.size() > 0 && data.tariffs.size() <= 100
+          && data.tiers is list && data.tiers.size() > 0 && data.tiers.size() <= 30;
+      }
+      function validMovement() {
+        let before = resource.data;
+        let after = request.resource.data;
+        let movement = after.movements[before.movements.size()];
+        return after.movements is list
+          && after.movements == before.movements.concat([movement])
+          && movement.uid == request.auth.uid
+          && movement.reference is string && movement.reference.size() > 0 && movement.reference.size() <= 120
+          && movement.cents is int && movement.cents > 0
+          && after.remainingCents == before.remainingCents - movement.cents
+          && after.remainingCents >= 0;
+      }
+      allow read: if permitted(['admin', 'direction', 'commercial', 'administration']) && canAccessScope();
+      allow create: if commercialEditor() && canAccessScope()
+        && request.resource.data.keys().hasOnly(['agency', 'year', 'scope', 'base', 'method', 'cutoff',
+          'tariffs', 'tiers', 'rows', 'status', 'updatedBy'])
+        && validConditions(request.resource.data)
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.status == 'draft' && request.resource.data.rows == [];
+      allow update: if permitted(['admin', 'direction', 'commercial', 'administration']) && canAccessScope()
+        && request.resource.data.updatedBy == request.auth.uid
+        && (
+          (resource.data.status == 'draft' && request.resource.data.status == 'draft'
+            && commercialEditor() && validConditions(request.resource.data)
+            && changesOnly(['agency', 'year', 'base', 'method', 'cutoff', 'tariffs', 'tiers']))
+          || (resource.data.status == 'draft' && request.resource.data.status == 'active'
+            && managesAccounts() && changesOnly(['status']))
+          || (resource.data.status == 'active' && request.resource.data.status == 'active'
+            && commercialEditor() && changesOnly(['rows']) && request.resource.data.rows is list)
+          || (resource.data.status == 'active' && request.resource.data.status == 'closed'
+            && settlementEditor() && changesOnly(['status', 'closure', 'movements', 'remainingCents'])
+            && request.resource.data.closure.uid == request.auth.uid
+            && request.resource.data.closure.totals.incentive is int
+            && request.resource.data.closure.totals.incentive >= 0
+            && request.resource.data.remainingCents == request.resource.data.closure.totals.incentive
+            && request.resource.data.movements == [])
+          || (resource.data.status == 'closed' && settlementEditor()
+            && changesOnly(['movements', 'remainingCents']) && validMovement())
+        );
+    }
+
     match /access_members/{uid} {
       allow get: if identified() && request.auth.uid == uid;
       allow list, write: if false;
