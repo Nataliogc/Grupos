@@ -302,6 +302,7 @@
         dateISO,
         boardCode,
         hotelDayPrice: priceInfo.price,
+        hotelBoardPrice: priceInfo.price > 0 ? Math.round((priceInfo.price + suppPerPerson * 2) * 100) / 100 : 0,
         hotelPriceInfo: priceInfo,
         discountPercent: discount,
         officialDoble: offDoble,
@@ -1595,6 +1596,25 @@
       })) : plan;
     };
 
+    // Plan de pagos con los plazos del acuerdo comercial (porcentaje y días antes de la llegada)
+    const buildAgreementPaymentPlan = (scope, agreementPlan) => {
+      const totalCents = Math.round(scope.total * 100);
+      const id = Date.now();
+      let used = 0;
+      return agreementPlan.map((term, i) => {
+        const last = i === agreementPlan.length - 1;
+        const amountCents = last ? totalCents - used : Math.round(totalCents * Number(term.percent) / 100);
+        used += amountCents;
+        return {
+          id: scope.key ? `${scope.key}:${id}:${i}` : id + i, ...(scope.key ? { stayId: scope.key } : {}),
+          label: i === 0 ? "Anticipo / depósito para confirmar la reserva" : last ? "Resto pendiente" : `Plazo ${i + 1}`,
+          percent: Number(term.percent), amount: (amountCents / 100).toFixed(2),
+          date: getPaymentLimitDate(scope.data, Number(term.days)), status: "Pendiente",
+          releaseDays: Number(term.days), observations: "Según acuerdo comercial", manual: false, dateMode: "automatic"
+        };
+      });
+    };
+
     const paymentPlanForScope = (group, scope) => {
       if (!scope.key) return paymentPlanForForm(group, scope.total);
       const saved = resolvePaymentDates(group.PaymentPlan_JSON, scope.data);
@@ -1747,6 +1767,7 @@
       const [seriesDatesOpen, setSeriesDatesOpen] = useState(false);
       const [clausesOpen, setClausesOpen] = useState(false);
       const [agreementApplied, setAgreementApplied] = useState('');
+      const [commissionOpen, setCommissionOpen] = useState(false);
       // Formulario de localizadores PMS al confirmar una serie: un grupo por fecha
       const [seriesConfirm, setSeriesConfirm] = useState(null);
       const askSeriesReservationIds = (budget) => new Promise(resolve => {
@@ -2926,10 +2947,13 @@
 
         const normalizedFormData = normalizeGroupData(formData);
         // Forma de pago y cancelación del acuerdo de incentivos pasan al presupuesto
-        if (quoteAgreement && quoteAgreement.status === 'active' && (quoteAgreement.paymentTerms || quoteAgreement.cancellationTerms)) {
+        if (quoteAgreement && quoteAgreement.status === 'active' &&
+            (quoteAgreement.paymentMethod || quoteAgreement.paymentPlan?.length || quoteAgreement.cancellationTiers?.length || quoteAgreement.gratuityUnit)) {
           normalizedFormData.agreementTerms = {
             agreementId: quoteAgreement.id, agency: quoteAgreement.agency, year: quoteAgreement.year,
-            payment: quoteAgreement.paymentTerms || '', cancellation: quoteAgreement.cancellationTerms || ''
+            paymentMethod: quoteAgreement.paymentMethod || '', paymentPlan: quoteAgreement.paymentPlan || [],
+            cancellationTiers: quoteAgreement.cancellationTiers || [],
+            gratuityUnit: quoteAgreement.gratuityUnit || '', gratuityEvery: quoteAgreement.gratuityEvery || 0, gratuityMax: quoteAgreement.gratuityMax || 0
           };
         }
         if (!normalizedFormData.Com_Comercial || String(normalizedFormData.Com_Comercial).trim() === '') {
@@ -4315,8 +4339,9 @@ ${emailContent}`;
               </div>
             )}
 
-            {/* Header Alta/Edición */}
-            <div className="sticky top-[50px] z-40 print:static flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white/95 backdrop-blur px-5 py-3 rounded-2xl shadow-sm border border-slate-200/80">
+            {/* Cabecera fija: datos del grupo, resumen y secciones */}
+            <div className="sticky top-[50px] z-40 print:static space-y-2 bg-slate-50/95 backdrop-blur pb-2 -mx-1 px-1">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white px-5 py-3 rounded-2xl shadow-sm border border-slate-200/80">
               <div className="flex items-center gap-4">
                 <button onClick={() => setCurrentView('dashboard')} className="w-10 h-10 flex items-center justify-center bg-slate-50 rounded-xl text-slate-400 hover:text-slate-800 transition-all border border-slate-100 flex-shrink-0">
                   <i className="fas fa-arrow-left"></i>
@@ -4384,7 +4409,68 @@ ${emailContent}`;
               </div>
             </div>
 
-            <nav aria-label="Secciones de la ficha" className="print:hidden -mt-1 flex flex-wrap gap-1">
+            {(() => {
+                const dates = getCurrentStayDates(formData);
+                const roomsList = getRoomTypesForHotel(formData.Hotel_Asignado);
+                const rooms = formData.isMultiSegment
+                  ? (formData.segments || []).reduce((sum, seg) => sum + (Number(seg.rooms) || 0), 0)
+                  : roomsList.reduce((sum, type) => sum + (Number(formData.roomCounts?.[type]) || 0), 0);
+                const pax = formData.isMultiSegment
+                  ? (formData.segments || []).reduce((sum, seg) => sum + (Number(seg.pax) || 0), 0)
+                  : (Number(formData["Pax."]) || roomsList.reduce((sum, type) => sum + (Number(formData.roomCounts?.[type]) || 0) * (PAX_PER_ROOM[type] || 2), 0));
+                let total = 0;
+                try { total = calculateTotal(formData) || 0; } catch (e) { total = 0; }
+                const commission = Number(formData.agencyCommissionPercent) || 0;
+                const checks = [
+                  ['Cliente', !!(formData["Nombre del Grupo"] && formData["Empresa/Agencia"])],
+                  ['Fechas', dates.length > 0],
+                  ['Habitaciones', formData.isRatesOnly || rooms > 0],
+                  ['Tarifas', total > 0 || !!formData.isRatesOnly],
+                  ['Condiciones de pago', !!formData.Es_Credito || (Array.isArray(formData.PaymentPlan_JSON) ? formData.PaymentPlan_JSON.length > 0 : !!formData.PaymentPlan_JSON && formData.PaymentPlan_JSON !== '[]')]
+                ];
+                // Régimen: el elegido en cada noche (por defecto HD, como muestra el selector diario)
+                const boardCodes = Array.from(new Set(dates.map(d => {
+                  const code = String(formData.dailyConfig?.[d]?.board || formData['Régimen'] || 'HD').split(' ')[0].toUpperCase();
+                  return code === 'AD' ? 'HD' : code === 'SA' ? 'HA' : code;
+                }).filter(Boolean)));
+                // Pernoctaciones (personas × noches) y habitaciones-noche
+                const stays = formData.isMultiSegment ? (formData.segments || []).filter(seg => seg.in && seg.out && calcStayDays(seg.in, seg.out)) : [];
+                const paxNights = formData.isMultiSegment
+                  ? stays.reduce((sum, seg) => sum + (Number(seg.pax) || 0) * calcStayDays(seg.in, seg.out), 0)
+                  : pax * dates.length;
+                const roomNights = formData.isMultiSegment
+                  ? stays.reduce((sum, seg) => sum + (Number(seg.rooms) || 0) * calcStayDays(seg.in, seg.out), 0)
+                  : rooms * dates.length;
+                const item = (label, value) => (
+                  <div className="min-w-0">
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400">{label}</div>
+                    <div className="text-[13px] font-semibold text-white truncate">{value}</div>
+                  </div>
+                );
+                return (
+                  <div className="print:hidden flex flex-wrap items-center gap-x-7 gap-y-2 rounded-2xl bg-slate-900 px-5 py-2.5 text-slate-200 shadow-lg shadow-slate-900/10">
+                    <div>
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{formData.isRatesOnly ? 'Cotización solo tarifas' : 'Total estimado'}</div>
+                      <div className="text-xl font-extrabold tracking-tight text-white tabular-nums">{formData.isRatesOnly ? '—' : `${formatNum(total)} €`}</div>
+                    </div>
+                    {item('Hotel', formData.Hotel_Asignado || '—')}
+                    {formData.isMultiSegment
+                      ? item('Estancias', stays.length ? `${stays.length} ${stays.length === 1 ? 'estancia' : 'estancias'} · ${dates.length} ${dates.length === 1 ? 'noche' : 'noches'}` : '—')
+                      : item('Estancia', dates.length ? `${formatDate(dates[0])} · ${dates.length} ${dates.length === 1 ? 'noche' : 'noches'}` : '—')}
+                    {item('Pernoctaciones', formData.isRatesOnly || !paxNights ? '—' : `${paxNights} pax-noche · ${roomNights} hab-noche`)}
+                    {item('Régimen', boardCodes.length ? boardCodes.join(' / ') : '—')}
+                    {commission > 0 && item('Comisión agencia', `${formatNum(commission)} %`)}
+                    <ul className="ml-auto flex flex-wrap gap-1.5" aria-label="Estado de la ficha">
+                      {checks.map(([label, ok]) => (
+                        <li key={label} className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/5 text-slate-400'}`}>
+                          <i className={`fas ${ok ? 'fa-check-circle' : 'fa-circle'} text-[10px] ${ok ? '' : 'opacity-40'}`}></i>{label}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })()}
+            <nav aria-label="Secciones de la ficha" className="print:hidden flex flex-wrap gap-1">
               {[['sec-cliente', 'Cliente y estancia'], ['sec-habitaciones', 'Habitaciones'], ['sec-tarifas', 'Tarifas'], ['sec-pagos', 'Comisión y pagos'], ['sec-extras', 'Extras'], ['sec-clausulas', 'Cláusulas y notas']].map(([id, label], i) => (
                 <a key={id} href={'#' + id} onClick={e => { const el = document.getElementById(id); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }}
                   className="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-500 hover:bg-white hover:text-slate-900">
@@ -4392,8 +4478,10 @@ ${emailContent}`;
                 </a>
               ))}
             </nav>
+            </div>
 
-            <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] gap-4 items-start">
+            <style>{'.nx-ficha [id^="sec-"]{scroll-margin-top:250px}'}</style>
+            <div className="grid grid-cols-1 gap-4 items-start">
 
             <fieldset disabled={isFormLocked} className={`nx-ficha min-w-0 grid grid-cols-1 gap-4 border-none p-0 m-0 ${isFormLocked ? 'opacity-85' : ''}`}>
               {/* Bloque 1: Información Básica */}
@@ -5112,11 +5200,12 @@ ${emailContent}`;
                               return <li key={segment.contractKey || i} className="rounded-lg bg-white px-2 py-1">{segment.travelerGroupId || 'Estancia ' + (i + 1)} · {text}</li>;
                             })}
                           </ul>}
-                        {(quoteAgreement.paymentTerms || quoteAgreement.cancellationTerms) && (
+                        {window.NexusIncentives && (window.NexusIncentives.paymentText(quoteAgreement) || window.NexusIncentives.cancellationText(quoteAgreement) || window.NexusIncentives.gratuityText(quoteAgreement)) && (
                           <div className="mt-2 grid gap-1 text-xs">
-                            {quoteAgreement.paymentTerms && <p><strong>Forma de pago:</strong> {quoteAgreement.paymentTerms}</p>}
-                            {quoteAgreement.cancellationTerms && <p><strong>Cancelación:</strong> {quoteAgreement.cancellationTerms}</p>}
-                            <p className="text-slate-500">Se incluyen en las cláusulas del presupuesto al guardar.</p>
+                            {window.NexusIncentives.paymentText(quoteAgreement) && <p><strong>Forma de pago:</strong> {window.NexusIncentives.paymentText(quoteAgreement)}</p>}
+                            {window.NexusIncentives.cancellationText(quoteAgreement) && <p><strong>Cancelación:</strong> {window.NexusIncentives.cancellationText(quoteAgreement)}</p>}
+                            {window.NexusIncentives.gratuityText(quoteAgreement) && <p><strong>Gratuidades:</strong> {window.NexusIncentives.gratuityText(quoteAgreement)}</p>}
+                            <p className="text-slate-500">Se incluyen en las cláusulas del presupuesto al guardar. Los plazos se cargan con el botón «Forma de pago del acuerdo» en Condiciones de pago.</p>
                           </div>
                         )}
                         {quoteAgreement.status === 'draft' ? <p className="mt-2 text-xs text-amber-800">El acuerdo debe aprobarse antes de aplicar sus tarifas.</p> :
@@ -5271,7 +5360,7 @@ ${emailContent}`;
                             </div>
 
                             {/* Tarjetas resumen de precio medio */}
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-white/10 text-[10px]">
+                            <div className={`grid grid-cols-2 ${quoteAgreement?.tariffs?.length ? 'sm:grid-cols-5' : 'sm:grid-cols-4'} gap-2 pt-2 border-t border-white/10 text-[10px]`}>
                               <div className="bg-white/5 rounded-xl p-2 border border-white/5">
                                 <div className="text-[8px] font-bold text-slate-400 uppercase tracking-wider">PVP de venta por fecha (HA)</div>
                                 <div className="mt-0.5 max-h-32 overflow-y-auto space-y-1">{stayDates.map(date => {
@@ -5296,6 +5385,20 @@ ${emailContent}`;
                                 <div className="text-sm font-black text-indigo-200 mt-0.5">{completePvp ? `${staySummary.avgRecommendedRate.toFixed(2)} €` : 'PVP pendiente'}</div>
                                 <div className="text-[7px] text-indigo-300/80 truncate">Doble · media con régimen de cada noche</div>
                               </div>
+                              {quoteAgreement?.tariffs?.length > 0 && window.NexusIncentives && (
+                                <div className="bg-emerald-500/15 rounded-xl p-2 border border-emerald-400/30" title={'Acuerdo ' + quoteAgreement.agency + ' ' + quoteAgreement.year}>
+                                  <div className="text-[8px] font-bold text-emerald-300 uppercase tracking-wider">Tarifa del acuerdo</div>
+                                  <div className="mt-0.5 max-h-32 overflow-y-auto space-y-0.5">
+                                    {quoteAgreement.tariffs.map(window.NexusIncentives.tariffDetails).filter(t => t.roomType).map(t => (
+                                      <div key={t.code || (t.roomType + t.guests + t.board)} className="flex justify-between gap-2">
+                                        <span className="truncate">{t.roomType === 'estandar' ? (t.guests === 1 ? 'Doble uso ind.' : 'Doble') : window.NexusIncentives.roomTypes[t.roomType] + ' ' + t.guests + 'p'} · {t.board}</span>
+                                        <strong className="text-emerald-200">{(t.priceCents / 100).toFixed(2)} €</strong>
+                                      </div>
+                                    ))}
+                                  </div>
+                                  <div className="text-[7px] text-emerald-300/80 truncate">{quoteAgreement.agency} · {quoteAgreement.year}{quoteAgreement.status !== 'active' ? ' · pendiente de aprobar' : ''}</div>
+                                </div>
+                              )}
                             </div>
                           </div>
                         );
@@ -5406,6 +5509,17 @@ ${emailContent}`;
                                         <i className="fas fa-plus text-[6.5px] mr-0.5"></i> Manual
                                       </button>
                                     </span>
+                                  )}
+                                  {dayComp.hotelDayPrice > 0 && !['HA', 'SA'].includes(String(dayComp.boardCode || currentBoard.split(' ')[0]).toUpperCase()) && (
+                                    <>
+                                      <br />
+                                      <span title="PVP de la habitación doble con el suplemento de pensión del régimen elegido (2 personas)">
+                                        PVP hab. ({String(dayComp.boardCode || currentBoard.split(' ')[0]).toUpperCase()}):{' '}
+                                        <span className="text-indigo-700 font-black">
+                                          {dayComp.hotelBoardPrice > 0 ? dayComp.hotelBoardPrice : '—'} €
+                                        </span>
+                                      </span>
+                                    </>
                                   )}
                                 </span>
                                 {(() => {
@@ -6221,8 +6335,20 @@ ${emailContent}`;
 
               <div id="sec-pagos" className="grid grid-cols-1 gap-4 items-start min-w-0">
               <div className="min-w-0 grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+              {/* Comisión plegada cuando es 0 para dejar sitio a los plazos de las series */}
+              {!(Number(formData.agencyCommissionPercent) > 0) && !commissionOpen ? (
+                <button type="button" onClick={() => setCommissionOpen(true)} aria-expanded="false"
+                  className="lg:col-span-2 flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-left hover:border-indigo-300 transition-all">
+                  <span className="nx-card-icon bg-violet-50 text-violet-600"><i className="fas fa-percent"></i></span>
+                  <span className="nx-card-title">4. Comisión de agencia</span>
+                  <span className="text-xs font-semibold text-slate-400">Sin comisión</span>
+                  <span className="ml-auto text-xs font-bold text-indigo-600"><i className="fas fa-chevron-down mr-1"></i>Añadir comisión</span>
+                </button>
+              ) : (
               <div className="nx-card space-y-4">
-                <div className="nx-card-head"><div className="nx-card-icon bg-violet-50 text-violet-600"><i className="fas fa-percent"></i></div><h3 className="nx-card-title">4. Comisión de agencia</h3></div>
+                <div className="nx-card-head"><div className="nx-card-icon bg-violet-50 text-violet-600"><i className="fas fa-percent"></i></div><h3 className="nx-card-title">4. Comisión de agencia</h3>
+                  {!(Number(formData.agencyCommissionPercent) > 0) && <button type="button" onClick={() => setCommissionOpen(false)} className="ml-auto text-xs font-bold text-slate-400 hover:text-slate-700"><i className="fas fa-chevron-up mr-1"></i>Ocultar</button>}
+                </div>
                 <label className="flex items-center gap-3 text-xs font-bold text-slate-500">
                   Comisión
                   <input type="number" min="0" max="100" step="0.1" value={formData.agencyCommissionPercent || ''}
@@ -6254,8 +6380,9 @@ ${emailContent}`;
                 )}
                 <p className="text-xs text-slate-400">La comisión se descuenta del importe a pagar cuando la agencia es el cliente.</p>
               </div>
+              )}
 
-              <section aria-labelledby="operational-terms-title" className="nx-card !p-0 overflow-hidden">
+              <section aria-labelledby="operational-terms-title" className={`nx-card !p-0 overflow-hidden min-w-0 ${!(Number(formData.agencyCommissionPercent) > 0) && !commissionOpen ? 'lg:col-span-2' : ''}`}>
                 <header className="nx-card-head border-b border-slate-100 px-5 py-3.5">
                   <div className="nx-card-icon bg-amber-50 text-amber-600"><i className="fas fa-hourglass-half"></i></div>
                   <h3 id="operational-terms-title" className="nx-card-title">Release y plazos operativos</h3>
@@ -6420,6 +6547,17 @@ ${emailContent}`;
                           </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
+                          {quoteAgreement?.status === 'active' && (quoteAgreement.paymentPlan?.length > 0 || quoteAgreement.paymentMethod === 'credito') && (
+                            <button type="button" title="Carga los plazos de pago pactados en el acuerdo comercial"
+                              onClick={() => {
+                                if (quoteAgreement.paymentMethod === 'credito') {
+                                  setFormData({ ...formData, Es_Credito: true, PaymentPlan_JSON: "[]", emptySeriesPaymentScopes: [] });
+                                } else updatePlan(buildAgreementPaymentPlan(scope, quoteAgreement.paymentPlan));
+                              }}
+                              className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-[9px] font-black transition-all flex items-center gap-1.5">
+                              <i className="fas fa-handshake"></i> Forma de pago del acuerdo
+                            </button>
+                          )}
                           {[20, 30, 50, 100].map(percent => (
                             <button key={percent} type="button" onClick={() => {
                               setQuickPercent(percent);
@@ -6990,58 +7128,6 @@ ${emailContent}`;
               </div>
             </fieldset>
 
-            <aside className="print:hidden xl:sticky xl:top-[140px] space-y-3">
-              {(() => {
-                const dates = getCurrentStayDates(formData);
-                const roomsList = getRoomTypesForHotel(formData.Hotel_Asignado);
-                const rooms = formData.isMultiSegment
-                  ? (formData.segments || []).reduce((sum, seg) => sum + (Number(seg.rooms) || 0), 0)
-                  : roomsList.reduce((sum, type) => sum + (Number(formData.roomCounts?.[type]) || 0), 0);
-                const pax = formData.isMultiSegment
-                  ? (formData.segments || []).reduce((sum, seg) => sum + (Number(seg.pax) || 0), 0)
-                  : (Number(formData["Pax."]) || roomsList.reduce((sum, type) => sum + (Number(formData.roomCounts?.[type]) || 0) * (PAX_PER_ROOM[type] || 2), 0));
-                let total = 0;
-                try { total = calculateTotal(formData) || 0; } catch (e) { total = 0; }
-                const commission = Number(formData.agencyCommissionPercent) || 0;
-                const checks = [
-                  ['Cliente', !!(formData["Nombre del Grupo"] && formData["Empresa/Agencia"])],
-                  ['Fechas', dates.length > 0],
-                  ['Habitaciones', formData.isRatesOnly || rooms > 0],
-                  ['Tarifas', total > 0 || !!formData.isRatesOnly],
-                  ['Condiciones de pago', !!formData.Es_Credito || (Array.isArray(formData.PaymentPlan_JSON) ? formData.PaymentPlan_JSON.length > 0 : !!formData.PaymentPlan_JSON && formData.PaymentPlan_JSON !== '[]')]
-                ];
-                const row = (label, value) => (
-                  <div className="flex items-center justify-between gap-3 border-t border-white/10 py-2 text-[13px]">
-                    <span className="text-slate-400">{label}</span><span className="text-right font-semibold text-white">{value}</span>
-                  </div>
-                );
-                return (
-                  <>
-                    <div className="rounded-2xl bg-slate-900 p-5 text-slate-200 shadow-lg shadow-slate-900/10">
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">{formData.isRatesOnly ? 'Cotización solo tarifas' : 'Total estimado'}</div>
-                      <div className="mt-1 mb-4 text-3xl font-extrabold tracking-tight text-white tabular-nums">{formData.isRatesOnly ? '—' : `${formatNum(total)} €`}</div>
-                      {row('Hotel', formData.Hotel_Asignado || '—')}
-                      {row('Estancia', dates.length ? `${formatDate(dates[0])} · ${dates.length} ${dates.length === 1 ? 'noche' : 'noches'}` : '—')}
-                      {row('Habitaciones', formData.isRatesOnly ? '—' : `${rooms} hab. · ${pax} pax`)}
-                      {row('Régimen', formData['Régimen'] || '—')}
-                      {commission > 0 && row('Comisión agencia', `${formatNum(commission)} %`)}
-                    </div>
-                    <div className="nx-card !p-0">
-                      <ul className="px-4 py-2">
-                        {checks.map(([label, ok]) => (
-                          <li key={label} className="flex items-center gap-2.5 py-1.5 text-[13px] text-slate-600">
-                            <span className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2 ${ok ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-300'}`}>
-                              {ok && <i className="fas fa-check text-[8px]"></i>}
-                            </span>
-                            {label}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  </>
-                );
-              })()}
-            </aside>
             </div>
 
             <div className="flex gap-3 justify-end pt-2">
@@ -7245,24 +7331,28 @@ ${emailContent}`;
         };
         // Las condiciones pactadas en el acuerdo sustituyen a las generales de pago y cancelación
         const applyAgreementTerms = (clauses) => {
-          const terms = g.agreementTerms;
-          if (!terms || (!terms.payment && !terms.cancellation) || !Array.isArray(clauses)) return clauses;
+          const stored = g.agreementTerms;
+          const terms = stored && window.NexusIncentives ? { ...stored,
+            payment: window.NexusIncentives.paymentText(stored), cancellation: window.NexusIncentives.cancellationText(stored),
+            gratuity: window.NexusIncentives.gratuityText(stored) } : null;
+          if (!terms || (!terms.payment && !terms.cancellation && !terms.gratuity) || !Array.isArray(clauses)) return clauses;
           const source = 'según el acuerdo comercial ' + (terms.year || '') + ' con ' + (terms.agency || 'la agencia');
           let paymentDone = false, cancellationDone = false;
           const result = clauses.map(clause => {
             const title = String(clause.title || '');
             if (terms.payment && /pago/i.test(title) && !paymentDone) {
               paymentDone = true;
-              return { ...clause, title: 'Forma de pago', body: 'Forma de pago ' + source + ': ' + terms.payment + ' Los importes y fechas límite son los indicados en el apartado Condiciones de pago.' };
+              return { ...clause, title: 'Forma de pago', body: 'Según el acuerdo comercial ' + (terms.year || '') + ' con ' + (terms.agency || 'la agencia') + '. ' + terms.payment + ' Los importes y fechas límite son los indicados en el apartado Condiciones de pago.' };
             }
             if (terms.cancellation && /cancelaci/i.test(title) && !cancellationDone) {
               cancellationDone = true;
-              return { ...clause, title: 'Condiciones de cancelación', body: 'Condiciones de cancelación ' + source + ': ' + terms.cancellation };
+              return { ...clause, title: 'Condiciones de cancelación', body: 'Según el acuerdo comercial ' + (terms.year || '') + ' con ' + (terms.agency || 'la agencia') + '. ' + terms.cancellation };
             }
             return clause;
           });
-          if (terms.payment && !paymentDone) result.push({ title: 'Forma de pago', body: 'Forma de pago ' + source + ': ' + terms.payment });
-          if (terms.cancellation && !cancellationDone) result.push({ title: 'Condiciones de cancelación', body: 'Condiciones de cancelación ' + source + ': ' + terms.cancellation });
+          if (terms.gratuity) result.push({ title: 'Gratuidades', body: 'Según el acuerdo comercial ' + (terms.year || '') + ' con ' + (terms.agency || 'la agencia') + '. ' + terms.gratuity });
+          if (terms.payment && !paymentDone) result.push({ title: 'Forma de pago', body: 'Según el ' + source.replace(/^según el /, '') + '. ' + terms.payment });
+          if (terms.cancellation && !cancellationDone) result.push({ title: 'Condiciones de cancelación', body: 'Según el ' + source.replace(/^según el /, '') + '. ' + terms.cancellation });
           return result;
         };
         const effectiveClauses = applyAgreementTerms(getEffectiveClauses());

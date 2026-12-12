@@ -525,6 +525,8 @@
       dateISO: dateISO,
       boardCode: boardCode,
       hotelDayPrice: hotelRoomPrice,
+      // PVP de la doble en el régimen pedido: alojamiento + suplemento de pensión de 2 personas
+      hotelBoardPrice: hotelRoomPrice > 0 ? Math.round((hotelRoomPrice + boardSupplementPerPerson * 2) * 100) / 100 : 0,
       hotelPriceInfo: hotelPriceInfo,
       discountPercent: discount,
       officialDoble: officialDoble,

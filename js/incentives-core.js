@@ -133,21 +133,68 @@
       'Vigencia y alcance',
       'El acuerdo se aplica a ' + a.agency + ' para estancias del 1 de enero al 31 de diciembre de ' + a.year + ' en ' + hotelsText + '.' +
         (a.scope === 'ambos' ? ' La producción de los dos hoteles se suma para determinar el tramo.' : ''),
+      ...(tariffsText(a) ? ['Tarifas acordadas', tariffsText(a)] : []),
+      ...(gratuityText(a) ? ['Gratuidades', gratuityText(a)] : []),
       'Producción elegible',
       'Se computan las habitaciones-noche efectivamente ocupadas, facturadas y cobradas hasta el ' +
         a.cutoff.split('-').reverse().join('/') + ', correspondientes a las tarifas del acuerdo. Se excluyen cancelaciones, no presentados, gratuidades, extras y servicios complementarios.',
       'Cálculo del incentivo',
-      'El porcentaje del tramo alcanzado se aplica al total de la producción elegible ' +
+      (tiersText(a) ? tiersText(a) + ' ' : '') + 'El porcentaje del tramo alcanzado se aplica al total de la producción elegible ' +
         (a.base === 'iva' ? 'con IVA incluido' : 'sin IVA') + '. Por debajo del primer umbral no se genera incentivo.',
       'Condiciones de aplicación',
       'La agencia deberá estar al corriente de sus obligaciones de pago. El incentivo es incompatible con otros descuentos o incentivos adicionales salvo autorización expresa. El acuerdo está sujeto a disponibilidad y no garantiza cupos.',
-      ...(a.paymentTerms ? ['Forma de pago', a.paymentTerms] : []),
-      ...(a.cancellationTerms ? ['Condiciones de cancelación', a.cancellationTerms] : []),
+      ...(paymentText(a) ? ['Forma de pago', paymentText(a)] : []),
+      ...(cancellationText(a) ? ['Condiciones de cancelación', cancellationText(a)] : []),
       'Liquidación',
       'Administración verificará la producción una vez cerrado el ejercicio. El incentivo se liquidará ' +
         (a.method === 'saldo' ? 'como saldo comercial para futuras reservas.' : 'mediante un abono económico.') +
         ' La renovación se revisará en función de los resultados del ejercicio.'
     ];
+  }
+
+  function gratuityText(terms) {
+    const every = Number(terms?.gratuityEvery) || 0;
+    if (!terms?.gratuityUnit || every <= 0) return '';
+    const unit = terms.gratuityUnit === 'personas' ? 'personas de pago' : 'habitaciones de pago';
+    const free = terms.gratuityUnit === 'personas' ? 'una plaza gratuita' : 'una habitación gratuita';
+    const max = Number(terms.gratuityMax) || 0;
+    return 'Se concede ' + free + ' por cada ' + every + ' ' + unit + ' y noche' +
+      (max ? ', con un máximo de ' + max + ' por grupo' : '') + '. Las gratuidades no computan como producción.';
+  }
+
+  function tariffsText(a) {
+    const rates = (a.tariffs || []).map(tariffDetails).filter(t => t.roomType)
+      .map(t => roomTypes[t.roomType] + ' para ' + t.guests + (t.guests === 1 ? ' persona' : ' personas') + ' en ' +
+        (boards[t.board] || t.board).toLowerCase() + ': ' + formatMoney(t.priceCents) + ' por habitación y noche');
+    return rates.length ? 'Las tarifas acordadas son: ' + rates.join('; ') + '. Otros tipos de habitación o regímenes se cotizarán aparte.' : '';
+  }
+
+  function tiersText(a) {
+    const tiersList = (a.tiers || []).map(t => 'desde ' + t.nights + ' habitaciones-noche, ' + t.rate + ' %');
+    return tiersList.length ? 'Tramos de rápel anual: ' + tiersList.join('; ') + '.' : '';
+  }
+
+  const paymentMethods = { transferencia: 'transferencia bancaria', tarjeta: 'tarjeta', credito: 'crédito' };
+
+  // Forma de pago estructurada: tramos de % con días antes de la llegada
+  function paymentText(terms) {
+    const method = terms?.paymentMethod;
+    if (method === 'credito') return 'Pago a crédito según las condiciones de crédito acordadas por escrito.';
+    const plan = (terms?.paymentPlan || []).filter(row => Number(row.percent) > 0);
+    if (!plan.length) return method ? 'Pago mediante ' + paymentMethods[method] + '.' : '';
+    const parts = plan.map(row => Number(row.percent) + ' % ' + (Number(row.days) > 0
+      ? Number(row.days) + ' días antes de la llegada' : 'a la llegada'));
+    return 'Pago ' + (method ? 'mediante ' + paymentMethods[method] + ': ' : 'en ') + parts.join('; ') + '.';
+  }
+
+  // Cancelación estructurada: a partir de N días o menos antes de la llegada, % de penalización
+  function cancellationText(terms) {
+    const tiers = [...(terms?.cancellationTiers || [])].sort((x, y) => Number(y.days) - Number(x.days));
+    if (!tiers.length) return '';
+    const first = tiers[0];
+    const parts = ['con más de ' + Number(first.days) + ' días de antelación, sin gastos'].concat(
+      tiers.map(t => 'con ' + Number(t.days) + ' días o menos, ' + Number(t.percent) + ' % del importe de los servicios cancelados'));
+    return 'Toda cancelación se comunicará por escrito: ' + parts.join('; ') + '. Si la cancelación es parcial, los servicios que se mantienen quedan fuera del cálculo.';
   }
 
   function parseSeriesDates(text, convertDate) {
@@ -230,7 +277,7 @@
     }).sort((a, b) => a.entrada.localeCompare(b.entrada));
   }
 
-  const api = { productionFromGroups, columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups, matchesAgreement, normalizeName, roomTypes, boards, tariffDetails, tariffCode, tariffDescription, agreementText, parseSeriesDates, quoteTariff };
+  const api = { gratuityText, paymentMethods, paymentText, cancellationText, productionFromGroups, columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups, matchesAgreement, normalizeName, roomTypes, boards, tariffDetails, tariffCode, tariffDescription, agreementText, parseSeriesDates, quoteTariff };
   if (typeof module !== 'undefined') module.exports = api;
   else root.NexusIncentives = api;
 })(globalThis);

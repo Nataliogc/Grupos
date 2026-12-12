@@ -109,7 +109,13 @@
         ['price', 'Precio (€ / hab.-noche)', 'type="number" min="0.01" max="999999.99" step="0.01"']] },
     tiers: { title: 'Tramos de rápel', add: 'Añadir tramo',
       fields: [['tierNights', 'Habitaciones-noche', 'type="number" min="1" max="99999" step="1"'],
-        ['tierRate', 'Rápel (%)', 'type="number" min="0.01" max="99.99" step="0.01"']] }
+        ['tierRate', 'Rápel (%)', 'type="number" min="0.01" max="99.99" step="0.01"']] },
+    paymentPlan: { title: 'Forma de pago (plazos)', add: 'Añadir plazo',
+      fields: [['payPercent', 'Porcentaje (%)', 'type="number" min="1" max="100" step="1"'],
+        ['payDays', 'Días antes de la llegada', 'type="number" min="0" max="365" step="1"']] },
+    cancellationTiers: { title: 'Condiciones de cancelación', add: 'Añadir tramo de cancelación',
+      fields: [['cancelDays', 'Con estos días o menos', 'type="number" min="0" max="365" step="1"'],
+        ['cancelPercent', 'Penalización (%)', 'type="number" min="0" max="100" step="1"']] }
   };
 
   function editorRow(config, values, editableRow) {
@@ -164,12 +170,17 @@
           tariff.code, tariff.roomType ? '' : tariff.label];
       }) : [['estandar', 2, 'AD', '']], canEdit) +
       rowEditor('tiers', a.tiers.map(t => [t.nights, t.rate]), canEdit) + '</div>' +
-      '<div class="incentives-condition-grid">' +
-      '<label class="block">Forma de pago<textarea class="' + field + '" name="paymentTerms" rows="4" maxlength="3000" ' +
-        'placeholder="Ej.: 30 % a la confirmación y resto 15 días antes de la llegada por transferencia">' + escape(a.paymentTerms || '') + '</textarea></label>' +
-      '<label class="block">Condiciones de cancelación<textarea class="' + field + '" name="cancellationTerms" rows="4" maxlength="3000" ' +
-        'placeholder="Ej.: sin gastos hasta 21 días antes; 50 % entre 20 y 8 días; 100 % con 7 días o menos">' + escape(a.cancellationTerms || '') + '</textarea></label>' +
-      '</div>' +
+      '<div class="incentives-editors">' +
+      '<div>' + select('Medio de pago', 'paymentMethod', { '': 'Sin especificar', ...core.paymentMethods }, a.paymentMethod || '') +
+        rowEditor('paymentPlan', (a.paymentPlan || []).map(p => [p.percent, p.days]), canEdit) + '</div>' +
+      rowEditor('cancellationTiers', (a.cancellationTiers || []).map(t => [t.days, t.percent]), canEdit) + '</div>' +
+      '<section class="incentives-editor"><h3>Gratuidades</h3><div class="incentives-condition-grid">' +
+      select('Se calculan por', 'gratuityUnit', { '': 'Sin gratuidades', habitaciones: 'Habitaciones de pago', personas: 'Personas de pago' }, a.gratuityUnit || '') +
+      '<label class="block">Una gratuidad por cada<input class="' + field + '" name="gratuityEvery" type="number" min="0" max="1000" step="1" value="' +
+        escape(a.gratuityEvery || '') + '"></label>' +
+      '<label class="block">Máximo por grupo (0 = sin límite)<input class="' + field + '" name="gratuityMax" type="number" min="0" max="100" step="1" value="' +
+        escape(a.gratuityMax || 0) + '"></label></div></section>' +
+      '<p class="text-sm text-slate-600">La forma de pago y la cancelación se trasladan a los presupuestos de esta agencia.</p>' +
       '<p class="text-sm text-slate-600">El porcentaje alcanzado se aplica a toda la producción elegible.</p>' +
       (canEdit ? '<button class="' + button + ' incentives-primary">' + (isDraft ? 'Guardar borrador' : 'Guardar cambios del acuerdo') + '</button>' : '') + '</fieldset></form>' +
       (a.id && a.status === 'draft' && ['admin', 'direction'].includes(member.roleKey)
@@ -492,6 +503,26 @@
       nights: Number(value), rate: Number(rates[i])
     })).sort((a, b) => a.nights - b.nights);
     if (!tariffs.length || !tiers.length) throw new Error('Añade al menos una tarifa y un tramo.');
+    const payDays = values.getAll('payDays');
+    const paymentPlan = values.getAll('payPercent').map((value, i) => ({ percent: Number(value), days: Number(payDays[i]) }))
+      .sort((x, y) => y.days - x.days);
+    if (paymentPlan.length && (paymentPlan.some(p => !(p.percent > 0) || !Number.isInteger(p.days) || p.days < 0) ||
+        Math.abs(paymentPlan.reduce((sum, p) => sum + p.percent, 0) - 100) > 0.01)) {
+      throw new Error('Los plazos de la forma de pago deben sumar 100 %.');
+    }
+    const gratuities = { gratuityUnit: data.gratuityUnit || '', gratuityEvery: Math.trunc(Number(data.gratuityEvery) || 0),
+      gratuityMax: Math.trunc(Number(data.gratuityMax) || 0) };
+    if (gratuities.gratuityUnit && (gratuities.gratuityEvery < 1 || gratuities.gratuityMax < 0)) {
+      throw new Error('Indica cada cuántas habitaciones o personas se concede una gratuidad.');
+    }
+    if (!gratuities.gratuityUnit) { gratuities.gratuityEvery = 0; gratuities.gratuityMax = 0; }
+    const cancelPercents = values.getAll('cancelPercent');
+    const cancellationTiers = values.getAll('cancelDays').map((value, i) => ({ days: Number(value), percent: Number(cancelPercents[i]) }))
+      .sort((x, y) => y.days - x.days);
+    if (cancellationTiers.some((t, i) => !Number.isInteger(t.days) || t.days < 0 || !(t.percent >= 0 && t.percent <= 100) ||
+        (i && (t.days === cancellationTiers[i - 1].days || t.percent < cancellationTiers[i - 1].percent)))) {
+      throw new Error('En cancelación, usa días distintos y una penalización que aumente al acercarse la llegada.');
+    }
     if (new Set(tariffs.map(t => t.code)).size !== tariffs.length ||
         new Set(tariffs.map(t => core.tariffCode(t.roomType, t.guests, t.board))).size !== tariffs.length ||
         tiers.some((tier, i) => i && (tier.nights === tiers[i - 1].nights || tier.rate <= tiers[i - 1].rate))) {
@@ -500,8 +531,7 @@
     if (!data.agency.trim() || data.cutoff < year + '-12-31') throw new Error('Indica la agencia y una fecha límite igual o posterior al cierre del ejercicio.');
     return { agency: data.agency.trim(), year, scope: data.scope, base: data.base, method: data.method,
       cutoff: data.cutoff, tariffs, tiers,
-      paymentTerms: String(data.paymentTerms || '').trim().slice(0, 3000),
-      cancellationTerms: String(data.cancellationTerms || '').trim().slice(0, 3000) };
+      paymentMethod: data.paymentMethod || '', paymentPlan, cancellationTiers, ...gratuities };
   }
 
   async function moveDraft(a, fields) {
@@ -570,7 +600,7 @@
       }
       if (remove) {
         const row = remove.closest('.incentives-editor-row');
-        if (row.parentElement.children.length > 1) row.remove();
+        if (row.parentElement.children.length > 1 || ['paymentPlan', 'cancellationTiers'].includes(row.parentElement.dataset.rows)) row.remove();
         else row.querySelectorAll('input, select').forEach(input => { input.value = ''; });
       }
     };
@@ -601,7 +631,8 @@
             return { ...tariff, label: core.tariffDescription(tariff) };
           }),
           tiers: existing.tiers.map(t => ({ nights: t.nights, rate: t.rate })),
-          paymentTerms: existing.paymentTerms || '', cancellationTerms: existing.cancellationTerms || ''
+          paymentMethod: existing.paymentMethod || '', paymentPlan: existing.paymentPlan || [], cancellationTiers: existing.cancellationTiers || [],
+          gratuityUnit: existing.gratuityUnit || '', gratuityEvery: existing.gratuityEvery || 0, gratuityMax: existing.gratuityMax || 0
         })) throw new Error('Guarda el borrador antes de aprobarlo.');
         return { status: 'active' };
       }));
