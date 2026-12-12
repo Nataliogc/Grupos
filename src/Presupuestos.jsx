@@ -4319,7 +4319,7 @@ ${emailContent}`;
 
             <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] gap-4 items-start">
 
-            <fieldset disabled={isFormLocked} className={`nx-ficha grid grid-cols-1 gap-4 border-none p-0 m-0 ${isFormLocked ? 'opacity-85' : ''}`}>
+            <fieldset disabled={isFormLocked} className={`nx-ficha min-w-0 grid grid-cols-1 gap-4 border-none p-0 m-0 ${isFormLocked ? 'opacity-85' : ''}`}>
               {/* Bloque 1: Información Básica */}
               <div id="sec-cliente" className="nx-card space-y-4">
                 <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
@@ -4606,7 +4606,9 @@ ${emailContent}`;
                                       ? seg.roomAllocations
                                       : [{ pax: seg.pax || 1, rooms: seg.rooms || 1, roomType: seg.roomType || 'DOBLE DE USO INDIVIDUAL' }];
                                     
-                                    const updateAllocs = (newAllocs) => {
+                                    const updateAllocs = (rawAllocs) => {
+                                      // Las personas salen del tipo de habitación: habitaciones × plazas del tipo
+                                      const newAllocs = rawAllocs.map(a => ({ ...a, pax: Math.max(1, Number(a.rooms) || 1) * (PAX_PER_ROOM[a.roomType || 'DOBLE DE USO INDIVIDUAL'] || 2) }));
                                       const updated = [...(formData.segments || [])];
                                       const totalPax = newAllocs.reduce((sum, a) => sum + Number(a.pax || 0), 0);
                                       const totalRooms = newAllocs.reduce((sum, a) => sum + Number(a.rooms || 0), 0);
@@ -4627,20 +4629,6 @@ ${emailContent}`;
                                             <input
                                               type="number"
                                               min="1"
-                                              value={alloc.pax}
-                                              onChange={e => {
-                                                const val = Math.max(1, Number(e.target.value));
-                                                const newAllocs = [...allocs];
-                                                newAllocs[aIdx] = { ...newAllocs[aIdx], pax: val };
-                                                updateAllocs(newAllocs);
-                                              }}
-                                              className="w-14 bg-slate-50 border border-slate-100 rounded-md p-1.5 text-xs font-bold text-center text-slate-700 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
-                                            />
-                                            <span className="text-[9px] text-slate-400 font-bold uppercase">pax</span>
-                                            <span className="text-slate-300">·</span>
-                                            <input
-                                              type="number"
-                                              min="1"
                                               value={alloc.rooms}
                                               onChange={e => {
                                                 const val = Math.max(1, Number(e.target.value));
@@ -4651,7 +4639,7 @@ ${emailContent}`;
                                               className="w-14 bg-slate-50 border border-slate-100 rounded-md p-1.5 text-xs font-bold text-center text-slate-700 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
                                             />
                                             <span className="text-[9px] text-slate-400 font-bold uppercase">hab</span>
-                                            <span className="text-slate-300">·</span>
+                                            <span className="text-slate-300">×</span>
                                             <select
                                               value={alloc.roomType || 'DOBLE DE USO INDIVIDUAL'}
                                               onChange={e => {
@@ -4666,6 +4654,9 @@ ${emailContent}`;
                                                 <option key={t} value={t}>{t}</option>
                                               ))}
                                             </select>
+                                            <span className="shrink-0 rounded-md bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-600 tabular-nums" title="Personas calculadas: habitaciones × plazas del tipo">
+                                              {Math.max(1, Number(alloc.rooms) || 1) * (PAX_PER_ROOM[alloc.roomType || 'DOBLE DE USO INDIVIDUAL'] || 2)} pax
+                                            </span>
                                             {allocs.length > 1 && (
                                               <button
                                                 onClick={() => {
@@ -4809,7 +4800,7 @@ ${emailContent}`;
                           const stats = getSegmentStats(formData.segments);
                           return (
                             <>
-                              <div>Total Pax: <span className="text-indigo-600">{stats.totalPax} pax</span></div>
+                              <div>Total Pax: <span className="text-indigo-600">{(formData.segments || []).reduce((sum, seg) => sum + ((seg.roomAllocations && seg.roomAllocations.length) ? seg.roomAllocations : [{ rooms: seg.rooms || 1, roomType: seg.roomType }]).reduce((acc, a) => acc + Math.max(1, Number(a.rooms) || 1) * (PAX_PER_ROOM[a.roomType || 'DOBLE DE USO INDIVIDUAL'] || 2), 0), 0) || stats.totalPax} pax</span></div>
                               <div>Habitaciones-Noche: <span className="text-indigo-600">{stats.roomNights} hab-noc</span></div>
                               <div>Máxima Ocupación: <span className="text-indigo-600">{stats.maxSimultaneous} hab. simultáneas</span></div>
                               <div>Rango: <span className="text-indigo-600">{stats.globalIn ? formatDate(stats.globalIn) : '---'} al {stats.globalOut ? formatDate(stats.globalOut) : '---'} ({stats.nights} noches)</span></div>
@@ -4867,6 +4858,29 @@ ${emailContent}`;
                         </button>
                       </div>
                 </div>
+                {!formData.isRatesOnly && (() => {
+                  const nights = getCurrentStayDates(formData);
+                  const boards = Array.from(new Set(nights.map(date => formData.dailyConfig?.[date]?.board || formData['Régimen'] || 'HD (Alojamiento y Desayuno)')));
+                  const code = value => String(value || '').split(' ')[0].replace(/^AD$/, 'HD').replace(/^SA$/, 'HA');
+                  const current = boards.length > 1 ? '__varios' : (BOARD_TYPES.find(b => code(b) === code(boards[0] || formData['Régimen'])) || 'HD (Alojamiento y Desayuno)');
+                  return (
+                    <label className="flex items-center gap-2">
+                      <span className="nx-label !mb-0">Régimen</span>
+                      <select value={current} disabled={!nights.length}
+                        title={nights.length ? 'Se aplica a todas las noches; después puedes cambiar días concretos en Tarifas' : 'Indica primero las fechas'}
+                        onChange={e => {
+                          const value = e.target.value;
+                          if (value === '__varios') return;
+                          setFormData(prev => ({ ...prev, 'Régimen': value }));
+                          nights.forEach(date => handleDailyConfigChange(date, 'board', value));
+                        }}
+                        className="border rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-800 cursor-pointer">
+                        {boards.length > 1 && <option value="__varios">Varios (por día)</option>}
+                        {BOARD_TYPES.map(board => <option key={board} value={board}>{board}</option>)}
+                      </select>
+                    </label>
+                  );
+                })()}
                 <label className={`ml-auto flex items-center gap-2 text-[11px] font-semibold ${getCurrentStayDates(formData).length ? 'text-slate-600 cursor-pointer' : 'text-slate-300'}`}>
                   <input type="checkbox" className="accent-indigo-600" checked={!!formData.averageStayCondition}
                     disabled={getCurrentStayDates(formData).length === 0}
@@ -4921,7 +4935,7 @@ ${emailContent}`;
               {/* Bloque 2: Tipología de Habitaciones y Modo de Cotización Unificado */}
               {!formData.isRatesOnly ? (
                 <>
-                  <div id="sec-habitaciones" className="nx-card space-y-4">
+                  <div id="sec-habitaciones" className={`nx-card space-y-4 ${formData.isMultiSegment ? 'hidden' : ''}`}>
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                       <div className="flex items-center gap-2.5">
                         <div className="nx-card-icon bg-emerald-50 text-emerald-600">
@@ -6090,8 +6104,8 @@ ${emailContent}`;
                 </div>
               )}
 
-              <div id="sec-pagos" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))', gap: '16px', alignItems: 'start' }}>
-              <div className="min-w-0 space-y-3">
+              <div id="sec-pagos" className="grid grid-cols-1 gap-4 items-start min-w-0">
+              <div className="min-w-0 grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
               <div className="nx-card space-y-4">
                 <div className="nx-card-head"><div className="nx-card-icon bg-violet-50 text-violet-600"><i className="fas fa-percent"></i></div><h3 className="nx-card-title">4. Comisión de agencia</h3></div>
                 <label className="flex items-center gap-3 text-xs font-bold text-slate-500">
@@ -6182,7 +6196,7 @@ ${emailContent}`;
               </div>
 
               {/* Bloque 4.1: Condiciones de pago */}
-              <div className="nx-card space-y-4">
+              <div className="nx-card space-y-4 min-w-0">
                 {getContractStays(formData).length > 1 && (
                   <label className="flex items-center gap-3 text-xs font-bold">
                     Gestión de pagos de la serie
