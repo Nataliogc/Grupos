@@ -7264,7 +7264,7 @@ ${emailContent}`;
       // ─── Conexión de PRUEBAS con el PMS (Nexo Hotel) ─────────────────────────
       // Envía las habitaciones del presupuesto al PMS local. Sin coste de Firebase:
       // la dirección y el token se guardan solo en este navegador.
-      const PMS_TEST_KEY = 'nexusPmsTest';
+      const PMS_TEST_KEY = 'nexusPmsLink';
       const buildPmsLines = (group) => {
         const nightly = buildRoomingList(group, group.RoomingList_JSON || '[]').filter(item => !item.isService && Number(item.qty) > 0);
         const nextDay = date => { const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() + 1); return toInputDate(d); };
@@ -7300,9 +7300,9 @@ ${emailContent}`;
         let cfg = {};
         try { cfg = JSON.parse(localStorage.getItem(PMS_TEST_KEY) || '{}'); } catch (e) { cfg = {}; }
         if (!cfg.url || !cfg.token) {
-          const url = window.prompt('Dirección del PMS de pruebas:', cfg.url || 'http://localhost:3100');
+          const url = window.prompt('Dirección del PMS (Nexo Hotel):', cfg.url || 'http://localhost:3000');
           if (!url) return;
-          const token = window.prompt('Token de Nexus (aparece en la ventana de "iniciar-pruebas-nexus.bat"):', '');
+          const token = window.prompt('Token de Nexus (está en la carpeta pms, archivo data/config.json):', '');
           if (!token) return;
           cfg = { url: url.trim().replace(/\/+$/, ''), token: token.trim() };
           try { localStorage.setItem(PMS_TEST_KEY, JSON.stringify(cfg)); } catch (e) { /* sin almacenamiento */ }
@@ -7318,7 +7318,7 @@ ${emailContent}`;
           lines
         };
         const resumen = lines.map(l => `· ${l.rooms} × ${l.type} (${l.board}) ${formatDate(l.arrival)} → ${formatDate(l.departure)} a ${l.rate} €`).join('\n');
-        if (!window.confirm(`PRUEBAS · Enviar al PMS (${cfg.url})\n\n${resumen}\n\nSe crea o actualiza el bloqueo del grupo. ¿Continuar?`)) return;
+        if (!window.confirm(`Enviar al PMS (${cfg.url})\n\n${resumen}\n\nSe crea o actualiza el bloqueo del grupo. ¿Continuar?`)) return;
         try {
           const response = await fetch(cfg.url + '/api/nexus/sync', {
             method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cfg.token }, body: JSON.stringify(payload)
@@ -7327,11 +7327,11 @@ ${emailContent}`;
           if (response.status === 401) { localStorage.removeItem(PMS_TEST_KEY); throw new Error('El token no es válido. Vuelve a pulsar el botón e introdúcelo de nuevo.'); }
           if (!response.ok) throw new Error(data.error || ('Error ' + response.status));
           const grupos = (data.groups || []).map(x => `· Grupo ${x.id}: ${x.rooms} × ${x.type} — ${x.created} reservas creadas`).join('\n');
-          alert(`PMS de pruebas actualizado (${data.hotel})\n\n${grupos}${data.warnings?.length ? '\n\nAvisos:\n' + data.warnings.map(w => '· ' + w).join('\n') : ''}`);
+          alert(`PMS actualizado (${data.hotel})\n\n${grupos}${data.warnings?.length ? '\n\nAvisos:\n' + data.warnings.map(w => '· ' + w).join('\n') : ''}`);
         } catch (error) {
           const offline = error instanceof TypeError;
-          alert('No se pudo enviar al PMS de pruebas.\n\n' + (offline
-            ? 'Comprueba que "iniciar-pruebas-nexus.bat" está abierto en este PC y que el navegador permite el acceso a la red local.'
+          alert('No se pudo enviar al PMS.\n\n' + (offline
+            ? 'Comprueba que el PMS (Nexo Hotel) está abierto en este PC y que se ha reiniciado con reiniciar.bat y que el navegador permite el acceso a la red local.'
             : error.message));
         }
       };
@@ -7716,7 +7716,7 @@ ${emailContent}`;
                     className="flex-1 md:flex-none px-5 py-3 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all active:scale-95 shadow-sm flex items-center justify-center gap-2"
                     title="Modo de pruebas: crea o actualiza el bloqueo del grupo en el PMS local (Nexo Hotel)"
                   >
-                    <i className="fas fa-plug"></i> Enviar al PMS <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[8px] text-slate-900">Pruebas</span>
+                    <i className="fas fa-plug"></i> Enviar al PMS
                   </button>
                 )}
                 {isConfirmedBudget ? (

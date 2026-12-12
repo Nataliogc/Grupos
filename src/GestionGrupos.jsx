@@ -7137,7 +7137,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
       // PRUEBAS · Envío masivo de los grupos del listado al PMS de pruebas (Nexo Hotel).
       // Sin coste de Firebase: no lee ni escribe nada; la dirección y el token se guardan solo en este navegador.
-      const PMS_TEST_KEY = 'nexusPmsTest';
+      const PMS_TEST_KEY = 'nexusPmsLink';
       const PMS_PAX = { 'DOBLE DE USO INDIVIDUAL': 1, 'DOBLE': 2, 'DOBLE + SUPLETORIA': 3, 'DOBLE + SUPLETORIA NIÑO': 3, 'CUÁDRUPLE': 4, 'SUITE': 2, 'SUITE SUPERIOR': 2 };
       const [pmsSending, setPmsSending] = useState(() => false);
       const pmsNextDay = (date) => { const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() + 1); return toInputDate(d); };
@@ -7204,9 +7204,9 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
         let cfg = {};
         try { cfg = JSON.parse(localStorage.getItem(PMS_TEST_KEY) || '{}'); } catch (e) { cfg = {}; }
         if (!cfg.url || !cfg.token) {
-          const url = window.prompt('Dirección del PMS de pruebas:', cfg.url || 'http://localhost:3100');
+          const url = window.prompt('Dirección del PMS (Nexo Hotel):', cfg.url || 'http://localhost:3000');
           if (!url) return;
-          const token = window.prompt('Token de Nexus (aparece en la ventana de "iniciar-pruebas-nexus.bat"):', '');
+          const token = window.prompt('Token de Nexus (está en la carpeta pms, archivo data/config.json):', '');
           if (!token) return;
           cfg = { url: url.trim().replace(/\/+$/, ''), token: token.trim() };
           try { localStorage.setItem(PMS_TEST_KEY, JSON.stringify(cfg)); } catch (e) { /* sin almacenamiento */ }
@@ -7221,7 +7221,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
         const skipped = prepared.filter(x => !x.lines.length);
         if (!sendable.length) { alert('No hay grupos del listado actual (con salida desde hoy) que tengan habitaciones y fechas para enviar.'); return; }
         const genericCount = sendable.filter(x => x.generic).length;
-        if (!window.confirm(`PRUEBAS · Enviar al PMS (${cfg.url})\n\nSe enviarán ${sendable.length} grupos del listado actual (salida desde hoy, sin anulados).`
+        if (!window.confirm(`Enviar al PMS (${cfg.url})\n\nSe enviarán ${sendable.length} grupos del listado actual (salida desde hoy, sin anulados).`
           + (genericCount ? `\n${genericCount} no tienen rooming: se envían como habitaciones Dobles con el importe repartido por noche.` : '')
           + (skipped.length ? `\n${skipped.length} sin habitaciones o fechas: no se envían.` : '')
           + `\n\nSe crea o actualiza el bloqueo y las reservas de cada grupo. ¿Continuar?`)) return;
@@ -7252,12 +7252,12 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
               failed.push(`${payload.name}: ${error.message}`);
             }
           }
-          alert(`PMS de pruebas actualizado\n\nEnviados: ${ok.length} de ${sendable.length}`
+          alert(`PMS actualizado\n\nEnviados: ${ok.length} de ${sendable.length}`
             + (failed.length ? `\n\nCon error:\n${failed.slice(0, 15).map(x => '· ' + x).join('\n')}` : '')
             + (warnings.length ? `\n\nAvisos:\n${warnings.slice(0, 15).map(x => '· ' + x).join('\n')}${warnings.length > 15 ? `\n… y ${warnings.length - 15} más` : ''}` : ''));
         } catch (error) {
-          alert(`No se pudo enviar al PMS de pruebas (enviados ${ok.length} antes del fallo).\n\n` + (error instanceof TypeError
-            ? 'Comprueba que "iniciar-pruebas-nexus.bat" está abierto en este PC y que el navegador permite el acceso a la red local.'
+          alert(`No se pudo enviar al PMS (enviados ${ok.length} antes del fallo).\n\n` + (error instanceof TypeError
+            ? 'Comprueba que el PMS (Nexo Hotel) está abierto en este PC y que se ha reiniciado con reiniciar.bat y que el navegador permite el acceso a la red local.'
             : error.message));
         } finally {
           setPmsSending(false);
@@ -17099,11 +17099,10 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                     onClick={sendAllToPmsTest}
                     disabled={pmsSending}
                     className="flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-300 rounded-lg px-2.5 h-8 text-[10px] font-bold transition-all shadow-sm disabled:opacity-50"
-                    title="Envía los grupos del listado actual (salida desde hoy) al PMS de pruebas"
+                    title="Envía los grupos del listado actual (salida desde hoy) al PMS (Nexo Hotel)"
                   >
                     <i className={`fas ${pmsSending ? 'fa-spinner fa-spin' : 'fa-plug'}`}></i>
                     <span>{pmsSending ? 'Enviando…' : 'Enviar al PMS'}</span>
-                    <span className="rounded bg-amber-400 px-1 py-0.5 text-[8px] text-slate-900">Pruebas</span>
                   </button>
 
                   <button
