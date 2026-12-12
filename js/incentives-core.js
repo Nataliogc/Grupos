@@ -141,6 +141,8 @@
         (a.base === 'iva' ? 'con IVA incluido' : 'sin IVA') + '. Por debajo del primer umbral no se genera incentivo.',
       'Condiciones de aplicación',
       'La agencia deberá estar al corriente de sus obligaciones de pago. El incentivo es incompatible con otros descuentos o incentivos adicionales salvo autorización expresa. El acuerdo está sujeto a disponibilidad y no garantiza cupos.',
+      ...(a.paymentTerms ? ['Forma de pago', a.paymentTerms] : []),
+      ...(a.cancellationTerms ? ['Condiciones de cancelación', a.cancellationTerms] : []),
       'Liquidación',
       'Administración verificará la producción una vez cerrado el ejercicio. El incentivo se liquidará ' +
         (a.method === 'saldo' ? 'como saldo comercial para futuras reservas.' : 'mediante un abono económico.') +
@@ -183,6 +185,17 @@
     return 2;
   }
 
+  // Mismo criterio que "Saldado" en Gestión de Grupos: todos los tramos con importe cobrados o pagado ≥ total
+  function isPaid(group) {
+    let plan = group.PaymentPlan_JSON;
+    try { if (typeof plan === 'string') plan = JSON.parse(plan || '[]'); } catch (e) { plan = []; }
+    const payable = (Array.isArray(plan) ? plan : []).filter(row => (parseFloat(row.amount) || 0) > 0);
+    if (payable.length && payable.every(row => ['COBRADO', 'PAGADO'].includes(String(row.status || '').toUpperCase()))) return true;
+    const total = parseFloat(String(group['Importe(*)'] ?? group.Importe ?? 0).replace(',', '.')) || 0;
+    const paid = parseFloat(group.Com_Pagado || 0) || 0;
+    return total > 0 && total - paid <= 0.05;
+  }
+
   function productionFromGroups(agreement, links, today) {
     const vatFactor = agreement.base === 'iva' ? 1 : 1.1;
     return links.filter(link => link.confirmed).map(({ group }) => {
@@ -210,7 +223,8 @@
           }
         }
       }
-      const status = !nights ? 'Tarifa fuera del acuerdo' : departure > today ? 'Reservado' : 'Elegible';
+      const status = !nights ? 'Tarifa fuera del acuerdo' : departure > today ? 'Reservado'
+        : isPaid(group) ? 'Elegible' : 'Pendiente de cobro';
       return { hotel, reserva: group.Reserva || group.uid, grupo: group['Nombre del Grupo'] || group.Grupo || '',
         entrada: arrival, salida: departure, noches: nights, cents, outside, status };
     }).sort((a, b) => a.entrada.localeCompare(b.entrada));

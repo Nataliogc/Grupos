@@ -2925,6 +2925,13 @@
         const formattedDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
         const normalizedFormData = normalizeGroupData(formData);
+        // Forma de pago y cancelación del acuerdo de incentivos pasan al presupuesto
+        if (quoteAgreement && quoteAgreement.status === 'active' && (quoteAgreement.paymentTerms || quoteAgreement.cancellationTerms)) {
+          normalizedFormData.agreementTerms = {
+            agreementId: quoteAgreement.id, agency: quoteAgreement.agency, year: quoteAgreement.year,
+            payment: quoteAgreement.paymentTerms || '', cancellation: quoteAgreement.cancellationTerms || ''
+          };
+        }
         if (!normalizedFormData.Com_Comercial || String(normalizedFormData.Com_Comercial).trim() === '') {
           const autoCom = getCurrentCommercialName();
           if (autoCom) normalizedFormData.Com_Comercial = autoCom;
@@ -5105,6 +5112,13 @@ ${emailContent}`;
                               return <li key={segment.contractKey || i} className="rounded-lg bg-white px-2 py-1">{segment.travelerGroupId || 'Estancia ' + (i + 1)} · {text}</li>;
                             })}
                           </ul>}
+                        {(quoteAgreement.paymentTerms || quoteAgreement.cancellationTerms) && (
+                          <div className="mt-2 grid gap-1 text-xs">
+                            {quoteAgreement.paymentTerms && <p><strong>Forma de pago:</strong> {quoteAgreement.paymentTerms}</p>}
+                            {quoteAgreement.cancellationTerms && <p><strong>Cancelación:</strong> {quoteAgreement.cancellationTerms}</p>}
+                            <p className="text-slate-500">Se incluyen en las cláusulas del presupuesto al guardar.</p>
+                          </div>
+                        )}
                         {quoteAgreement.status === 'draft' ? <p className="mt-2 text-xs text-amber-800">El acuerdo debe aprobarse antes de aplicar sus tarifas.</p> :
                           agreementNights.length > 0 && <button type="button" onClick={applyIncentiveRates}
                             className="mt-2 rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-bold text-white">Aplicar tarifas del acuerdo</button>}
@@ -7229,7 +7243,29 @@ ${emailContent}`;
           }
           return getGeneralClauses(docMode);
         };
-        const effectiveClauses = getEffectiveClauses();
+        // Las condiciones pactadas en el acuerdo sustituyen a las generales de pago y cancelación
+        const applyAgreementTerms = (clauses) => {
+          const terms = g.agreementTerms;
+          if (!terms || (!terms.payment && !terms.cancellation) || !Array.isArray(clauses)) return clauses;
+          const source = 'según el acuerdo comercial ' + (terms.year || '') + ' con ' + (terms.agency || 'la agencia');
+          let paymentDone = false, cancellationDone = false;
+          const result = clauses.map(clause => {
+            const title = String(clause.title || '');
+            if (terms.payment && /pago/i.test(title) && !paymentDone) {
+              paymentDone = true;
+              return { ...clause, title: 'Forma de pago', body: 'Forma de pago ' + source + ': ' + terms.payment + ' Los importes y fechas límite son los indicados en el apartado Condiciones de pago.' };
+            }
+            if (terms.cancellation && /cancelaci/i.test(title) && !cancellationDone) {
+              cancellationDone = true;
+              return { ...clause, title: 'Condiciones de cancelación', body: 'Condiciones de cancelación ' + source + ': ' + terms.cancellation };
+            }
+            return clause;
+          });
+          if (terms.payment && !paymentDone) result.push({ title: 'Forma de pago', body: 'Forma de pago ' + source + ': ' + terms.payment });
+          if (terms.cancellation && !cancellationDone) result.push({ title: 'Condiciones de cancelación', body: 'Condiciones de cancelación ' + source + ': ' + terms.cancellation });
+          return result;
+        };
+        const effectiveClauses = applyAgreementTerms(getEffectiveClauses());
 
         const handleSaveDocClauses = async (mode = 'presupuesto') => {
           const isBudget = mode === 'presupuesto';

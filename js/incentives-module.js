@@ -22,6 +22,7 @@
   const companyResults = new Map();
   let tab = 'Condiciones';
   let busy = false;
+  let fiscalEditing = false;
 
   function collection(scope) {
     return window.db.collection('incentive_scopes').doc(scope).collection('agreements');
@@ -144,12 +145,15 @@
       '<label class="block">' + label + '<select class="' + field + '" name="' + name + '">' +
       Object.entries(options).map(([key, text]) => '<option value="' + key + '"' +
         (key === value ? ' selected' : '') + '>' + text + '</option>').join('') + '</select></label>';
-    const canEdit = a.status === 'draft' && editable.includes(member.roleKey);
-    return '<form id="conditions"><fieldset class="space-y-4" ' + (canEdit ? '' : 'disabled') + '>' +
+    const isDraft = a.status === 'draft';
+    const canEdit = editable.includes(member.roleKey) &&
+      (isDraft || (a.status === 'active' && ['admin', 'direction'].includes(member.roleKey)));
+    return (a.status === 'active' && !canEdit ? '<p class="mb-3 text-sm text-slate-600">El acuerdo está activo. Solo Dirección o Administrador pueden modificar sus condiciones.</p>' : '') +
+      '<form id="conditions"><fieldset class="space-y-4" ' + (canEdit ? '' : 'disabled') + '>' +
       '<div class="incentives-condition-grid">' +
       formField('Agencia', 'agency', a.agency, 'maxlength="120"') +
       formField('Ejercicio', 'year', a.year, 'type="number" min="2027" max="2099"') +
-      select('Hotel', 'scope', canEdit ? Object.fromEntries(scopesAllowed.map(key => [key, scopes[key]])) : { [a.scope]: scopes[a.scope] }, a.scope) +
+      select('Hotel', 'scope', canEdit && isDraft ? Object.fromEntries(scopesAllowed.map(key => [key, scopes[key]])) : { [a.scope]: scopes[a.scope] }, a.scope) +
       select('Base de la producción', 'base', { iva: 'Con IVA', neta: 'Sin IVA' }, a.base) +
       select('Liquidación', 'method', { saldo: 'Saldo comercial', abono: 'Abono' }, a.method) +
       formField('Fecha límite de cobro', 'cutoff', a.cutoff, 'type="date"') + '</div>' +
@@ -160,10 +164,26 @@
           tariff.code, tariff.roomType ? '' : tariff.label];
       }) : [['estandar', 2, 'AD', '']], canEdit) +
       rowEditor('tiers', a.tiers.map(t => [t.nights, t.rate]), canEdit) + '</div>' +
+      '<div class="incentives-condition-grid">' +
+      '<label class="block">Forma de pago<textarea class="' + field + '" name="paymentTerms" rows="4" maxlength="3000" ' +
+        'placeholder="Ej.: 30 % a la confirmación y resto 15 días antes de la llegada por transferencia">' + escape(a.paymentTerms || '') + '</textarea></label>' +
+      '<label class="block">Condiciones de cancelación<textarea class="' + field + '" name="cancellationTerms" rows="4" maxlength="3000" ' +
+        'placeholder="Ej.: sin gastos hasta 21 días antes; 50 % entre 20 y 8 días; 100 % con 7 días o menos">' + escape(a.cancellationTerms || '') + '</textarea></label>' +
+      '</div>' +
       '<p class="text-sm text-slate-600">El porcentaje alcanzado se aplica a toda la producción elegible.</p>' +
-      (canEdit ? '<button class="' + button + ' incentives-primary">Guardar borrador</button>' : '') + '</fieldset></form>' +
+      (canEdit ? '<button class="' + button + ' incentives-primary">' + (isDraft ? 'Guardar borrador' : 'Guardar cambios del acuerdo') + '</button>' : '') + '</fieldset></form>' +
       (a.id && a.status === 'draft' && ['admin', 'direction'].includes(member.roleKey)
-        ? '<button id="activate" class="' + button + ' mt-3">Aprobar y activar acuerdo</button>' : '');
+        ? '<button id="activate" class="' + button + ' mt-3">Aprobar y activar acuerdo</button>' : '') +
+      (a.id ? notesForm(a) : '');
+  }
+
+  // Observaciones internas del acuerdo (no se imprimen en el documento)
+  function notesForm(a) {
+    const canWrite = editable.includes(member.roleKey) && a.status !== 'closed';
+    return '<form id="notes-form" class="mt-6 space-y-2"><label class="block font-semibold">Observaciones y valoración comercial' +
+      '<textarea class="' + field + '" name="notes" rows="4" maxlength="3000" placeholder="Observaciones internas y valoración comercial del acuerdo"' +
+      (canWrite ? '' : ' readonly') + '>' + escape(a.notes || '') + '</textarea></label>' +
+      (canWrite ? '<button class="' + button + '">Guardar observaciones y valoración</button>' : '') + '</form>';
   }
 
   const fiscalFields = [
@@ -239,9 +259,22 @@
     if (!company) return result.error
       ? '<p>No se pudo consultar el fichero de empresas. Puedes verificar los datos desde la ficha de una reserva.</p>'
       : '<p>No hay datos fiscales guardados para esta razón social.</p>' + fiscalRegistration(a);
+    const canEditFiscal = editable.includes(member.roleKey);
+    if (canEditFiscal && fiscalEditing) {
+      return '<form id="fiscal-edit" class="incentives-register"><h3>Editar datos fiscales</h3><div class="incentives-fiscal">' +
+        fiscalFields.map(([name, label]) => {
+          const value = company[name] || (name === 'Email' ? company.Fiscal_Email : '') || '';
+          const type = name === 'Email' ? 'email' : name === 'Telefono' ? 'tel' : 'text';
+          const locked = name === 'Fiscal_CIF' && directory.length;
+          return '<label>' + label + '<input class="' + field + '" name="' + name + '" type="' + type + '" maxlength="180" value="' +
+            escape(value) + '"' + (['Fiscal_RazonSocial', 'Fiscal_CIF'].includes(name) ? ' required' : '') + (locked ? ' readonly title="El NIF identifica la ficha y no se puede cambiar"' : '') + '></label>';
+        }).join('') + '</div><div class="flex gap-2"><button class="' + button + ' incentives-primary">Guardar datos fiscales</button>' +
+        '<button type="button" id="fiscal-cancel" class="' + button + '">Cancelar</button></div></form>';
+    }
     return '<dl class="incentives-fiscal">' + fiscalFields.map(([field, label]) =>
       '<div><dt>' + label + '</dt><dd>' + escape(company[field] || (field === 'Email' ? company.Fiscal_Email : '') || '—') + '</dd></div>'
-    ).join('') + '</dl>';
+    ).join('') + '</dl>' +
+      (canEditFiscal ? '<button type="button" id="fiscal-edit-open" class="' + button + ' mt-3">Modificar datos fiscales</button>' : '');
   }
 
   function documentTables(a) {
@@ -318,7 +351,7 @@
 
   function production(a) {
     const intro = '<p class="mb-3 text-sm text-slate-600">Producción tomada de las reservas confirmadas en Nexus para esta agencia, hotel y ejercicio. ' +
-      'Cuenta el alojamiento a tarifa del acuerdo, sin gratuidades, y pasa a elegible cuando la estancia ha terminado. Importes ' +
+      'Cuenta el alojamiento a tarifa del acuerdo, sin gratuidades, y pasa a elegible cuando la estancia ha terminado y el grupo está saldado. Importes ' +
       (a.base === 'iva' ? 'con IVA' : 'sin IVA') + '.</p>';
     if (a.closure?.rows) return intro + productionTable(a.closure.rows);
     if (groupsError) return intro + '<p>No se han podido consultar las reservas de Nexus.</p>';
@@ -399,7 +432,7 @@
         '">' + label + '</button>').join('') + '</nav>' : '') +
       '<div class="incentives-detail-body">' + tabs[tab](a) + '</div>';
     detail.querySelectorAll('[data-tab]').forEach(node => {
-      node.onclick = () => { tab = node.dataset.tab; renderDetail(); };
+      node.onclick = () => { tab = node.dataset.tab; fiscalEditing = false; renderDetail(); };
     });
     bindActions(a);
   }
@@ -466,7 +499,9 @@
     }
     if (!data.agency.trim() || data.cutoff < year + '-12-31') throw new Error('Indica la agencia y una fecha límite igual o posterior al cierre del ejercicio.');
     return { agency: data.agency.trim(), year, scope: data.scope, base: data.base, method: data.method,
-      cutoff: data.cutoff, tariffs, tiers };
+      cutoff: data.cutoff, tariffs, tiers,
+      paymentTerms: String(data.paymentTerms || '').trim().slice(0, 3000),
+      cancellationTerms: String(data.cancellationTerms || '').trim().slice(0, 3000) };
   }
 
   async function moveDraft(a, fields) {
@@ -491,6 +526,30 @@
     if (registration) registration.onsubmit = event => {
       event.preventDefault();
       run(() => saveFiscalRegistration(a, registration));
+    };
+    if (get('fiscal-edit-open')) get('fiscal-edit-open').onclick = () => { fiscalEditing = true; renderDetail(); };
+    if (get('fiscal-cancel')) get('fiscal-cancel').onclick = () => { fiscalEditing = false; renderDetail(); };
+    const fiscalForm = get('fiscal-edit');
+    if (fiscalForm) fiscalForm.onsubmit = event => {
+      event.preventDefault();
+      run(async () => {
+        const company = Object.fromEntries([...new FormData(fiscalForm)].map(([key, value]) => [key, String(value).trim()]));
+        const cif = String(company.Fiscal_CIF || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (cif.length < 8 || !company.Fiscal_RazonSocial) throw new Error('Indica la razón social y un identificador fiscal válido.');
+        company.Fiscal_CIF = cif;
+        // Una sola escritura sobre la ficha de empresa (se crea si solo existía en una reserva)
+        await window.db.collection('companies').doc(cif).set({ ...company,
+          incentiveAgencyNames: firebase.firestore.FieldValue.arrayUnion(core.normalizeName(a.agency)),
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
+        companyResults.set(companyKey(a), { records: [{ ...company, incentiveAgencyNames: [core.normalizeName(a.agency)] }] });
+        fiscalEditing = false;
+      });
+    };
+    const notes = get('notes-form');
+    if (notes) notes.onsubmit = event => {
+      event.preventDefault();
+      const text = String(new FormData(notes).get('notes') || '').trim();
+      run(() => update(a, a.status, () => ({ notes: text })));
     };
     const series = get('new-series');
     if (series) series.onsubmit = event => {
@@ -519,6 +578,11 @@
       event.preventDefault();
       run(async () => {
         const fields = readConditions(form);
+        if (a.id && a.status === 'active') {
+          if (!confirm('El acuerdo ya está activo. ¿Guardar los cambios en sus condiciones?')) return;
+          const { scope, ...changes } = fields;
+          return update(a, 'active', () => changes);
+        }
         if (a.id && a.scope !== fields.scope) return moveDraft(a, fields);
         if (a.id) return update(a, 'draft', () => fields);
         const agreement = { ...fields, rows: [], status: 'draft', updatedBy: member.uid };
@@ -536,7 +600,8 @@
             const tariff = { code, roomType, guests, board, priceCents };
             return { ...tariff, label: core.tariffDescription(tariff) };
           }),
-          tiers: existing.tiers.map(t => ({ nights: t.nights, rate: t.rate }))
+          tiers: existing.tiers.map(t => ({ nights: t.nights, rate: t.rate })),
+          paymentTerms: existing.paymentTerms || '', cancellationTerms: existing.cancellationTerms || ''
         })) throw new Error('Guarda el borrador antes de aprobarlo.');
         return { status: 'active' };
       }));
