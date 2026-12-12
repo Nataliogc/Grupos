@@ -7140,7 +7140,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
       const PMS_TEST_KEY = 'nexusPmsLink';
       const PMS_PAX = { 'DOBLE DE USO INDIVIDUAL': 1, 'DOBLE': 2, 'DOBLE + SUPLETORIA': 3, 'DOBLE + SUPLETORIA NIÑO': 3, 'CUÁDRUPLE': 4, 'SUITE': 2, 'SUITE SUPERIOR': 2 };
       const [pmsSending, setPmsSending] = useState(() => false);
-      const pmsNextDay = (date) => { const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() + 1); return toInputDate(d); };
+      const pmsNextDay = (date) => { const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
       const buildPmsLinesForGroup = (group) => {
         const records = group.records || [];
         const rlRec = records.find(r => r.RoomingList_JSON && r.RoomingList_JSON !== '[]');
