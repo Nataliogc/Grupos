@@ -7199,6 +7199,8 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
         });
         return { lines: Object.values(lines).sort((a, b) => a.arrival.localeCompare(b.arrival) || a.type.localeCompare(b.type)), generic };
       };
+      // Fecha de hoy en formato AAAA-MM-DD (el toInputDate de este módulo no acepta objetos Date)
+      const pmsToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
       // Configuración del PMS guardada solo en este navegador
       const getPmsConfig = (ask) => {
         let cfg = {};
@@ -7264,7 +7266,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
       }, []);
       // Estado de un grupo respecto al PMS
       const pmsGroupState = (g) => {
-        const today = toInputDate(new Date());
+        const today = pmsToday();
         const out = toInputDate(g.departure || g.records?.[0]?.['Salida']);
         const built = buildPmsPayload(g);
         const remote = pmsInfo.budgets[built.payload.budgetId];
@@ -7325,7 +7327,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
         if (!cfg) return;
         const info = await loadPmsStatus();
         if (!info) { alert('No se pudo enviar al PMS.\n\n' + PMS_OFFLINE_MSG); return; }
-        const today = toInputDate(new Date());
+        const today = pmsToday();
         const prepared = (groupedData || []).map(g => ({ g, ...buildPmsPayload(g) })).filter(x => {
           const out = toInputDate(x.g.departure || x.g.records?.[0]?.['Salida']);
           const remote = info.budgets[x.payload.budgetId];
