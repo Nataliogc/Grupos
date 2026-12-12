@@ -472,6 +472,24 @@ test('Incentivos: restringe el acceso por hotel, la aprobación y la liquidació
     tariffs: [{ code: 'AD', label: 'Doble AD' }], tiers: [{ nights: 150, rate: 1 }] };
 
   assert.equal((await fsCreate(collection, 'pilot', draft, commercial.idToken)).status, 200);
+  const moveFrom = collection + '/movable';
+  const moveTo = 'incentive_scopes/ambos/agreements/movable';
+  const documentName = path => 'projects/' + PROJECT_ID + '/databases/(default)/documents/' + path;
+  const move = user => fetch(BASE_DOC_URL + ':commit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + user.idToken },
+    body: JSON.stringify({ writes: [
+      { update: { name: documentName(moveTo), ...toDocBody({ ...draft, scope: 'ambos', updatedBy: user.uid }) },
+        currentDocument: { exists: false } },
+      { delete: documentName(moveFrom) }
+    ] })
+  });
+  assert.equal((await fsCreate(collection, 'movable', draft, commercial.idToken)).status, 200);
+  assert.equal((await fsDelete(moveFrom, commercial.idToken)).status, 403);
+  assert.equal((await move(commercial)).status, 403);
+  assert.equal((await move(direction)).status, 200);
+  assert.equal((await fsGet(moveFrom, direction.idToken)).status, 404);
+  assert.equal((await fsGet(moveTo, direction.idToken)).status, 200);
   assert.equal((await fsGet(path, users.receptionGuadiana.idToken)).status, 403);
   assert.equal((await fsCreate('incentive_scopes/ambos/agreements', 'pilot',
     { ...draft, scope: 'ambos' }, commercial.idToken)).status, 403);

@@ -7,8 +7,8 @@
   const notice = message => { get('notice').textContent = message; };
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-  const button = 'rounded-lg border border-slate-300 px-3 py-2 font-semibold hover:bg-slate-100 disabled:opacity-50';
-  const field = 'w-full rounded-lg border border-slate-300 p-2';
+  const button = 'incentives-button';
+  const field = 'incentives-field';
   const scopes = { ...core.hotels, ambos: 'Ambos hoteles' };
   const editable = ['admin', 'direction', 'commercial'];
   const closers = ['admin', 'direction', 'administration'];
@@ -34,11 +34,11 @@
   }
 
   function table(headers, rows) {
-    if (!rows.length) return '<p class="p-4 text-slate-600">No hay registros.</p>';
-    return '<div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-slate-100"><tr>' +
-      headers.map(label => '<th scope="col" class="whitespace-nowrap p-3">' + label + '</th>').join('') +
-      '</tr></thead><tbody class="divide-y">' + rows.map(row => '<tr>' +
-        row.map(value => '<td class="whitespace-nowrap p-3">' + value + '</td>').join('') + '</tr>').join('') +
+    if (!rows.length) return '<p class="incentives-empty">No hay registros para mostrar.</p>';
+    return '<div class="incentives-table-wrap"><table class="incentives-table"><thead><tr>' +
+      headers.map(label => '<th scope="col">' + label + '</th>').join('') +
+      '</tr></thead><tbody>' + rows.map(row => '<tr>' +
+        row.map(value => '<td>' + value + '</td>').join('') + '</tr>').join('') +
       '</tbody></table></div>';
   }
 
@@ -46,15 +46,21 @@
     return totals.remaining === null ? 'Tramo máximo' : 'Faltan ' + escape(totals.remaining) + ' noches para el ' + escape(totals.nextRate) + ' %';
   }
 
+  function badge(status) {
+    const variant = Object.hasOwn(core.states, status) ? status : 'draft';
+    return '<span class="incentives-badge incentives-badge-' + variant + '">' + core.states[variant] + '</span>';
+  }
+
   function renderList() {
     const years = [...new Set(agreements.map(a => a.year))];
     const previousYear = list.querySelector('select')?.value || '';
-    list.innerHTML = '<div class="flex flex-wrap gap-3 p-4"><label>Ejercicio <select class="' + button +
+    list.innerHTML = '<div class="incentives-list-heading"><h2>Acuerdos</h2><span id="results-count"></span></div>' +
+      '<div class="incentives-filters"><label>Ejercicio<select class="' + field +
       '"><option value="">Todos</option>' + years.map(year => '<option>' + year + '</option>').join('') +
-      '</select></label><label>Agencia <input class="' + button + '" type="search"></label>' +
-      '<label>Hotel <select id="scope-filter" class="' + button + '"><option value="">Todos</option>' +
+      '</select></label><label>Agencia<input class="' + field + '" type="search" placeholder="Buscar agencia"></label>' +
+      '<label>Hotel<select id="scope-filter" class="' + field + '"><option value="">Todos</option>' +
       scopesAllowed.map(key => '<option value="' + key + '">' + scopes[key] + '</option>').join('') +
-      '</select></label><label>Estado <select id="status-filter" class="' + button +
+      '</select></label><label>Estado<select id="status-filter" class="' + field +
       '"><option value="">Todos</option>' + Object.entries(core.states).map(([key, label]) =>
         '<option value="' + key + '">' + label + '</option>').join('') + '</select></label></div><div id="results"></div>';
     const yearFilter = list.querySelector('select');
@@ -67,12 +73,13 @@
         a.agency.toLowerCase().includes(agencyFilter.value.trim().toLowerCase()) &&
         (!scopeFilter.value || a.scope === scopeFilter.value) &&
         (!statusFilter.value || a.status === statusFilter.value));
+      get('results-count').textContent = shown.length + (shown.length === 1 ? ' acuerdo' : ' acuerdos');
       get('results').innerHTML = table(['Agencia', 'Ejercicio', 'Hotel', 'Estado', 'Noches elegibles', 'Tramo', 'Próximo tramo', 'Rápel'],
         shown.map((a, index) => {
           const totals = a.closure?.totals || core.summarize(a);
-          return ['<button class="font-semibold text-emerald-800 underline" data-open="' + index + '">' + escape(a.agency) + '</button>',
-            escape(a.year), escape(scopes[a.scope]), escape(core.states[a.status]), escape(totals.nights), escape(totals.rate) + ' %', nextTranche(totals),
-            core.formatMoney(totals.incentive)];
+          return ['<button type="button" class="incentives-agency" data-open="' + index + '">' + escape(a.agency) + '</button>',
+            escape(a.year), escape(scopes[a.scope]), badge(a.status), escape(totals.nights), escape(totals.rate) + ' %', nextTranche(totals),
+            '<strong class="incentives-amount">' + core.formatMoney(totals.incentive) + '</strong>'];
         }));
       list.querySelectorAll('[data-open]').forEach(node => {
         node.onclick = () => { current = shown[Number(node.dataset.open)]; tab = 'Seguimiento'; renderDetail(); };
@@ -81,6 +88,30 @@
     yearFilter.onchange = scopeFilter.onchange = statusFilter.onchange = show;
     agencyFilter.oninput = show;
     show();
+  }
+
+  const rowEditors = {
+    tariffs: { title: 'Tarifas admitidas', add: 'Añadir tarifa',
+      fields: [['tariffCode', 'Código de tarifa', 'maxlength="80"'], ['tariffLabel', 'Descripción y precio', 'maxlength="160"']] },
+    tiers: { title: 'Tramos de rápel', add: 'Añadir tramo',
+      fields: [['tierNights', 'Habitaciones-noche', 'type="number" min="1" max="99999" step="1"'],
+        ['tierRate', 'Rápel (%)', 'type="number" min="0.01" max="99.99" step="0.01"']] }
+  };
+
+  function editorRow(config, values, editableRow) {
+    return '<div class="incentives-editor-row">' + config.fields.map(([name, label, attrs], index) =>
+      '<label>' + label + '<input class="' + field + '" name="' + name + '" value="' +
+      escape(values[index]) + '" ' + attrs + ' required></label>').join('') +
+      (editableRow ? '<button type="button" class="incentives-remove" data-remove aria-label="Quitar fila" title="Quitar fila">×</button>' : '') +
+      '</div>';
+  }
+
+  function rowEditor(key, rows, editableRows) {
+    const config = rowEditors[key];
+    return '<section class="incentives-editor"><h3>' + config.title + '</h3><div data-rows="' + key + '">' +
+      rows.map(row => editorRow(config, row, editableRows)).join('') + '</div>' +
+      (editableRows ? '<button type="button" class="' + button + '" data-add="' + key + '">+ ' + config.add + '</button>' : '') +
+      '</section>';
   }
 
   function conditions(a) {
@@ -93,21 +124,18 @@
         (key === value ? ' selected' : '') + '>' + text + '</option>').join('') + '</select></label>';
     const canEdit = a.status === 'draft' && editable.includes(member.roleKey);
     return '<form id="conditions"><fieldset class="space-y-4" ' + (canEdit ? '' : 'disabled') + '>' +
-      '<div class="grid gap-3 sm:grid-cols-2">' +
+      '<div class="incentives-condition-grid">' +
       formField('Agencia', 'agency', a.agency, 'maxlength="120"') +
       formField('Ejercicio', 'year', a.year, 'type="number" min="2027" max="2099"') +
-      select('Hotel', 'scope', a.id ? { [a.scope]: scopes[a.scope] } : Object.fromEntries(scopesAllowed.map(key => [key, scopes[key]])), a.scope) +
+      select('Hotel', 'scope', canEdit ? Object.fromEntries(scopesAllowed.map(key => [key, scopes[key]])) : { [a.scope]: scopes[a.scope] }, a.scope) +
       select('Base de la producción', 'base', { iva: 'Con IVA', neta: 'Sin IVA' }, a.base) +
       select('Liquidación', 'method', { saldo: 'Saldo comercial', abono: 'Abono' }, a.method) +
       formField('Fecha límite de cobro', 'cutoff', a.cutoff, 'type="date"') + '</div>' +
-      '<label class="block">Tarifas admitidas (código del CSV | descripción y precio, una por línea)<textarea class="' +
-      field + '" name="tariffs" rows="3" maxlength="2000" required>' +
-      escape(a.tariffs.map(t => t.code + ' | ' + t.label).join('\n')) + '</textarea></label>' +
-      '<label class="block">Tramos (noches | porcentaje, uno por línea)<textarea class="' +
-      field + '" name="tiers" rows="4" maxlength="300" required>' +
-      escape(a.tiers.map(t => t.nights + ' | ' + t.rate).join('\n')) + '</textarea></label>' +
+      '<div class="incentives-editors">' +
+      rowEditor('tariffs', a.tariffs.length ? a.tariffs.map(t => [t.code, t.label]) : [['', '']], canEdit) +
+      rowEditor('tiers', a.tiers.map(t => [t.nights, t.rate]), canEdit) + '</div>' +
       '<p class="text-sm text-slate-600">El porcentaje alcanzado se aplica a toda la producción elegible.</p>' +
-      (canEdit ? '<button class="' + button + '">Guardar borrador</button>' : '') + '</fieldset></form>' +
+      (canEdit ? '<button class="' + button + ' incentives-primary">Guardar borrador</button>' : '') + '</fieldset></form>' +
       (a.id && a.status === 'draft' && ['admin', 'direction'].includes(member.roleKey)
         ? '<button id="activate" class="' + button + ' mt-3">Aprobar y activar acuerdo</button>' : '');
   }
@@ -143,9 +171,19 @@
 
   function summary(a) {
     const t = a.closure?.totals || core.summarize(a);
-    return table(['Reservadas', 'Pendientes de cobro', 'Elegibles', 'Producción elegible', 'Tramo', 'Próximo tramo', 'Rápel'],
-      [[escape(t.reserved), escape(t.pending), escape(t.nights), core.formatMoney(t.cents), escape(t.rate) + ' %', nextTranche(t), core.formatMoney(t.incentive)]]) +
-      '<h3 class="mb-2 mt-5 font-semibold">Producción elegible por hotel</h3>' +
+    const nextTier = a.tiers.find(tier => tier.nights > t.nights);
+    const target = nextTier?.nights || a.tiers.at(-1)?.nights || 1;
+    const progress = Math.max(0, Math.min(100, Math.round(100 * t.nights / target)));
+    const metrics = [
+      ['Noches elegibles', escape(t.nights)], ['Producción elegible', core.formatMoney(t.cents)],
+      ['Tramo alcanzado', escape(t.rate) + ' %'], [a.closure ? 'Rápel aprobado' : 'Rápel estimado', core.formatMoney(t.incentive)]
+    ];
+    return '<dl class="incentives-metrics">' + metrics.map(([label, value]) =>
+      '<div><dt>' + label + '</dt><dd>' + value + '</dd></div>').join('') + '</dl>' +
+      '<div class="incentives-progress"><div><strong>Próximo tramo</strong><span>' + nextTranche(t) + '</span></div>' +
+      '<progress aria-label="Avance al próximo tramo" max="100" value="' + progress + '"></progress>' +
+      '<p>' + escape(t.reserved) + ' noches reservadas · ' + escape(t.pending) + ' pendientes de cobro</p></div>' +
+      '<h3 class="incentives-section-title">Producción elegible por hotel</h3>' +
       table(['Hotel', 'Noches', 'Importe'], Object.entries(t.byHotel).map(([hotel, v]) =>
         [escape(scopes[hotel]), escape(v.nights), core.formatMoney(v.cents)]));
   }
@@ -173,10 +211,13 @@
     const a = current;
     const tabs = { Condiciones: conditions, 'Reservas Nexus': nexusReservations, Producción: production, Seguimiento: summary, Liquidación: settlement };
     detail.hidden = false;
-    detail.innerHTML = '<h2 class="mb-3 text-xl font-bold">' + escape(a.agency || 'Nuevo acuerdo') + '</h2>' +
-      (a.id ? '<div class="mb-4 flex flex-wrap gap-2">' + Object.keys(tabs).map(label =>
-        '<button data-tab="' + label + '" aria-pressed="' + (tab === label) + '" class="' + button +
-        (tab === label ? ' bg-emerald-50' : '') + '">' + label + '</button>').join('') + '</div>' : '') + tabs[tab](a);
+    const metadata = a.id ? '<p>' + escape(scopes[a.scope]) + ' · Ejercicio ' + escape(a.year) + '</p>' : '';
+    detail.innerHTML = '<header class="incentives-detail-heading"><div><h2>' + escape(a.agency || 'Nuevo acuerdo') +
+      '</h2>' + metadata + '</div>' + (a.id ? badge(a.status) : '') + '</header>' +
+      (a.id ? '<nav aria-label="Secciones del acuerdo" class="incentives-tabs">' + Object.keys(tabs).map(label =>
+        '<button type="button" data-tab="' + label + '" aria-pressed="' + (tab === label) +
+        '">' + label + '</button>').join('') + '</nav>' : '') +
+      '<div class="incentives-detail-body">' + tabs[tab](a) + '</div>';
     detail.querySelectorAll('[data-tab]').forEach(node => {
       node.onclick = () => { tab = node.dataset.tab; renderDetail(); };
     });
@@ -211,22 +252,22 @@
     });
   }
 
-  function pairs(value) {
-    return String(value).trim().split(/\r?\n/).map(line => line.split('|').map(part => part.trim()));
-  }
-
   function readConditions(form) {
-    const data = Object.fromEntries(new FormData(form));
+    const values = new FormData(form);
+    const data = Object.fromEntries(values);
     const year = Number(data.year);
-    const tariffs = pairs(data.tariffs).map(([code, label, extra]) => {
-      if (!code || !label || extra !== undefined || code.length > 80) throw new Error('Revisa los códigos y las descripciones de tarifa.');
+    const labels = values.getAll('tariffLabel');
+    const rates = values.getAll('tierRate');
+    const tariffs = values.getAll('tariffCode').map((value, i) => {
+      const code = value.trim();
+      const label = labels[i].trim();
+      if (!code || !label) throw new Error('Revisa los códigos y las descripciones de tarifa.');
       return { code, label };
     });
-    const tiers = pairs(data.tiers).map(([nights, rate, extra]) => {
-      if (!/^\d{1,5}$/.test(nights) || !/^\d{1,2}(\.\d{1,2})?$/.test(rate) || extra !== undefined ||
-          Number(nights) < 1 || Number(rate) <= 0) throw new Error('Introduce noches enteras y porcentajes entre 0 y 100.');
-      return { nights: Number(nights), rate: Number(rate) };
-    }).sort((a, b) => a.nights - b.nights);
+    const tiers = values.getAll('tierNights').map((value, i) => ({
+      nights: Number(value), rate: Number(rates[i])
+    })).sort((a, b) => a.nights - b.nights);
+    if (!tariffs.length || !tiers.length) throw new Error('Añade al menos una tarifa y un tramo.');
     if (new Set(tariffs.map(t => t.code)).size !== tariffs.length ||
         tiers.some((tier, i) => i && (tier.nights === tiers[i - 1].nights || tier.rate <= tiers[i - 1].rate))) {
       throw new Error('Los códigos y umbrales deben ser únicos y los porcentajes deben aumentar.');
@@ -236,12 +277,45 @@
       cutoff: data.cutoff, tariffs, tiers };
   }
 
+  async function moveDraft(a, fields) {
+    const from = collection(a.scope).doc(a.id);
+    const to = collection(fields.scope).doc(a.id);
+    current = await window.db.runTransaction(async tx => {
+      const snapshot = await tx.get(from);
+      const old = snapshot.data();
+      if (!old || old.status !== 'draft') throw new Error('Solo se puede cambiar el hotel de un borrador.');
+      const destination = await tx.get(to);
+      if (destination.exists) throw new Error('Ya existe una ficha con ese identificador en el hotel elegido.');
+      const next = { ...old, ...fields, updatedBy: member.uid };
+      tx.set(to, next);
+      tx.delete(from);
+      return { ...next, id: a.id };
+    });
+  }
+
   function bindActions(a) {
     const form = get('conditions');
+    if (form) form.onclick = event => {
+      const add = event.target.closest('[data-add]');
+      const remove = event.target.closest('[data-remove]');
+      if (add) {
+        const key = add.dataset.add;
+        const rows = form.querySelector('[data-rows="' + key + '"]');
+        if (rows.children.length >= (key === 'tariffs' ? 100 : 30)) return;
+        rows.insertAdjacentHTML('beforeend', editorRow(rowEditors[key], ['', ''], true));
+        rows.lastElementChild.querySelector('input').focus();
+      }
+      if (remove) {
+        const row = remove.closest('.incentives-editor-row');
+        if (row.parentElement.children.length > 1) row.remove();
+        else row.querySelectorAll('input').forEach(input => { input.value = ''; });
+      }
+    };
     if (form) form.onsubmit = event => {
       event.preventDefault();
       run(async () => {
         const fields = readConditions(form);
+        if (a.id && a.scope !== fields.scope) return moveDraft(a, fields);
         if (a.id) return update(a, 'draft', () => fields);
         const agreement = { ...fields, rows: [], status: 'draft', updatedBy: member.uid };
         const ref = await collection(fields.scope).add(agreement);
@@ -249,7 +323,7 @@
       });
     };
     if (get('activate')) get('activate').onclick = () => {
-      if (confirm('¿Confirmas la aprobación de las condiciones guardadas?')) run(() => update(a, 'draft', existing => {
+      if (form.reportValidity() && confirm('¿Confirmas la aprobación de las condiciones guardadas?')) run(() => update(a, 'draft', existing => {
         if (JSON.stringify(readConditions(form)) !== JSON.stringify({
           agency: existing.agency, year: existing.year, scope: existing.scope, base: existing.base,
           method: existing.method, cutoff: existing.cutoff,
@@ -357,6 +431,9 @@
     load().then(() => {
       get('new').hidden = !canEdit;
       get('pilot').hidden = !canPreparePilot;
+      const params = new URLSearchParams(window.location.search);
+      current = agreements.find(a => a.id === params.get('acuerdo') && a.scope === params.get('hotel')) || null;
+      if (current) { tab = 'Seguimiento'; renderDetail(); }
       notice('');
     }).catch(error => {
       console.error(error);

@@ -7,6 +7,7 @@
   <link rel="icon" href="favicon.ico">
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="css/incentives.css?v=2.5.216">
   <style>html:not(.nexus-auth-verified) body { visibility: hidden; }</style>
   <script src="js/vendor/lucide.min.js" defer></script>
   <script src="js/vendor/firebase-app-compat.js" defer></script>
@@ -17,21 +18,26 @@
   <script src="js/nexus-auth-guard.staging.js" defer></script>
   <script src="js/version.js" defer></script>
   <script src="js/services/budgetStatus.js" defer></script>
-  <script src="js/navigation.js?v=2.5.215" defer></script>
+  <script src="js/navigation.js?v=2.5.216" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js" defer></script>
-  <script src="js/incentives-core.js?v=2.5.215" defer></script>
-  <script src="js/incentives-module.js?v=2.5.215" defer></script>
+  <script src="js/incentives-core.js?v=2.5.216" defer></script>
+  <script src="js/incentives-module.js?v=2.5.216" defer></script>
 </head>
-<body class="bg-slate-50 text-slate-900">
-  <main class="mx-auto max-w-7xl space-y-6 p-4 sm:p-8">
-    <header class="flex flex-wrap items-center justify-between gap-4">
-      <h1 class="text-3xl font-bold">Incentivos por volumen</h1>
-      <div class="flex flex-wrap gap-2"><button id="pilot" type="button" class="rounded-lg border border-slate-300 px-4 py-2" hidden>Preparar piloto Beijing</button>
-      <button id="new" type="button" class="rounded-lg bg-emerald-800 px-4 py-2 text-white" hidden>Nuevo acuerdo</button></div>
+<body class="incentives-page">
+  <main class="incentives-shell">
+    <header class="incentives-hero">
+      <div class="incentives-hero-title">
+        <span class="incentives-hero-icon" aria-hidden="true"><i data-lucide="trending-up"></i></span>
+        <div><h1>Incentivos por volumen</h1><p>Acuerdos comerciales y seguimiento del rápel</p></div>
+      </div>
+      <div class="incentives-actions">
+        <button id="pilot" type="button" class="incentives-button incentives-hero-secondary" hidden>Preparar piloto Beijing</button>
+        <button id="new" type="button" class="incentives-button incentives-hero-primary" hidden><i data-lucide="plus" aria-hidden="true"></i> Nuevo acuerdo</button>
+      </div>
     </header>
-    <p id="notice" role="status" class="text-sm text-slate-700"></p>
-    <section id="agreements" aria-label="Acuerdos" class="overflow-x-auto rounded-xl border bg-white"></section>
-    <section id="detail" aria-label="Ficha del acuerdo" class="rounded-xl border bg-white p-5" hidden></section>
+    <p id="notice" role="status" class="incentives-notice"></p>
+    <section id="agreements" aria-label="Acuerdos" class="incentives-card"></section>
+    <section id="detail" aria-label="Ficha del acuerdo" class="incentives-card" hidden></section>
   </main>
 </body>
 </html>

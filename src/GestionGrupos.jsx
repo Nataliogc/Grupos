@@ -1,3 +1,49 @@
+    function CompanyIncentiveLookup({ group, companyName }) {
+      const [result, setResult] = React.useState({ agreements: null, error: false });
+      const agency = group["Empresa/Agencia"] || group.Empresa;
+      const member = window.nexusVerifiedMember;
+      const allowed = member && ['admin', 'direction', 'commercial', 'administration'].includes(member.roleKey);
+      React.useEffect(() => {
+        if (!allowed) return;
+        const scopes = ['guadiana', 'cumbria'].filter(hotel => member.hotels.includes(hotel));
+        if (scopes.length === 2) scopes.push('ambos');
+        let cancelled = false;
+        Promise.all(scopes.map(scope => window.db.collection('incentive_scopes').doc(scope)
+          .collection('agreements').get({ source: 'server' })))
+          .then(snapshots => {
+            if (!cancelled) setResult({ agreements: snapshots.flatMap(snapshot =>
+              snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }))), error: false });
+          })
+          .catch(() => { if (!cancelled) setResult({ agreements: [], error: true }); });
+        return () => { cancelled = true; };
+      }, [allowed, member]);
+      if (!allowed || !window.NexusIncentives) return null;
+      const core = window.NexusIncentives;
+      const renderMatches = () => {
+        if (!String(agency || "").trim() && !String(companyName || "").trim()) return <p>Indica la empresa o agencia para consultar sus acuerdos.</p>;
+        if (result.error) return <p>No se pudo consultar Incentivos en este momento.</p>;
+        if (!result.agreements) return <p>Buscando acuerdos…</p>;
+        const matches = result.agreements.filter(agreement =>
+          [agency, companyName].some(name => core.matchesAgreement(agreement, group, name)));
+        if (!matches.length) return <p>No hay acuerdos para esta empresa o agencia, hotel y fechas de estancia.</p>;
+        return <ul className="space-y-2">{matches.map(agreement => (
+          <li key={agreement.scope + '/' + agreement.id} className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-bold">{agreement.agency} · {agreement.year} · {core.states[agreement.status]}</span>
+            <a className="font-bold text-blue-700 underline" target="_blank" rel="noopener"
+              href={'Incentivos.html?' + new URLSearchParams({ acuerdo: agreement.id, hotel: agreement.scope })}>
+              Ver acuerdo
+            </a>
+          </li>
+        ))}</ul>;
+      };
+      return (
+        <section className="rounded-2xl border border-blue-100 bg-blue-50 p-4 text-sm text-slate-700" aria-label="Acuerdos de empresa o agencia">
+          <h4 className="mb-2 text-xs font-black uppercase tracking-wider text-blue-800">Acuerdos de empresa / agencia</h4>
+          <div role="status">{renderMatches()}</div>
+        </section>
+      );
+    }
+
 
 
     // Aseguramos que las librerías estén disponibles
@@ -28997,7 +29043,7 @@ const base =
 
                         <h3 className="text-xl font-black uppercase tracking-widest leading-none">
 
-                          Ficha Completa de Empresa
+                          Ficha completa de empresa / agencia
 
                         </h3>
 
@@ -29028,6 +29074,11 @@ const base =
 
 
                   <div className="p-8 space-y-8 overflow-y-auto custom-scrollbar">
+
+                    <CompanyIncentiveLookup
+                      group={selectedGroupFicha?.records?.[0] || {}}
+                      companyName={tempClientData.Fiscal_RazonSocial}
+                    />
 
                     {/* Sección 1: Datos Identificativos */}
 

@@ -69,17 +69,19 @@
       .toLowerCase().trim().replace(/\s+/g, ' ');
   }
 
+  function matchesAgreement(candidate, group, agencyName) {
+    const agency = normalizeName(agencyName);
+    const hotel = normalizeName(group.Hotel_Asignado || group.Hotel);
+    const hotelKey = Object.keys(hotels).find(key => hotel.includes(key));
+    if (!agency || normalizeName(candidate.agency) !== agency || !scopeHotels(candidate.scope).includes(hotelKey)) return false;
+    const stays = group.isMultiSegment && group.segments?.length
+      ? group.segments.map(stay => [stay.in, stay.out])
+      : [[group.Entrada, group.Salida]];
+    return stays.some(([arrival, departure]) => validDate(arrival) && validDate(departure) &&
+      arrival < departure && arrival < (candidate.year + 1) + '-01-01' && departure > candidate.year + '-01-01');
+  }
+
   function linkedGroups(agreement, agreements, groups, isBudgetRecord) {
-    const matches = (candidate, group, agency) => {
-      const hotel = normalizeName(group.Hotel_Asignado || group.Hotel);
-      const hotelKey = Object.keys(hotels).find(key => hotel.includes(key));
-      if (!agency || normalizeName(candidate.agency) !== agency || !scopeHotels(candidate.scope).includes(hotelKey)) return false;
-      const stays = group.isMultiSegment && group.segments?.length
-        ? group.segments.map(stay => [stay.in, stay.out])
-        : [[group.Entrada, group.Salida]];
-      return stays.some(([arrival, departure]) => validDate(arrival) && validDate(departure) &&
-        arrival < departure && arrival < (candidate.year + 1) + '-01-01' && departure > candidate.year + '-01-01');
-    };
     const byId = new Map(groups.flatMap(group => [group.uid, group.Reserva].filter(Boolean)
       .map(id => [String(id).trim(), group])));
     const hiddenQuoteIds = new Set(groups.filter(group => {
@@ -95,14 +97,14 @@
           [group.uid, group.Reserva].some(id => id && hiddenQuoteIds.has(String(id).trim())))) return [];
       const source = byId.get(String(group.sourceQuoteId || group.Presupuesto_Origen || '').trim());
       const agency = normalizeName(group['Empresa/Agencia'] || source?.['Empresa/Agencia']);
-      if (!matches(agreement, group, agency)) return [];
+      if (!matchesAgreement(agreement, group, agency)) return [];
       const alternatives = agreements.filter(candidate => candidate.id !== agreement.id &&
-        candidate.status === 'active' && matches(candidate, group, agency));
+        candidate.status === 'active' && matchesAgreement(candidate, group, agency));
       return [{ group, confirmed, ambiguous: alternatives.length > 0 }];
     }).sort((a, b) => String(a.group.Entrada || '').localeCompare(String(b.group.Entrada || '')));
   }
 
-  const api = { columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups };
+  const api = { columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups, matchesAgreement };
   if (typeof module !== 'undefined') module.exports = api;
   else root.NexusIncentives = api;
 })(globalThis);

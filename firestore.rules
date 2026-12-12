@@ -99,6 +99,14 @@ service cloud.firestore {
           && after.remainingCents == before.remainingCents - movement.cents
           && after.remainingCents >= 0;
       }
+      function movedTo(destination) {
+        let target = /databases/$(database)/documents/incentive_scopes/$(destination)/agreements/$(agreementId);
+        return scope != destination && !exists(target) && existsAfter(target)
+          && getAfter(target).data.status == 'draft'
+          && getAfter(target).data.updatedBy == request.auth.uid;
+      }
+      allow delete: if commercialEditor() && canAccessScope() && resource.data.status == 'draft'
+        && (movedTo('guadiana') || movedTo('cumbria') || movedTo('ambos'));
       allow read: if permitted(['admin', 'direction', 'commercial', 'administration']) && canAccessScope();
       allow create: if commercialEditor() && canAccessScope()
         && request.resource.data.keys().hasOnly(['agency', 'year', 'scope', 'base', 'method', 'cutoff',

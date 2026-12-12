@@ -1,0 +1,74 @@
+.incentives-page { background: #f3f6f9; color: #17243b; }
+.incentives-shell { display: grid; gap: 20px; width: min(100% - 32px, 1280px); margin: 20px auto 48px; }
+.incentives-hero { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 20px; padding: clamp(20px, 4vw, 36px); border-radius: 24px; color: white; background: linear-gradient(115deg,#101c30,#173750 72%,#20564f); box-shadow: 0 12px 30px #15273b20; }
+.incentives-hero-title, .incentives-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.incentives-hero-icon { display: grid; place-items: center; width: 52px; height: 52px; color: #acf1d2; background: #b6fbe01a; border: 1px solid #b6fbe043; border-radius: 16px; }
+.incentives-hero h1 { margin: 0; font-size: clamp(1.45rem, 3vw, 2.1rem); line-height: 1.15; font-weight: 850; }
+.incentives-hero p { margin: 6px 0 0; color: #c8d8e6; font-size: .88rem; }
+.incentives-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 8px 14px; border: 1px solid #d5deea; border-radius: 11px; background: white; color: #253854; font-size: .85rem; font-weight: 750; cursor: pointer; }
+.incentives-button:hover { background: #eff5fc; }
+.incentives-button[hidden], .incentives-card[hidden] { display: none; }
+.incentives-button svg { width: 17px; height: 17px; }
+.incentives-hero-primary { background: #b4f1d2; color: #103c2d; border-color: #b4f1d2; }
+.incentives-hero-primary:hover { background: #d3f9e6; }
+.incentives-hero-secondary { color: white; background: #ffffff10; border-color: #ffffff50; }
+.incentives-hero-secondary:hover { background: #ffffff28; }
+.incentives-primary { color: #fff; background: #235bc6; border-color: #235bc6; }
+.incentives-primary:hover { background: #174ba9; }
+.incentives-button:disabled { opacity: .5; cursor: default; }
+.incentives-notice { margin: 0; padding: 10px 16px; border-radius: 12px; background: #e8f0fa; font-size: .88rem; }
+.incentives-notice:empty { display: none; }
+.incentives-card { min-width: 0; overflow: hidden; border: 1px solid #e1e8f1; border-radius: 22px; background: white; box-shadow: 0 5px 18px #192d4710; }
+.incentives-list-heading, .incentives-detail-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 20px 24px 12px; }
+.incentives-list-heading h2, .incentives-detail-heading h2 { margin: 0; font-size: 1.26rem; font-weight: 850; }
+.incentives-list-heading span, .incentives-detail-heading p { color: #546882; font-size: .83rem; }
+.incentives-filters { display: grid; grid-template-columns: minmax(100px,.7fr) minmax(160px,1.5fr) repeat(2,minmax(130px,1fr)); gap: 12px; padding: 0 24px 18px; }
+.incentives-page label { display: block; color: #405671; font-size: .81rem; font-weight: 700; }
+.incentives-field { display: block; width: 100%; margin-top: 5px; padding: 9px 11px; border: 1px solid #d9e3ef; border-radius: 10px; color: #182b44; background: #f7f9fc; font-weight: 500; }
+.incentives-field:focus, .incentives-page button:focus-visible, .incentives-page a:focus-visible { outline: 2px solid #3676dd; outline-offset: 2px; }
+.incentives-page textarea { min-height: 96px; resize: vertical; }
+.incentives-table-wrap { overflow-x: auto; }
+.incentives-table { width: 100%; text-align: left; font-size: .84rem; }
+.incentives-table th, .incentives-table td { padding: 12px 14px; white-space: nowrap; }
+.incentives-table th:first-child, .incentives-table td:first-child { padding-left: 24px; }
+.incentives-table thead { color: #465e79; background: #edf3fa; }
+.incentives-table tbody tr + tr { border-top: 1px solid #e9eef5; }
+.incentives-table tbody tr:hover { background: #f8fbff; }
+.incentives-empty { padding: 20px 24px; color: #546882; font-size: .9rem; }
+.incentives-agency { color: #1b53a7; text-align: left; font-weight: 800; }
+.incentives-agency:hover { text-decoration: underline; }
+.incentives-amount { font-variant-numeric: tabular-nums; color: #106247; }
+.incentives-badge { display: inline-flex; border-radius: 999px; padding: 4px 10px; font-size: .75rem; font-weight: 800; }
+.incentives-badge-draft { background: #fff1d2; color: #805100; }
+.incentives-badge-active { background: #def6e9; color: #116442; }
+.incentives-badge-closed { background: #e8eef8; color: #354e70; }
+.incentives-tabs { display: flex; gap: 18px; padding: 0 24px; border-bottom: 1px solid #e4ecf5; overflow-x: auto; }
+.incentives-tabs button { white-space: nowrap; border-bottom: 3px solid transparent; padding: 10px 0; color: #546882; font-weight: 700; font-size: .88rem; }
+.incentives-tabs button[aria-pressed="true"] { border-color: #2865c8; color: #184a98; }
+.incentives-detail-body { padding: 20px 24px 24px; }
+.incentives-condition-grid, .incentives-editors { display: grid; gap: 14px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.incentives-help { display: block; color: #546882; font-size: .76rem; font-weight: 500; }
+.incentives-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; margin: 0; }
+.incentives-metrics div { padding: 14px 16px; border: 1px solid #e1eaf5; border-radius: 14px; background: #f5f8fd; }
+.incentives-metrics div:last-child { background: #e9f8f0; border-color: #cfeee0; color: #116442; }
+.incentives-metrics dt { color: #425975; font-weight: 700; font-size: .8rem; }
+.incentives-metrics dd { margin: 3px 0 0; font-weight: 850; font-size: clamp(1rem, 2vw, 1.6rem); font-variant-numeric: tabular-nums; }
+.incentives-progress { padding: 16px 0; font-size: .85rem; }
+.incentives-progress > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; }
+.incentives-progress progress { display: block; width: 100%; margin: 9px 0; height: 8px; border-radius: 100px; overflow: hidden; background: #e6edf6; accent-color: #248563; }
+.incentives-progress progress::-webkit-progress-bar { background: #e6edf6; }
+.incentives-progress progress::-webkit-progress-value { background: #248563; }
+.incentives-progress p { color: #546882; }
+.incentives-section-title { margin: 8px 0; font-weight: 750; }
+@media (max-width: 720px) {
+  .incentives-shell { width: calc(100% - 20px); }
+  .incentives-filters, .incentives-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .incentives-editors, .incentives-condition-grid { grid-template-columns: 1fr; }
+  .incentives-detail-body, .incentives-list-heading, .incentives-detail-heading, .incentives-filters { padding-inline: 16px; }
+}
+.incentives-editor { padding: 14px; background: #f7f9fc; border: 1px solid #e1e9f4; border-radius: 14px; }
+.incentives-editor h3 { margin: 0 0 9px; font-size: .95rem; font-weight: 800; }
+.incentives-editor-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.3fr) auto; align-items: end; gap: 8px; margin-bottom: 10px; }
+.incentives-editor .incentives-field { background: white; }
+.incentives-remove { padding: 2px 9px; border: 1px solid #d5deea; border-radius: 9px; color: #536982; background: white; font-size: 1.24rem; line-height: 32px; }
+.incentives-remove:hover { color: #94232b; background: #fff1f2; }

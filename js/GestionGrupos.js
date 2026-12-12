@@ -18,6 +18,11 @@ function _regenerator() { /*! regenerator-runtime -- Copyright (c) 2014-present,
 function _regeneratorDefine2(e, r, n, t) { var i = Object.defineProperty; try { i({}, "", {}); } catch (e) { i = 0; } _regeneratorDefine2 = function _regeneratorDefine(e, r, n, t) { function o(r, n) { _regeneratorDefine2(e, r, function (e) { return this._invoke(r, n, e); }); } r ? i ? i(e, r, { value: n, enumerable: !t, configurable: !t, writable: !t }) : e[r] = n : (o("next", 0), o("throw", 1), o("return", 2)); }, _regeneratorDefine2(e, r, n, t); }
 function asyncGeneratorStep(n, t, e, r, o, a, c) { try { var i = n[a](c), u = i.value; } catch (n) { return void e(n); } i.done ? t(u) : Promise.resolve(u).then(r, o); }
 function _asyncToGenerator(n) { return function () { var t = this, e = arguments; return new Promise(function (r, o) { var a = n.apply(t, e); function _next(n) { asyncGeneratorStep(a, r, o, _next, _throw, "next", n); } function _throw(n) { asyncGeneratorStep(a, r, o, _next, _throw, "throw", n); } _next(void 0); }); }; }
+function _toConsumableArray(r) { return _arrayWithoutHoles(r) || _iterableToArray(r) || _unsupportedIterableToArray(r) || _nonIterableSpread(); }
+function _nonIterableSpread() { throw new TypeError("Invalid attempt to spread non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method."); }
+function _iterableToArray(r) { if ("undefined" != typeof Symbol && null != r[Symbol.iterator] || null != r["@@iterator"]) return Array.from(r); }
+function _arrayWithoutHoles(r) { if (Array.isArray(r)) return _arrayLikeToArray(r); }
+function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
 function ownKeys(e, r) { var t = Object.keys(e); if (Object.getOwnPropertySymbols) { var o = Object.getOwnPropertySymbols(e); r && (o = o.filter(function (r) { return Object.getOwnPropertyDescriptor(e, r).enumerable; })), t.push.apply(t, o); } return t; }
 function _objectSpread(e) { for (var r = 1; r < arguments.length; r++) { var t = null != arguments[r] ? arguments[r] : {}; r % 2 ? ownKeys(Object(t), !0).forEach(function (r) { _defineProperty(e, r, t[r]); }) : Object.getOwnPropertyDescriptors ? Object.defineProperties(e, Object.getOwnPropertyDescriptors(t)) : ownKeys(Object(t)).forEach(function (r) { Object.defineProperty(e, r, Object.getOwnPropertyDescriptor(t, r)); }); } return e; }
 function _defineProperty(e, r, t) { return (r = _toPropertyKey(r)) in e ? Object.defineProperty(e, r, { value: t, enumerable: !0, configurable: !0, writable: !0 }) : e[r] = t, e; }
@@ -25,15 +30,96 @@ function _toPropertyKey(t) { var i = _toPrimitive(t, "string"); return "symbol" 
 function _toPrimitive(t, r) { if ("object" != _typeof(t) || !t) return t; var e = t[Symbol.toPrimitive]; if (void 0 !== e) { var i = e.call(t, r || "default"); if ("object" != _typeof(i)) return i; throw new TypeError("@@toPrimitive must return a primitive value."); } return ("string" === r ? String : Number)(t); }
 function _slicedToArray(r, e) { return _arrayWithHoles(r) || _iterableToArrayLimit(r, e) || _unsupportedIterableToArray(r, e) || _nonIterableRest(); }
 function _nonIterableRest() { throw new TypeError("Invalid attempt to destructure non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method."); }
+function _unsupportedIterableToArray(r, a) { if (r) { if ("string" == typeof r) return _arrayLikeToArray(r, a); var t = {}.toString.call(r).slice(8, -1); return "Object" === t && r.constructor && (t = r.constructor.name), "Map" === t || "Set" === t ? Array.from(r) : "Arguments" === t || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(t) ? _arrayLikeToArray(r, a) : void 0; } }
+function _arrayLikeToArray(r, a) { (null == a || a > r.length) && (a = r.length); for (var e = 0, n = Array(a); e < a; e++) n[e] = r[e]; return n; }
 function _iterableToArrayLimit(r, l) { var t = null == r ? null : "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"]; if (null != t) { var e, n, i, u, a = [], f = !0, o = !1; try { if (i = (t = t.call(r)).next, 0 === l) { if (Object(t) !== t) return; f = !1; } else for (; !(f = (e = i.call(t)).done) && (a.push(e.value), a.length !== l); f = !0); } catch (r) { o = !0, n = r; } finally { try { if (!f && null != t.return && (u = t.return(), Object(u) !== u)) return; } finally { if (o) throw n; } } return a; } }
 function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
-function _toConsumableArray(r) { return _arrayWithoutHoles(r) || _iterableToArray(r) || _unsupportedIterableToArray(r) || _nonIterableSpread(); }
-function _nonIterableSpread() { throw new TypeError("Invalid attempt to spread non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method."); }
-function _unsupportedIterableToArray(r, a) { if (r) { if ("string" == typeof r) return _arrayLikeToArray(r, a); var t = {}.toString.call(r).slice(8, -1); return "Object" === t && r.constructor && (t = r.constructor.name), "Map" === t || "Set" === t ? Array.from(r) : "Arguments" === t || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(t) ? _arrayLikeToArray(r, a) : void 0; } }
-function _iterableToArray(r) { if ("undefined" != typeof Symbol && null != r[Symbol.iterator] || null != r["@@iterator"]) return Array.from(r); }
-function _arrayWithoutHoles(r) { if (Array.isArray(r)) return _arrayLikeToArray(r); }
-function _arrayLikeToArray(r, a) { (null == a || a > r.length) && (a = r.length); for (var e = 0, n = Array(a); e < a; e++) n[e] = r[e]; return n; }
-function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
+function CompanyIncentiveLookup(_ref) {
+  var group = _ref.group,
+    companyName = _ref.companyName;
+  var _React$useState = React.useState({
+      agreements: null,
+      error: false
+    }),
+    _React$useState2 = _slicedToArray(_React$useState, 2),
+    result = _React$useState2[0],
+    setResult = _React$useState2[1];
+  var agency = group["Empresa/Agencia"] || group.Empresa;
+  var member = window.nexusVerifiedMember;
+  var allowed = member && ['admin', 'direction', 'commercial', 'administration'].includes(member.roleKey);
+  React.useEffect(function () {
+    if (!allowed) return;
+    var scopes = ['guadiana', 'cumbria'].filter(function (hotel) {
+      return member.hotels.includes(hotel);
+    });
+    if (scopes.length === 2) scopes.push('ambos');
+    var cancelled = false;
+    Promise.all(scopes.map(function (scope) {
+      return window.db.collection('incentive_scopes').doc(scope).collection('agreements').get({
+        source: 'server'
+      });
+    })).then(function (snapshots) {
+      if (!cancelled) setResult({
+        agreements: snapshots.flatMap(function (snapshot) {
+          return snapshot.docs.map(function (doc) {
+            return _objectSpread(_objectSpread({}, doc.data()), {}, {
+              id: doc.id
+            });
+          });
+        }),
+        error: false
+      });
+    }).catch(function () {
+      if (!cancelled) setResult({
+        agreements: [],
+        error: true
+      });
+    });
+    return function () {
+      cancelled = true;
+    };
+  }, [allowed, member]);
+  if (!allowed || !window.NexusIncentives) return null;
+  var core = window.NexusIncentives;
+  var renderMatches = function renderMatches() {
+    if (!String(agency || "").trim() && !String(companyName || "").trim()) return /*#__PURE__*/React.createElement("p", null, "Indica la empresa o agencia para consultar sus acuerdos.");
+    if (result.error) return /*#__PURE__*/React.createElement("p", null, "No se pudo consultar Incentivos en este momento.");
+    if (!result.agreements) return /*#__PURE__*/React.createElement("p", null, "Buscando acuerdos\u2026");
+    var matches = result.agreements.filter(function (agreement) {
+      return [agency, companyName].some(function (name) {
+        return core.matchesAgreement(agreement, group, name);
+      });
+    });
+    if (!matches.length) return /*#__PURE__*/React.createElement("p", null, "No hay acuerdos para esta empresa o agencia, hotel y fechas de estancia.");
+    return /*#__PURE__*/React.createElement("ul", {
+      className: "space-y-2"
+    }, matches.map(function (agreement) {
+      return /*#__PURE__*/React.createElement("li", {
+        key: agreement.scope + '/' + agreement.id,
+        className: "flex flex-wrap items-center justify-between gap-2"
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "font-bold"
+      }, agreement.agency, " \xB7 ", agreement.year, " \xB7 ", core.states[agreement.status]), /*#__PURE__*/React.createElement("a", {
+        className: "font-bold text-blue-700 underline",
+        target: "_blank",
+        rel: "noopener",
+        href: 'Incentivos.html?' + new URLSearchParams({
+          acuerdo: agreement.id,
+          hotel: agreement.scope
+        })
+      }, "Ver acuerdo"));
+    }));
+  };
+  return /*#__PURE__*/React.createElement("section", {
+    className: "rounded-2xl border border-blue-100 bg-blue-50 p-4 text-sm text-slate-700",
+    "aria-label": "Acuerdos de empresa o agencia"
+  }, /*#__PURE__*/React.createElement("h4", {
+    className: "mb-2 text-xs font-black uppercase tracking-wider text-blue-800"
+  }, "Acuerdos de empresa / agencia"), /*#__PURE__*/React.createElement("div", {
+    role: "status"
+  }, renderMatches()));
+}
+
 // Aseguramos que las librerías estén disponibles
 if (typeof window !== 'undefined') {
   if (window.RoomingCore) {
@@ -100,11 +186,11 @@ var _React = React,
   useRef = _React.useRef;
 
 // Preserve partial date edits until blur; do not regroup rows while typing.
-var InlineDateInput = function InlineDateInput(_ref) {
-  var value = _ref.value,
-    onCommit = _ref.onCommit,
-    className = _ref.className,
-    title = _ref.title;
+var InlineDateInput = function InlineDateInput(_ref2) {
+  var value = _ref2.value,
+    onCommit = _ref2.onCommit,
+    className = _ref2.className,
+    title = _ref2.title;
   var inputRef = useRef(null);
   useEffect(function () {
     if (inputRef.current) inputRef.current.value = value || "";
@@ -138,14 +224,14 @@ var InlineDateInput = function InlineDateInput(_ref) {
 };
 
 // Texto con estado local: escribir no recalcula ni reordena la ficha; se aplica al salir o con Enter.
-var InlineTextInput = function InlineTextInput(_ref2) {
-  var value = _ref2.value,
-    onCommit = _ref2.onCommit,
-    className = _ref2.className,
-    title = _ref2.title,
-    placeholder = _ref2.placeholder,
-    list = _ref2.list,
-    autoFocus = _ref2.autoFocus;
+var InlineTextInput = function InlineTextInput(_ref3) {
+  var value = _ref3.value,
+    onCommit = _ref3.onCommit,
+    className = _ref3.className,
+    title = _ref3.title,
+    placeholder = _ref3.placeholder,
+    list = _ref3.list,
+    autoFocus = _ref3.autoFocus;
   var _useState = useState(String(value !== null && value !== void 0 ? value : "")),
     _useState2 = _slicedToArray(_useState, 2),
     localVal = _useState2[0],
@@ -188,13 +274,13 @@ var InlineTextInput = function InlineTextInput(_ref2) {
     }
   });
 };
-var InlineNumberInput = function InlineNumberInput(_ref3) {
-  var value = _ref3.value,
-    _ref3$min = _ref3.min,
-    min = _ref3$min === void 0 ? 1 : _ref3$min,
-    onCommit = _ref3.onCommit,
-    className = _ref3.className,
-    title = _ref3.title;
+var InlineNumberInput = function InlineNumberInput(_ref4) {
+  var value = _ref4.value,
+    _ref4$min = _ref4.min,
+    min = _ref4$min === void 0 ? 1 : _ref4$min,
+    onCommit = _ref4.onCommit,
+    className = _ref4.className,
+    title = _ref4.title;
   var _useState3 = useState(String(value !== null && value !== void 0 ? value : "")),
     _useState4 = _slicedToArray(_useState3, 2),
     localVal = _useState4[0],
@@ -1196,42 +1282,42 @@ var buildDailyDistributionFromRoomingList = function buildDailyDistributionFromR
   });
   return result;
 };
-var GroupMealPlanner = function GroupMealPlanner(_ref4) {
+var GroupMealPlanner = function GroupMealPlanner(_ref5) {
   var _group$records5, _group$records6, _group$records7, _group$records8, _group$records9, _group$records0;
-  var group = _ref4.group,
-    onSave = _ref4.onSave;
-  var _React$useState = React.useState(false),
-    _React$useState2 = _slicedToArray(_React$useState, 2),
-    open = _React$useState2[0],
-    setOpen = _React$useState2[1];
-  var _React$useState3 = React.useState([]),
+  var group = _ref5.group,
+    onSave = _ref5.onSave;
+  var _React$useState3 = React.useState(false),
     _React$useState4 = _slicedToArray(_React$useState3, 2),
-    rows = _React$useState4[0],
-    setRows = _React$useState4[1];
-  var _React$useState5 = React.useState(0),
+    open = _React$useState4[0],
+    setOpen = _React$useState4[1];
+  var _React$useState5 = React.useState([]),
     _React$useState6 = _slicedToArray(_React$useState5, 2),
-    included = _React$useState6[0],
-    setIncluded = _React$useState6[1];
-  var _React$useState7 = React.useState(false),
+    rows = _React$useState6[0],
+    setRows = _React$useState6[1];
+  var _React$useState7 = React.useState(0),
     _React$useState8 = _slicedToArray(_React$useState7, 2),
-    saving = _React$useState8[0],
-    setSaving = _React$useState8[1];
-  var _React$useState9 = React.useState(""),
+    included = _React$useState8[0],
+    setIncluded = _React$useState8[1];
+  var _React$useState9 = React.useState(false),
     _React$useState0 = _slicedToArray(_React$useState9, 2),
-    error = _React$useState0[0],
-    setError = _React$useState0[1];
-  var service = window.MesaChefService;
-  var _React$useState1 = React.useState({}),
+    saving = _React$useState0[0],
+    setSaving = _React$useState0[1];
+  var _React$useState1 = React.useState(""),
     _React$useState10 = _slicedToArray(_React$useState1, 2),
-    locations = _React$useState10[0],
-    setLocations = _React$useState10[1];
-  var _React$useState11 = React.useState(""),
+    error = _React$useState10[0],
+    setError = _React$useState10[1];
+  var service = window.MesaChefService;
+  var _React$useState11 = React.useState({}),
     _React$useState12 = _slicedToArray(_React$useState11, 2),
-    locationError = _React$useState12[0],
-    setLocationError = _React$useState12[1];
+    locations = _React$useState12[0],
+    setLocations = _React$useState12[1];
+  var _React$useState13 = React.useState(""),
+    _React$useState14 = _slicedToArray(_React$useState13, 2),
+    locationError = _React$useState14[0],
+    setLocationError = _React$useState14[1];
   var dirtyRef = React.useRef(false);
   var refreshLocations = /*#__PURE__*/function () {
-    var _ref5 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee() {
+    var _ref6 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee() {
       var forceReplace,
         locs,
         targetHotel,
@@ -1332,7 +1418,7 @@ var GroupMealPlanner = function GroupMealPlanner(_ref4) {
       }, _callee, null, [[1, 8]]);
     }));
     return function refreshLocations() {
-      return _ref5.apply(this, arguments);
+      return _ref6.apply(this, arguments);
     };
   }();
   var record = _objectSpread(_objectSpread({}, ((_group$records5 = group.records) === null || _group$records5 === void 0 ? void 0 : _group$records5[0]) || {}), {}, {
@@ -1411,10 +1497,10 @@ var GroupMealPlanner = function GroupMealPlanner(_ref4) {
     setError(missing.length ? "Hay servicios sin una cantidad inequívoca en el desglose para su fecha. Se mantienen sus personas: revisa fecha, concepto y comensales manualmente." : "");
     return updated;
   };
-  var _React$useState13 = React.useState([]),
-    _React$useState14 = _slicedToArray(_React$useState13, 2),
-    availableSalons = _React$useState14[0],
-    setAvailableSalons = _React$useState14[1];
+  var _React$useState15 = React.useState([]),
+    _React$useState16 = _slicedToArray(_React$useState15, 2),
+    availableSalons = _React$useState16[0],
+    setAvailableSalons = _React$useState16[1];
   React.useEffect(function () {
     if (!open || !(service !== null && service !== void 0 && service.getAvailableSalons)) return;
     var active = true;
@@ -1479,7 +1565,7 @@ var GroupMealPlanner = function GroupMealPlanner(_ref4) {
     return sum + (Number(r.pax) || 0);
   }, 0);
   var save = /*#__PURE__*/function () {
-    var _ref6 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee2() {
+    var _ref7 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee2() {
       var automaticMode,
         sortedRows,
         value,
@@ -1536,7 +1622,7 @@ var GroupMealPlanner = function GroupMealPlanner(_ref4) {
       }, _callee2, null, [[1, 4, 5, 6]]);
     }));
     return function save() {
-      return _ref6.apply(this, arguments);
+      return _ref7.apply(this, arguments);
     };
   }();
   return /*#__PURE__*/React.createElement("div", {
@@ -1822,18 +1908,18 @@ var GroupMealPlanner = function GroupMealPlanner(_ref4) {
     className: "text-xs text-rose-700 font-medium"
   }, error));
 };
-var BudgetManager = function BudgetManager(_ref7) {
-  var data = _ref7.data,
-    openFicha = _ref7.openFicha,
-    formatDate = _ref7.formatDate;
-  var _React$useState15 = React.useState(""),
-    _React$useState16 = _slicedToArray(_React$useState15, 2),
-    searchTerm = _React$useState16[0],
-    setSearchTerm = _React$useState16[1];
-  var _React$useState17 = React.useState("TODOS"),
+var BudgetManager = function BudgetManager(_ref8) {
+  var data = _ref8.data,
+    openFicha = _ref8.openFicha,
+    formatDate = _ref8.formatDate;
+  var _React$useState17 = React.useState(""),
     _React$useState18 = _slicedToArray(_React$useState17, 2),
-    statusFilter = _React$useState18[0],
-    setStatusFilter = _React$useState18[1];
+    searchTerm = _React$useState18[0],
+    setSearchTerm = _React$useState18[1];
+  var _React$useState19 = React.useState("TODOS"),
+    _React$useState20 = _slicedToArray(_React$useState19, 2),
+    statusFilter = _React$useState20[0],
+    setStatusFilter = _React$useState20[1];
   var budgetData = React.useMemo(function () {
     return data.filter(function (g) {
       var reservaStr = String(g.Reserva || "");
@@ -2122,11 +2208,11 @@ var BudgetManager = function BudgetManager(_ref7) {
 // ══════════════════════════════════════════════════════════════════════════
 // NEXUS GROUPS — MÓDULO OBJETIVOS DE GRUPOS Y TARIFAS (Reqs 22-33)
 // ══════════════════════════════════════════════════════════════════════════
-var GroupTargetsModule = function GroupTargetsModule(_ref8) {
+var GroupTargetsModule = function GroupTargetsModule(_ref9) {
   var _realDataTargetYear$o, _generatedTarget$over, _realDataTargetYear$o5, _generatedTarget$over5, _realDataTargetYear$o6, _generatedTarget$over6, _realDataTargetYear$o7, _generatedTarget$over7, _realDataTargetYear$o8, _generatedTarget$over8, _realDataTargetYear$o0, _generatedTarget$over0, _realDataTargetYear$o12, _generatedTarget$over12, _realDataTargetYear$o13, _generatedTarget$over13, _realDataTargetYear$o14, _generatedTarget$over14, _realDataTargetYear$o15, _generatedTarget$over15, _editingTariffs$_desg, _editingTariffs$_desg2, _editingTariffs$_desg3;
-  var data = _ref8.data,
-    processedData = _ref8.processedData,
-    dailyOccupancyList = _ref8.dailyOccupancyList;
+  var data = _ref9.data,
+    processedData = _ref9.processedData,
+    dailyOccupancyList = _ref9.dailyOccupancyList;
   var gts = window.GroupTargetsService;
 
   // Estados de control
@@ -4893,7 +4979,7 @@ var GroupTargetsModule = function GroupTargetsModule(_ref8) {
   }, "Aplicar Objetivo")))))));
 };
 var App = function App() {
-  var _dailyEconomicStats$c, _dailyEconomicStats$c2, _dailyEconomicStats$c3, _fichaBaseRef$current2, _selectedGroupFicha$r99;
+  var _dailyEconomicStats$c, _dailyEconomicStats$c2, _dailyEconomicStats$c3, _fichaBaseRef$current2, _selectedGroupFicha$r99, _selectedGroupFicha$r100;
   var showToast = function showToast(message) {
     var notice = document.createElement("div");
     notice.setAttribute("role", "status");
@@ -7017,7 +7103,7 @@ var App = function App() {
     });
   };
   var handleSaveDistribution = /*#__PURE__*/function () {
-    var _ref9 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee3() {
+    var _ref0 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee3() {
       var actionType,
         isCumbriaDist,
         finalInd,
@@ -7742,7 +7828,7 @@ var App = function App() {
       }, _callee3, null, [[4, 6, 7, 8]]);
     }));
     return function handleSaveDistribution() {
-      return _ref9.apply(this, arguments);
+      return _ref0.apply(this, arguments);
     };
   }();
 
@@ -8248,7 +8334,7 @@ var App = function App() {
   // --- Funciones IA ---
 
   var handleConsultantClick = /*#__PURE__*/function () {
-    var _ref0 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee4() {
+    var _ref1 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee4() {
       var summary, prompt, _aiResult, _t5;
       return _regenerator().w(function (_context4) {
         while (1) switch (_context4.p = _context4.n) {
@@ -8304,11 +8390,11 @@ var App = function App() {
       }, _callee4, null, [[1, 3]]);
     }));
     return function handleConsultantClick() {
-      return _ref0.apply(this, arguments);
+      return _ref1.apply(this, arguments);
     };
   }();
   var handleEmailClick = /*#__PURE__*/function () {
-    var _ref1 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee5(group) {
+    var _ref10 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee5(group) {
       var prompt, _aiResult2, _t6;
       return _regenerator().w(function (_context5) {
         while (1) switch (_context5.p = _context5.n) {
@@ -8354,11 +8440,11 @@ var App = function App() {
       }, _callee5, null, [[1, 3, 4, 5]]);
     }));
     return function handleEmailClick(_x) {
-      return _ref1.apply(this, arguments);
+      return _ref10.apply(this, arguments);
     };
   }();
   var handleAiGroupParse = /*#__PURE__*/function () {
-    var _ref10 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee6() {
+    var _ref11 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee6() {
       var prompt, _aiResult3, cleanJson, parsed, rawResID, resID, _t7;
       return _regenerator().w(function (_context6) {
         while (1) switch (_context6.p = _context6.n) {
@@ -8412,11 +8498,11 @@ var App = function App() {
       }, _callee6, null, [[2, 5, 6, 7]]);
     }));
     return function handleAiGroupParse() {
-      return _ref10.apply(this, arguments);
+      return _ref11.apply(this, arguments);
     };
   }();
   var saveReviewData = /*#__PURE__*/function () {
-    var _ref11 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee7() {
+    var _ref12 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee7() {
       var resID, entrada, releaseDate, finalData, _t8;
       return _regenerator().w(function (_context7) {
         while (1) switch (_context7.p = _context7.n) {
@@ -8439,7 +8525,7 @@ var App = function App() {
               return "";
             }() : ""; // Aseguramos que los campos requeridos estén presentes
             finalData = _objectSpread(_objectSpread({}, aiReviewData), {}, {
-                contractClauseVersion: window.NexusContractClauses.version,
+              contractClauseVersion: window.NexusContractClauses.version,
               "Segment.": aiReviewData["Nombre del Grupo"] || "GRUPOS",
               "Importe(*)": aiReviewData["Importe(*)"] || "0",
               "Com_Vencimiento_Rel": aiReviewData["Com_Vencimiento_Rel"] || releaseDate,
@@ -8467,7 +8553,7 @@ var App = function App() {
       }, _callee7, null, [[1, 3]]);
     }));
     return function saveReviewData() {
-      return _ref11.apply(this, arguments);
+      return _ref12.apply(this, arguments);
     };
   }();
   var handleProformaClick = function handleProformaClick(group) {
@@ -8822,10 +8908,10 @@ var App = function App() {
     var peakDay = Object.values(dayMap).sort(function (a, b) {
       return b.pax - a.pax || b.rooms - a.rooms;
     })[0];
-    var summaryParts = peakDay ? Object.entries(peakDay.types).map(function (_ref12) {
-      var _ref13 = _slicedToArray(_ref12, 2),
-        type = _ref13[0],
-        count = _ref13[1];
+    var summaryParts = peakDay ? Object.entries(peakDay.types).map(function (_ref13) {
+      var _ref14 = _slicedToArray(_ref13, 2),
+        type = _ref14[0],
+        count = _ref14[1];
       return "".concat(count, " HAB. ").concat(type);
     }) : [];
     proformaData["RoomSummary"] = summaryParts.join(", ") || "---";
@@ -10121,7 +10207,7 @@ var App = function App() {
 
   // Corregir a mano el importe del enlace enviado (vacío = no se sabe → enlace manual sin importe)
   var correctPayGoldLinkAmount = /*#__PURE__*/function () {
-    var _ref14 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee8(rec) {
+    var _ref15 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee8(rec) {
       var current, answer, val;
       return _regenerator().w(function (_context8) {
         while (1) switch (_context8.n) {
@@ -10166,11 +10252,11 @@ var App = function App() {
       }, _callee8);
     }));
     return function correctPayGoldLinkAmount(_x2) {
-      return _ref14.apply(this, arguments);
+      return _ref15.apply(this, arguments);
     };
   }();
   var handleGeneratePayGold = /*#__PURE__*/function () {
-    var _ref15 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee9() {
+    var _ref16 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee9() {
       var record, hotelRaw, hotelKey, finalAmount, depositLabel, payGoldOverrides, suggested, opt, res, _t9;
       return _regenerator().w(function (_context9) {
         while (1) switch (_context9.p = _context9.n) {
@@ -10262,11 +10348,11 @@ var App = function App() {
       }, _callee9, null, [[3, 7, 8, 9]]);
     }));
     return function handleGeneratePayGold() {
-      return _ref15.apply(this, arguments);
+      return _ref16.apply(this, arguments);
     };
   }();
   var loadAgencyDeposits = /*#__PURE__*/function () {
-    var _ref16 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee0() {
+    var _ref17 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee0() {
       var list, activeKey, activeAg, movs, _t0;
       return _regenerator().w(function (_context0) {
         while (1) switch (_context0.p = _context0.n) {
@@ -10321,11 +10407,11 @@ var App = function App() {
       }, _callee0, null, [[2, 7, 8, 9]]);
     }));
     return function loadAgencyDeposits() {
-      return _ref16.apply(this, arguments);
+      return _ref17.apply(this, arguments);
     };
   }();
   var selectAgencyForMovements = /*#__PURE__*/function () {
-    var _ref17 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee1(agencyKey, agencyName) {
+    var _ref18 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee1(agencyKey, agencyName) {
       var movs, _t1;
       return _regenerator().w(function (_context1) {
         while (1) switch (_context1.p = _context1.n) {
@@ -10355,11 +10441,11 @@ var App = function App() {
       }, _callee1, null, [[1, 3]]);
     }));
     return function selectAgencyForMovements(_x3, _x4) {
-      return _ref17.apply(this, arguments);
+      return _ref18.apply(this, arguments);
     };
   }();
   var handleRegisterNewDeposit = /*#__PURE__*/function () {
-    var _ref18 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee10(e) {
+    var _ref19 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee10(e) {
       var amt, _t10;
       return _regenerator().w(function (_context10) {
         while (1) switch (_context10.p = _context10.n) {
@@ -10428,11 +10514,11 @@ var App = function App() {
       }, _callee10, null, [[3, 6]]);
     }));
     return function handleRegisterNewDeposit(_x5) {
-      return _ref18.apply(this, arguments);
+      return _ref19.apply(this, arguments);
     };
   }();
   var refreshGroupAgencyDeposit = /*#__PURE__*/function () {
-    var _ref19 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee11(group) {
+    var _ref20 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee11(group) {
       var _group$records13;
       var rec0, agencyName, dep, _t11;
       return _regenerator().w(function (_context11) {
@@ -10473,7 +10559,7 @@ var App = function App() {
       }, _callee11, null, [[2, 4]]);
     }));
     return function refreshGroupAgencyDeposit(_x6) {
-      return _ref19.apply(this, arguments);
+      return _ref20.apply(this, arguments);
     };
   }();
   useEffect(function () {
@@ -10493,7 +10579,7 @@ var App = function App() {
     } catch (e) {}
   }, []);
   var handleConfirmApplyDeposit = /*#__PURE__*/function () {
-    var _ref20 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee12() {
+    var _ref21 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee12() {
       var amt, _selectedGroupFicha$r2, _selectedGroupFicha$r3, res, _t12;
       return _regenerator().w(function (_context12) {
         while (1) switch (_context12.p = _context12.n) {
@@ -10581,7 +10667,7 @@ var App = function App() {
       }, _callee12, null, [[6, 9, 10, 11]]);
     }));
     return function handleConfirmApplyDeposit() {
-      return _ref20.apply(this, arguments);
+      return _ref21.apply(this, arguments);
     };
   }();
 
@@ -11031,7 +11117,7 @@ var App = function App() {
     setCrmHistory(history);
   }, [selectedGroupFicha]);
   var addCrmNote = /*#__PURE__*/function () {
-    var _ref21 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee13() {
+    var _ref22 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee13() {
       var _selectedGroupFicha$r5, _selectedGroupFicha$r6;
       var now, fmtDate, dateShort, isNotif, clientEmail, newEntry, updated, updatePayload, notifObj, _selectedGroupFicha$r7, rawL;
       return _regenerator().w(function (_context13) {
@@ -11098,7 +11184,7 @@ var App = function App() {
       }, _callee13);
     }));
     return function addCrmNote() {
-      return _ref21.apply(this, arguments);
+      return _ref22.apply(this, arguments);
     };
   }();
   var _useState247 = useState([{
@@ -11195,7 +11281,7 @@ var App = function App() {
     setRoomConfigurations = _useState248[1];
   useEffect(function () {
     var fetchCommonConfig = /*#__PURE__*/function () {
-      var _ref22 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee14() {
+      var _ref23 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee14() {
         var doc, _data2, _t13;
         return _regenerator().w(function (_context14) {
           while (1) switch (_context14.p = _context14.n) {
@@ -11223,7 +11309,7 @@ var App = function App() {
         }, _callee14, null, [[0, 2]]);
       }));
       return function fetchCommonConfig() {
-        return _ref22.apply(this, arguments);
+        return _ref23.apply(this, arguments);
       };
     }();
     fetchCommonConfig();
@@ -11362,10 +11448,10 @@ var App = function App() {
         comisionable: false
       }
     };
-    var baseUnitaria = Object.entries(desglose).reduce(function (acc, _ref23) {
-      var _ref24 = _slicedToArray(_ref23, 2),
-        k = _ref24[0],
-        c = _ref24[1];
+    var baseUnitaria = Object.entries(desglose).reduce(function (acc, _ref24) {
+      var _ref25 = _slicedToArray(_ref24, 2),
+        k = _ref25[0],
+        c = _ref25[1];
       return acc + (c.comisionable ? c.valor : 0);
     }, 0);
     var comUnit = Math.round((baseUnitaria * porcentaje / 100 + 1e-9) * 100) / 100;
@@ -11495,20 +11581,20 @@ var App = function App() {
           var totalDays = dates.length;
           var config = group.dailyConfig[_startDate2];
           var normalizedRooms = {};
-          Object.entries(group.roomCounts || {}).forEach(function (_ref25) {
-            var _ref26 = _slicedToArray(_ref25, 2),
-              type = _ref26[0],
-              count = _ref26[1];
+          Object.entries(group.roomCounts || {}).forEach(function (_ref26) {
+            var _ref27 = _slicedToArray(_ref26, 2),
+              type = _ref27[0],
+              count = _ref27[1];
             if (count > 0) normalizedRooms[type.toLowerCase()] = {
               type: type,
               count: Number(count)
             };
           });
           if (config && config.counts) {
-            Object.entries(config.counts).forEach(function (_ref27) {
-              var _ref28 = _slicedToArray(_ref27, 2),
-                type = _ref28[0],
-                count = _ref28[1];
+            Object.entries(config.counts).forEach(function (_ref28) {
+              var _ref29 = _slicedToArray(_ref28, 2),
+                type = _ref29[0],
+                count = _ref29[1];
               if (count > 0 && !normalizedRooms[type.toLowerCase()]) {
                 normalizedRooms[type.toLowerCase()] = {
                   type: type,
@@ -11995,7 +12081,7 @@ var App = function App() {
     setTempGroupName(group.name || "");
   };
   var saveGroupName = /*#__PURE__*/function () {
-    var _ref29 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee15() {
+    var _ref30 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee15() {
       var newName, _t14;
       return _regenerator().w(function (_context15) {
         while (1) switch (_context15.p = _context15.n) {
@@ -12039,11 +12125,11 @@ var App = function App() {
       }, _callee15, null, [[2, 4, 5, 6]]);
     }));
     return function saveGroupName() {
-      return _ref29.apply(this, arguments);
+      return _ref30.apply(this, arguments);
     };
   }();
   var handleChangeLocator = /*#__PURE__*/function () {
-    var _ref30 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee16() {
+    var _ref31 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee16() {
       var _selectedGroupFicha$r1;
       var oldId, newId, moved, updatedGroup, _t15;
       return _regenerator().w(function (_context16) {
@@ -12107,11 +12193,11 @@ var App = function App() {
       }, _callee16, null, [[2, 4, 5, 6]]);
     }));
     return function handleChangeLocator() {
-      return _ref30.apply(this, arguments);
+      return _ref31.apply(this, arguments);
     };
   }();
   var handleMergeGroup = /*#__PURE__*/function () {
-    var _ref31 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee17(sourceGroup) {
+    var _ref32 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee17(sourceGroup) {
       var targetReserva, destId, sourceRecords, sourceIds, batch, destDoc, targetName, _iterator14, _step14, row, oldId, newId, oldRef, newRef, isOldBudget, origBudget, mergedExtras, baseRLStr, mergedRLStr, mergedTotalStr, currentRL, arrivalIso, departureIso, stayDates, hotelNorm, missingExtras, combinedRL, sumTot, payload, _t16, _t17;
       return _regenerator().w(function (_context17) {
         while (1) switch (_context17.p = _context17.n) {
@@ -12271,14 +12357,14 @@ var App = function App() {
       }, _callee17, null, [[6, 8], [3, 10]]);
     }));
     return function handleMergeGroup(_x7) {
-      return _ref31.apply(this, arguments);
+      return _ref32.apply(this, arguments);
     };
   }();
   var handleEditPresupuestoOrigen = function handleEditPresupuestoOrigen() {
     setShowBudgetLinkModal(true);
   };
   var handleLinkBudget = /*#__PURE__*/function () {
-    var _ref32 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee18(budgetId) {
+    var _ref33 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee18(budgetId) {
       var trimmed, _selectedGroupFicha$r10, rec0, extraUpdates, inheritedExtras, updatedRLStr, updatedTotalNum, normPto, ptoDoc, currentRL, arrivalIso, departureIso, stayDates, hotelNorm, missingExtras, mergedRL, _t18;
       return _regenerator().w(function (_context18) {
         while (1) switch (_context18.p = _context18.n) {
@@ -12374,11 +12460,11 @@ var App = function App() {
       }, _callee18, null, [[2, 4, 5, 6]]);
     }));
     return function handleLinkBudget(_x8) {
-      return _ref32.apply(this, arguments);
+      return _ref33.apply(this, arguments);
     };
   }();
   var handleEditStayDates = /*#__PURE__*/function () {
-    var _ref33 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee19() {
+    var _ref34 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee19() {
       var currentRec, curIn, curOut, parseDateInput, newIn, parsedIn, newOut, parsedOut, dIn, dOut, numNights, updates, _t19;
       return _regenerator().w(function (_context19) {
         while (1) switch (_context19.p = _context19.n) {
@@ -12485,11 +12571,11 @@ var App = function App() {
       }, _callee19, null, [[7, 9, 10, 11]]);
     }));
     return function handleEditStayDates() {
-      return _ref33.apply(this, arguments);
+      return _ref34.apply(this, arguments);
     };
   }();
   var handleExpandStayToIncludeDay = /*#__PURE__*/function () {
-    var _ref34 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee20(extraDay) {
+    var _ref35 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee20(extraDay) {
       var currentRec, inD, outD, _extraDay$split$map, _extraDay$split$map2, y, m, d, nextDayDt, dIn, dOut, numNights, updates, _t20;
       return _regenerator().w(function (_context20) {
         while (1) switch (_context20.p = _context20.n) {
@@ -12554,7 +12640,7 @@ var App = function App() {
       }, _callee20, null, [[2, 4, 5, 6]]);
     }));
     return function handleExpandStayToIncludeDay(_x9) {
-      return _ref34.apply(this, arguments);
+      return _ref35.apply(this, arguments);
     };
   }();
 
@@ -12566,7 +12652,7 @@ var App = function App() {
     return String(cif || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   };
   var saveCompanyToDirectory = /*#__PURE__*/function () {
-    var _ref35 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee21(clientData) {
+    var _ref36 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee21(clientData) {
       var cifKey, payload, _t21;
       return _regenerator().w(function (_context21) {
         while (1) switch (_context21.p = _context21.n) {
@@ -12604,7 +12690,7 @@ var App = function App() {
       }, _callee21, null, [[2, 4]]);
     }));
     return function saveCompanyToDirectory(_x0) {
-      return _ref35.apply(this, arguments);
+      return _ref36.apply(this, arguments);
     };
   }();
   var _useState257 = useState(""),
@@ -12612,7 +12698,7 @@ var App = function App() {
     companyLookupMsg = _useState258[0],
     setCompanyLookupMsg = _useState258[1];
   var lookupCompanyByCif = /*#__PURE__*/function () {
-    var _ref36 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee22(cif) {
+    var _ref37 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee22(cif) {
       var cifKey, doc, _data3, _t22;
       return _regenerator().w(function (_context22) {
         while (1) switch (_context22.p = _context22.n) {
@@ -12660,7 +12746,7 @@ var App = function App() {
       }, _callee22, null, [[1, 4]]);
     }));
     return function lookupCompanyByCif(_x1) {
-      return _ref36.apply(this, arguments);
+      return _ref37.apply(this, arguments);
     };
   }();
   var openClientDataModal = function openClientDataModal() {
@@ -12676,7 +12762,7 @@ var App = function App() {
   };
   var statusChangePendingRef = useRef(false);
   var updateGroupMetadata = /*#__PURE__*/function () {
-    var _ref37 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee24(resId, fieldOrUpdates) {
+    var _ref38 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee24(resId, fieldOrUpdates) {
       var valueIfSingle,
         hotelFilterArg,
         options,
@@ -13248,7 +13334,7 @@ var App = function App() {
             };
             _context24.n = 28;
             return db.runTransaction(/*#__PURE__*/function () {
-              var _ref39 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee23(tx) {
+              var _ref40 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee23(tx) {
                 var snapshots, changes, _iterator16, _step16, snapshot, base, stored, patch, toMs, lastBy, changedByOther, _i7, _Object$entries, _Object$entries$_i, _key, value, fullPatch, pathArgs, _t23;
                 return _regenerator().w(function (_context23) {
                   while (1) switch (_context23.p = _context23.n) {
@@ -13317,10 +13403,10 @@ var App = function App() {
                         }, editorEmail ? {
                           updatedBy: editorEmail
                         } : {});
-                        pathArgs = Object.entries(fullPatch).flatMap(function (_ref40) {
-                          var _ref41 = _slicedToArray(_ref40, 2),
-                            k = _ref41[0],
-                            v = _ref41[1];
+                        pathArgs = Object.entries(fullPatch).flatMap(function (_ref41) {
+                          var _ref42 = _slicedToArray(_ref41, 2),
+                            k = _ref42[0],
+                            v = _ref42[1];
                           return [new firebase.firestore.FieldPath(k), v];
                         });
                         tx.update.apply(tx, [snapshot.ref].concat(_toConsumableArray(pathArgs)));
@@ -13346,7 +13432,7 @@ var App = function App() {
                 }, _callee23, null, [[2, 12, 13, 14]]);
               }));
               return function (_x12) {
-                return _ref39.apply(this, arguments);
+                return _ref40.apply(this, arguments);
               };
             }());
           case 28:
@@ -13482,7 +13568,7 @@ var App = function App() {
       }, _callee24, null, [[32, 34], [17, 23, 24, 25], [15, 37], [1, 9, 10, 11]]);
     }));
     return function updateGroupMetadata(_x10, _x11) {
-      return _ref37.apply(this, arguments);
+      return _ref38.apply(this, arguments);
     };
   }();
 
@@ -13506,7 +13592,7 @@ var App = function App() {
     return Array.from(segSet).sort();
   }, [data, selectedGroupFicha]);
   var handleSegmentChange = /*#__PURE__*/function () {
-    var _ref42 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee25(newVal) {
+    var _ref43 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee25(newVal) {
       var _selectedGroupFicha$r12;
       var targetSegment, custom, currentRec, updates, isTargetTentative, rawSt, stProps;
       return _regenerator().w(function (_context25) {
@@ -13560,7 +13646,7 @@ var App = function App() {
       }, _callee25);
     }));
     return function handleSegmentChange(_x13) {
-      return _ref42.apply(this, arguments);
+      return _ref43.apply(this, arguments);
     };
   }();
 
@@ -14105,10 +14191,10 @@ var App = function App() {
     // 2. Habitaciones con precio 0 € que no son gratuidades
     var zeroPriceCount = 0;
     var zeroPriceDays = [];
-    Object.entries(dayMap).forEach(function (_ref43) {
-      var _ref44 = _slicedToArray(_ref43, 2),
-        d = _ref44[0],
-        items = _ref44[1];
+    Object.entries(dayMap).forEach(function (_ref44) {
+      var _ref45 = _slicedToArray(_ref44, 2),
+        d = _ref45[0],
+        items = _ref45[1];
       items.forEach(function (item) {
         var t = String(item.type || item.roomType || item.product || item.concept || "").toUpperCase();
         var isGrat = Boolean(item.isGratuity) || item.isGratuity === "true" || item.isFree === true || item.esGratuidad === true || t.includes("GRATUIDAD") || t.includes("GRATUITA") || t.includes("GRATUITO") || t.includes("GRATIS") || t.includes("SIN CARGO") || t.includes("SIN COSTE") || t.includes("CORTES") || t.includes("INVITAC") || t.includes("FREE");
@@ -14138,10 +14224,10 @@ var App = function App() {
       effectiveContractedPax = ficha.totalPax;
     }
     if (effectiveContractedPax > 0) {
-      Object.entries(dayMap).forEach(function (_ref45) {
-        var _ref46 = _slicedToArray(_ref45, 2),
-          d = _ref46[0],
-          items = _ref46[1];
+      Object.entries(dayMap).forEach(function (_ref46) {
+        var _ref47 = _slicedToArray(_ref46, 2),
+          d = _ref47[0],
+          items = _ref47[1];
         var dayPax = 0;
         items.forEach(function (item) {
           var t = String(item.type || item.roomType || item.product || item.concept || "").toUpperCase();
@@ -14778,7 +14864,7 @@ var App = function App() {
 
   // ─── ELIMINAR HABITACIONES/DÍA FUERA DE ESTANCIA ─────────────────────────────
   var handleRemoveExtraDay = /*#__PURE__*/function () {
-    var _ref47 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee26(dayToRemove) {
+    var _ref48 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee26(dayToRemove) {
       var _selectedGroupFicha$r17;
       var currentRecord, currentList, updatedList, newTotal, updatedDistJson, rawDist, distMap, updatePayload;
       return _regenerator().w(function (_context26) {
@@ -14860,7 +14946,7 @@ var App = function App() {
       }, _callee26);
     }));
     return function handleRemoveExtraDay(_x14) {
-      return _ref47.apply(this, arguments);
+      return _ref48.apply(this, arguments);
     };
   }();
   var handleInsertLineForDay = function handleInsertLineForDay(dayKey) {
@@ -15481,7 +15567,7 @@ var App = function App() {
     if (expandedGroup === groupName) setExpandedGroup(null);else setExpandedGroup(groupName);
   };
   var clearDatabase = /*#__PURE__*/function () {
-    var _ref48 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee27() {
+    var _ref49 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee27() {
       var secondConfirm, groupsQuery, snapshot, batch, _t28;
       return _regenerator().w(function (_context27) {
         while (1) switch (_context27.p = _context27.n) {
@@ -15538,7 +15624,7 @@ var App = function App() {
       }, _callee27, null, [[2, 6]]);
     }));
     return function clearDatabase() {
-      return _ref48.apply(this, arguments);
+      return _ref49.apply(this, arguments);
     };
   }();
   return /*#__PURE__*/React.createElement("div", {
@@ -15619,10 +15705,10 @@ var App = function App() {
     className: "w-[1px] bg-slate-200 mx-2 flex-shrink-0 self-stretch my-2"
   }), Object.entries(stats.commercialsCount || {}).sort(function (a, b) {
     return b[1] - a[1];
-  }).map(function (_ref49) {
-    var _ref50 = _slicedToArray(_ref49, 2),
-      name = _ref50[0],
-      count = _ref50[1];
+  }).map(function (_ref50) {
+    var _ref51 = _slicedToArray(_ref50, 2),
+      name = _ref51[0],
+      count = _ref51[1];
     var isSelected = filterDirCommercial && canonComm(filterDirCommercial) === canonComm(name);
     return /*#__PURE__*/React.createElement("div", {
       key: name,
@@ -16148,10 +16234,10 @@ var App = function App() {
       parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
       return sign + parts.join(",") + " €";
     };
-    var CustomYoYTooltip = function CustomYoYTooltip(_ref51) {
+    var CustomYoYTooltip = function CustomYoYTooltip(_ref52) {
       var _payload$;
-      var active = _ref51.active,
-        payload = _ref51.payload;
+      var active = _ref52.active,
+        payload = _ref52.payload;
       if (!active || !payload || !payload.length) return null;
       var d = (_payload$ = payload[0]) === null || _payload$ === void 0 ? void 0 : _payload$.payload;
       if (!d) return null;
@@ -19433,8 +19519,8 @@ var App = function App() {
       row: row,
       absIndex: absIndex
     };
-  }).filter(function (_ref52) {
-    var row = _ref52.row;
+  }).filter(function (_ref53) {
+    var row = _ref53.row;
     if (!row._diff) return false;
     if (searchTerm) {
       var lowerTerm = searchTerm.toLowerCase();
@@ -19444,9 +19530,9 @@ var App = function App() {
       if (!matches) return false;
     }
     return true;
-  }).map(function (_ref53) {
-    var row = _ref53.row,
-      absIndex = _ref53.absIndex;
+  }).map(function (_ref54) {
+    var row = _ref54.row,
+      absIndex = _ref54.absIndex;
     var rowClass = "hover:bg-slate-50 transition-colors group";
     var badge = null;
     var btnColor = "bg-slate-800 hover:bg-slate-900";
@@ -20875,14 +20961,14 @@ var App = function App() {
             className: "text-[9px] text-slate-400 font-bold"
           }, summary.hotel, " \xB7 ", summary.year), /*#__PURE__*/React.createElement("div", {
             className: "flex flex-wrap justify-center gap-x-5 gap-y-1"
-          }, [["Desayuno", "breakfast"], ["Almuerzo", "lunch"], ["Cena", "dinner"]].filter(function (_ref54) {
-            var _ref55 = _slicedToArray(_ref54, 2),
-              key = _ref55[1];
+          }, [["Desayuno", "breakfast"], ["Almuerzo", "lunch"], ["Cena", "dinner"]].filter(function (_ref55) {
+            var _ref56 = _slicedToArray(_ref55, 2),
+              key = _ref56[1];
             return summary[key];
-          }).map(function (_ref56) {
-            var _ref57 = _slicedToArray(_ref56, 2),
-              label = _ref57[0],
-              key = _ref57[1];
+          }).map(function (_ref57) {
+            var _ref58 = _slicedToArray(_ref57, 2),
+              label = _ref58[0],
+              key = _ref58[1];
             return /*#__PURE__*/React.createElement("div", {
               key: key,
               className: "text-xs text-slate-600"
@@ -20931,7 +21017,7 @@ var App = function App() {
         key: selectedGroupFicha.id,
         group: selectedGroupFicha,
         onSave: (/*#__PURE__*/function () {
-          var _ref58 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee28(value) {
+          var _ref59 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee28(value) {
             var result;
             return _regenerator().w(function (_context28) {
               while (1) switch (_context28.n) {
@@ -20955,7 +21041,7 @@ var App = function App() {
             }, _callee28);
           }));
           return function (_x15) {
-            return _ref58.apply(this, arguments);
+            return _ref59.apply(this, arguments);
           };
         }())
       })), !isHealthy && /*#__PURE__*/React.createElement("div", {
@@ -21800,10 +21886,10 @@ var App = function App() {
       });
       return dayBuckets.map(function (bucket) {
         var isCollapsed = collapsedFichaDays.has(bucket.dayKey);
-        var roomTypesSummary = Object.entries(bucket.roomTypes).map(function (_ref62) {
-          var _ref63 = _slicedToArray(_ref62, 2),
-            type = _ref63[0],
-            count = _ref63[1];
+        var roomTypesSummary = Object.entries(bucket.roomTypes).map(function (_ref63) {
+          var _ref64 = _slicedToArray(_ref63, 2),
+            type = _ref64[0],
+            count = _ref64[1];
           return "".concat(count, " ").concat(type);
         }).join(" • ");
         return /*#__PURE__*/React.createElement(React.Fragment, {
@@ -23392,10 +23478,10 @@ var App = function App() {
       className: "text-[7px] font-bold text-slate-400 uppercase"
     }, "Comisionable"))), /*#__PURE__*/React.createElement("div", {
       className: "grid grid-cols-1 gap-2"
-    }, Object.entries(commissionModal.tempCom.desglose || {}).map(function (_ref65) {
-      var _ref66 = _slicedToArray(_ref65, 2),
-        key = _ref66[0],
-        data = _ref66[1];
+    }, Object.entries(commissionModal.tempCom.desglose || {}).map(function (_ref66) {
+      var _ref67 = _slicedToArray(_ref66, 2),
+        key = _ref67[0],
+        data = _ref67[1];
       return /*#__PURE__*/React.createElement("div", {
         key: key,
         className: "flex items-center gap-2 p-1.5 rounded-xl border transition-all ".concat(data.comisionable ? "bg-white border-blue-100 shadow-sm" : "bg-slate-50 border-slate-100 opacity-60")
@@ -23700,7 +23786,7 @@ var App = function App() {
     className: "text-blue-400"
   })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h3", {
     className: "text-xl font-black uppercase tracking-widest leading-none"
-  }, "Ficha Completa de Empresa"), /*#__PURE__*/React.createElement("p", {
+  }, "Ficha completa de empresa / agencia"), /*#__PURE__*/React.createElement("p", {
     className: "text-[10px] font-bold text-slate-400 uppercase mt-1.5 tracking-tighter"
   }, "Gesti\xF3n de datos fiscales y contacto comercial"))), /*#__PURE__*/React.createElement("button", {
     onClick: function onClick() {
@@ -23711,7 +23797,10 @@ var App = function App() {
     size: 24
   }))), /*#__PURE__*/React.createElement("div", {
     className: "p-8 space-y-8 overflow-y-auto custom-scrollbar"
-  }, /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement(CompanyIncentiveLookup, {
+    group: (selectedGroupFicha === null || selectedGroupFicha === void 0 || (_selectedGroupFicha$r99 = selectedGroupFicha.records) === null || _selectedGroupFicha$r99 === void 0 ? void 0 : _selectedGroupFicha$r99[0]) || {},
+    companyName: tempClientData.Fiscal_RazonSocial
+  }), /*#__PURE__*/React.createElement("div", {
     className: "grid grid-cols-1 md:grid-cols-2 gap-6"
   }, /*#__PURE__*/React.createElement("div", {
     className: "space-y-4"
@@ -23917,7 +24006,7 @@ var App = function App() {
     className: "text-xl font-black uppercase tracking-widest leading-none"
   }, "Vincular Presupuesto Previo"), /*#__PURE__*/React.createElement("p", {
     className: "text-[10px] font-bold text-slate-400 uppercase mt-1.5 tracking-tighter"
-  }, "Grupo: ", selectedGroupFicha.name, " \xB7 Ref PMS: ", ((_selectedGroupFicha$r99 = selectedGroupFicha.records[0]) === null || _selectedGroupFicha$r99 === void 0 ? void 0 : _selectedGroupFicha$r99["Reserva"]) || selectedGroupFicha.id))), /*#__PURE__*/React.createElement("button", {
+  }, "Grupo: ", selectedGroupFicha.name, " \xB7 Ref PMS: ", ((_selectedGroupFicha$r100 = selectedGroupFicha.records[0]) === null || _selectedGroupFicha$r100 === void 0 ? void 0 : _selectedGroupFicha$r100["Reserva"]) || selectedGroupFicha.id))), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: function onClick() {
       return setShowBudgetLinkModal(false);
@@ -23927,9 +24016,9 @@ var App = function App() {
     size: 20
   }))), /*#__PURE__*/React.createElement("div", {
     className: "p-6 overflow-y-auto space-y-6 flex-1"
-  }, function (_selectedGroupFicha$r100, _selectedGroupFicha$r101, _selectedGroupFicha$r102) {
-    var cur = ((_selectedGroupFicha$r100 = selectedGroupFicha.records[0]) === null || _selectedGroupFicha$r100 === void 0 ? void 0 : _selectedGroupFicha$r100["Presupuesto_Origen"]) || ((_selectedGroupFicha$r101 = selectedGroupFicha.records[0]) === null || _selectedGroupFicha$r101 === void 0 ? void 0 : _selectedGroupFicha$r101["sourceQuoteId"]);
-    if (!cur || String(cur).trim() === String((_selectedGroupFicha$r102 = selectedGroupFicha.records[0]) === null || _selectedGroupFicha$r102 === void 0 ? void 0 : _selectedGroupFicha$r102["Reserva"]).trim()) return null;
+  }, function (_selectedGroupFicha$r101, _selectedGroupFicha$r102, _selectedGroupFicha$r103) {
+    var cur = ((_selectedGroupFicha$r101 = selectedGroupFicha.records[0]) === null || _selectedGroupFicha$r101 === void 0 ? void 0 : _selectedGroupFicha$r101["Presupuesto_Origen"]) || ((_selectedGroupFicha$r102 = selectedGroupFicha.records[0]) === null || _selectedGroupFicha$r102 === void 0 ? void 0 : _selectedGroupFicha$r102["sourceQuoteId"]);
+    if (!cur || String(cur).trim() === String((_selectedGroupFicha$r103 = selectedGroupFicha.records[0]) === null || _selectedGroupFicha$r103 === void 0 ? void 0 : _selectedGroupFicha$r103["Reserva"]).trim()) return null;
     return /*#__PURE__*/React.createElement("div", {
       className: "bg-purple-50 border border-purple-200 rounded-2xl p-4 flex items-center justify-between"
     }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
@@ -25355,15 +25444,15 @@ var ErrorBoundary = /*#__PURE__*/function (_React$Component) {
   }]);
 }(React.Component);
 ReactDOM.createRoot(document.getElementById("root")).render(/*#__PURE__*/React.createElement(ErrorBoundary, null, /*#__PURE__*/React.createElement(App, null)));
-var DebouncedSearchInput = function DebouncedSearchInput(_ref68) {
-  var parentValue = _ref68.value,
-    onChange = _ref68.onChange,
-    placeholder = _ref68.placeholder,
-    className = _ref68.className;
-  var _React$useState19 = React.useState(parentValue),
-    _React$useState20 = _slicedToArray(_React$useState19, 2),
-    value = _React$useState20[0],
-    setValue = _React$useState20[1];
+var DebouncedSearchInput = function DebouncedSearchInput(_ref69) {
+  var parentValue = _ref69.value,
+    onChange = _ref69.onChange,
+    placeholder = _ref69.placeholder,
+    className = _ref69.className;
+  var _React$useState21 = React.useState(parentValue),
+    _React$useState22 = _slicedToArray(_React$useState21, 2),
+    value = _React$useState22[0],
+    setValue = _React$useState22[1];
   React.useEffect(function () {
     setValue(parentValue);
   }, [parentValue]);
