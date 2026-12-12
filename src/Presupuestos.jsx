@@ -1744,6 +1744,7 @@
       const [incentiveLookup, setIncentiveLookup] = useState({ records: [], error: false });
       const [seriesDatesInput, setSeriesDatesInput] = useState('');
       const [seriesDatesError, setSeriesDatesError] = useState('');
+      const [seriesDatesOpen, setSeriesDatesOpen] = useState(false);
       const [agreementApplied, setAgreementApplied] = useState('');
       const incentiveAgency = formData["Empresa/Agencia"];
       const incentiveHotel = formData.Hotel_Asignado;
@@ -1809,6 +1810,7 @@
           setFormData({ ...formData, segments: [...completed, ...additions, ...pending.slice(additions.length)] });
           setSeriesDatesInput('');
           setSeriesDatesError('');
+          setSeriesDatesOpen(false);
         } catch (error) {
           setSeriesDatesError(error.message);
         }
@@ -4204,7 +4206,7 @@ ${emailContent}`;
         const isFormLocked = Boolean(formData.uid && formLockedInfo.isLocked);
 
         return (
-          <div className="w-full space-y-8 animate-fade-in pb-20">
+          <div className="w-full max-w-[1680px] mx-auto space-y-4 animate-fade-in pb-20">
             {isFormLocked && (
               <div className={`border-2 text-amber-950 px-6 py-4 rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm ${
                 formLockedInfo.isTentativa ? 'bg-amber-50 border-amber-300' : 'bg-emerald-50 border-emerald-300'
@@ -4237,7 +4239,7 @@ ${emailContent}`;
             )}
 
             {/* Header Alta/Edición */}
-            <div className="sticky top-[50px] z-40 print:static flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-3xl shadow-sm border border-slate-100">
+            <div className="sticky top-[50px] z-40 print:static flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white/95 backdrop-blur px-5 py-3 rounded-2xl shadow-sm border border-slate-200/80">
               <div className="flex items-center gap-4">
                 <button onClick={() => setCurrentView('dashboard')} className="w-10 h-10 flex items-center justify-center bg-slate-50 rounded-xl text-slate-400 hover:text-slate-800 transition-all border border-slate-100 flex-shrink-0">
                   <i className="fas fa-arrow-left"></i>
@@ -4297,14 +4299,14 @@ ${emailContent}`;
               </div>
             </div>
 
-            <fieldset disabled={isFormLocked} className={`grid grid-cols-1 gap-8 border-none p-0 m-0 ${isFormLocked ? 'opacity-85' : ''}`}>
+            <fieldset disabled={isFormLocked} className={`nx-ficha grid grid-cols-1 gap-4 border-none p-0 m-0 ${isFormLocked ? 'opacity-85' : ''}`}>
               {/* Bloque 1: Información Básica */}
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 space-y-4">
+              <div className="nx-card space-y-4">
                 <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
-                  <div className="w-5 h-5 rounded-md bg-indigo-50 text-indigo-600 flex items-center justify-center text-[10px]">
+                  <div className="nx-card-icon bg-indigo-50 text-indigo-600">
                     <i className="fas fa-info-circle"></i>
                   </div>
-                  <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">1. Información del Grupo y Cliente</h3>
+                  <h3 className="nx-card-title">1. Información del Grupo y Cliente</h3>
                 </div>
 
                 {/* FILA 1: Nombre de Grupo + Agencia + Comercial Encargado */}
@@ -4486,6 +4488,13 @@ ${emailContent}`;
                           />
                         </div>
                       </div>
+                      <div className="flex items-center gap-2 self-end sm:self-auto">
+                      {window.NexusIncentives && (
+                        <button type="button" onClick={() => setSeriesDatesOpen(open => !open)} aria-expanded={seriesDatesOpen}
+                          className={`px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all flex items-center gap-1 ${seriesDatesOpen ? 'bg-indigo-600 text-white' : 'bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50'}`}>
+                          <i className="fas fa-paste"></i> Pegar fechas
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -4507,24 +4516,36 @@ ${emailContent}`;
                             segments: [...(formData.segments || []), newSeg]
                           });
                         }}
-                        className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all flex items-center gap-1 self-end sm:self-auto"
+                        className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all flex items-center gap-1"
                       >
                         <i className="fas fa-plus"></i> Añadir Segmento
                       </button>
+                      </div>
                     </div>
 
-                    {window.NexusIncentives && <details className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                      <summary className="cursor-pointer text-xs font-bold text-indigo-700">Añadir varias fechas</summary>
-                      <label className="mt-2 block text-xs text-slate-600">Una estancia por línea. Separa entrada y salida con punto y coma.
-                        <textarea rows="3" value={seriesDatesInput} onChange={event => {
-                          setSeriesDatesInput(event.target.value); setSeriesDatesError('');
-                        }} placeholder="15/01/2027; 16/01/2027" className="mt-1 block w-full rounded-lg border border-slate-200 bg-white p-2 text-sm" />
-                      </label>
-                      <div className="mt-2 flex flex-wrap items-center gap-3">
-                        <button type="button" onClick={addSeriesDates} className="rounded-lg bg-indigo-100 px-3 py-1.5 text-xs font-bold text-indigo-800">Añadir estancias</button>
-                        {seriesDatesError && <p role="alert" className="text-xs text-rose-700">{seriesDatesError}</p>}
-                      </div>
-                    </details>}
+                    {window.NexusIncentives && seriesDatesOpen && (() => {
+                      const lines = seriesDatesInput.split(/\r?\n/).filter(line => line.trim()).length;
+                      return (
+                        <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 flex flex-col md:flex-row gap-3 md:items-start">
+                          <textarea rows="3" autoFocus value={seriesDatesInput} onChange={event => {
+                            setSeriesDatesInput(event.target.value); setSeriesDatesError('');
+                          }} placeholder={'15/01/2027; 16/01/2027\n22/01/2027; 24/01/2027'} aria-label="Estancias, una por línea"
+                            className="w-full md:w-80 shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs leading-relaxed text-slate-700 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 resize-y" />
+                          <div className="flex-1 space-y-2">
+                            <p className="text-[11px] leading-snug text-slate-500"><strong className="text-slate-700">Una estancia por línea:</strong> entrada; salida. Cada línea se añade como un segmento con la distribución del primero.</p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button type="button" onClick={() => { addSeriesDates(); }} disabled={!lines}
+                                className="rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed">
+                                <i className="fas fa-check mr-1"></i>{lines ? `Añadir ${lines} ${lines === 1 ? 'estancia' : 'estancias'}` : 'Añadir estancias'}
+                              </button>
+                              <button type="button" onClick={() => { setSeriesDatesOpen(false); setSeriesDatesInput(''); setSeriesDatesError(''); }}
+                                className="rounded-lg px-3 py-1.5 text-[11px] font-bold text-slate-500 hover:bg-white">Cancelar</button>
+                              {seriesDatesError && <p role="alert" className="text-[11px] font-semibold text-rose-700"><i className="fas fa-exclamation-circle mr-1"></i>{seriesDatesError}</p>}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     <div className="overflow-x-auto border border-slate-100 rounded-xl">
                       <table className="w-full text-left border-collapse">
@@ -4763,7 +4784,7 @@ ${emailContent}`;
                     </div>
 
                     {formData.segments && formData.segments.length > 0 && (
-                      <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 flex flex-wrap gap-6 text-[10px] font-black uppercase tracking-widest text-slate-500">
+                      <div className="flex flex-wrap gap-2 text-[10px] font-bold uppercase tracking-wide text-slate-500 [&>div]:rounded-lg [&>div]:bg-slate-50 [&>div]:border [&>div]:border-slate-200/80 [&>div]:px-2.5 [&>div]:py-1.5">
                         {(() => {
                           const stats = getSegmentStats(formData.segments);
                           return (
@@ -4805,8 +4826,9 @@ ${emailContent}`;
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200/80 px-5 py-3">
-                <span className="text-xs font-black text-slate-700">Modo de cotización</span>
+              <div className="nx-card !py-2.5 flex flex-wrap items-center gap-x-6 gap-y-2">
+                <div className="flex items-center gap-3">
+                <span className="nx-label !mb-0">Modo de cotización</span>
                       {/* Selector visible en ambos modos de cotización */}
                       <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
                         <button
@@ -4826,6 +4848,16 @@ ${emailContent}`;
                           Solo Tarifas (Grid)
                         </button>
                       </div>
+                </div>
+                <label className={`ml-auto flex items-center gap-2 text-[11px] font-semibold ${getCurrentStayDates(formData).length ? 'text-slate-600 cursor-pointer' : 'text-slate-300'}`}>
+                  <input type="checkbox" className="accent-indigo-600" checked={!!formData.averageStayCondition}
+                    disabled={getCurrentStayDates(formData).length === 0}
+                    onChange={e => {
+                      const dates = getCurrentStayDates(formData);
+                      setFormData(prev => ({ ...prev, averageStayCondition: e.target.checked ? { dates: [...dates], nights: dates.length } : null }));
+                    }} />
+                  Incluir nota en la oferta: estancia mínima de {getCurrentStayDates(formData).length} noches (tarifa media)
+                </label>
               </div>
 
               {!formData.isRatesOnly && stayDates.length > 0 && (() => {
@@ -4853,16 +4885,6 @@ ${emailContent}`;
                 );
               })()}
 
-              <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-bold text-slate-700">
-                <input type="checkbox" checked={!!formData.averageStayCondition}
-                  disabled={getCurrentStayDates(formData).length === 0}
-                  onChange={e => {
-                    const dates = getCurrentStayDates(formData);
-                    setFormData(prev => ({ ...prev, averageStayCondition: e.target.checked ? { dates: [...dates], nights: dates.length } : null }));
-                  }} />
-                Incluir nota en la oferta: estancia mínima de {getCurrentStayDates(formData).length} noches (tarifa media)
-              </label>
-
               {formData.averageStayCondition && (
                 <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                   <strong>Oferta válida para una estancia mínima de {formData.averageStayCondition.nights} noches.</strong> Válida exclusivamente para las fechas cotizadas ({formData.averageStayCondition.dates.map(formatDate).join(', ')}).
@@ -4880,14 +4902,14 @@ ${emailContent}`;
               {/* Bloque 2: Tipología de Habitaciones y Modo de Cotización Unificado */}
               {!formData.isRatesOnly ? (
                 <>
-                  <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 space-y-4">
+                  <div className="nx-card space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-5 h-5 rounded-md bg-emerald-50 text-emerald-600 flex items-center justify-center text-[10px]">
+                        <div className="nx-card-icon bg-emerald-50 text-emerald-600">
                           <i className="fas fa-bed"></i>
                         </div>
                         <div>
-                          <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">2. Tipología y Cupo de Habitaciones</h3>
+                          <h3 className="nx-card-title">2. Tipología y Cupo de Habitaciones</h3>
                           <p className="text-[10px] text-slate-400 font-medium mt-0.5">Indica el número de habitaciones previstas por categoría</p>
                         </div>
                       </div>
@@ -4960,14 +4982,14 @@ ${emailContent}`;
 
                   {/* Bloque 3: Tarifas Detalladas (si hay fechas) */}
                   {stayDates.length > 0 && (
-                    <div className="bg-white rounded-3xl shadow-sm border border-slate-200/60 p-6 space-y-6 animate-slide-up">
+                    <div className="nx-card space-y-5 animate-slide-up">
                       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div className="flex items-center gap-3">
-                          <div className="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-500 flex items-center justify-center">
+                          <div className="nx-card-icon bg-indigo-50 text-indigo-500">
                             <i className="fas fa-calendar-day text-[10px]"></i>
                           </div>
                           <div>
-                            <h3 className="text-[10px] font-black text-slate-800 uppercase tracking-widest">3. Tarifas por Noche</h3>
+                            <h3 className="nx-card-title">3. Tarifas por Noche</h3>
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
@@ -5425,7 +5447,7 @@ ${emailContent}`;
               ) : (
                 /* Bloque 2: Tarifas por Régimen y Habitación (Modo Grid) */
                 <div 
-                  className="bg-white rounded-3xl shadow-sm border border-slate-200/60 p-6 space-y-6 focus:outline-none focus:ring-2 focus:ring-indigo-500/10 transition-all"
+                  className="nx-card space-y-5 focus:outline-none focus:ring-2 focus:ring-indigo-500/10 transition-all"
                   tabIndex="0"
                   onPaste={(e) => {
                     const text = e.clipboardData.getData('text/plain');
@@ -6026,10 +6048,10 @@ ${emailContent}`;
                 </div>
               )}
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 480px), 1fr))', gap: '24px', alignItems: 'start' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 480px), 1fr))', gap: '16px', alignItems: 'start' }}>
               <div className="min-w-0 space-y-3">
-              <div className="bg-white rounded-3xl shadow-sm border border-slate-200/60 p-6 space-y-4">
-                <h3 className="text-[10px] font-black text-slate-800 uppercase tracking-widest">4. Comisión de agencia</h3>
+              <div className="nx-card space-y-4">
+                <div className="nx-card-head"><div className="nx-card-icon bg-violet-50 text-violet-600"><i className="fas fa-percent"></i></div><h3 className="nx-card-title">4. Comisión de agencia</h3></div>
                 <label className="block text-xs font-bold text-slate-500">
                   Comisión (%)
                   <input type="number" min="0" max="100" step="0.1" value={formData.agencyCommissionPercent || ''}
@@ -6061,9 +6083,10 @@ ${emailContent}`;
                 <p className="text-xs text-slate-400">La comisión se descuenta del importe a pagar cuando la agencia es el cliente.</p>
               </div>
 
-              <section aria-labelledby="operational-terms-title" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                <header className="border-b border-slate-100 bg-slate-50 px-4 py-2.5">
-                  <h3 id="operational-terms-title" className="text-sm font-extrabold text-slate-900">Release y plazos operativos</h3>
+              <section aria-labelledby="operational-terms-title" className="nx-card !p-0 overflow-hidden">
+                <header className="nx-card-head border-b border-slate-100 px-5 py-3.5">
+                  <div className="nx-card-icon bg-amber-50 text-amber-600"><i className="fas fa-hourglass-half"></i></div>
+                  <h3 id="operational-terms-title" className="nx-card-title">Release y plazos operativos</h3>
                 </header>
                 <div className="overflow-x-auto">
                   {(() => {
@@ -6116,7 +6139,7 @@ ${emailContent}`;
               </div>
 
               {/* Bloque 4.1: Condiciones de pago */}
-              <div className="bg-white rounded-3xl shadow-sm border border-slate-200/60 p-6 space-y-4">
+              <div className="nx-card space-y-4">
                 {getContractStays(formData).length > 1 && (
                   <label className="flex items-center gap-3 text-xs font-bold">
                     Gestión de pagos de la serie
@@ -6217,11 +6240,11 @@ ${emailContent}`;
                       {scope.label && <h4 className="text-xs font-black text-indigo-800">{scope.label} · {formatDate(data.Entrada)} · {formatNum(total)} €</h4>}
                       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div className="flex items-center gap-3">
-                          <div className="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-500 flex items-center justify-center">
+                          <div className="nx-card-icon bg-indigo-50 text-indigo-500">
                             <i className="fas fa-credit-card text-[10px]"></i>
                           </div>
                           <div>
-                            <h3 className="text-[10px] font-black text-slate-800 uppercase tracking-widest">4.1 Condiciones de pago</h3>
+                            <h3 className="nx-card-title">4.1 Condiciones de pago</h3>
                           </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
@@ -6347,14 +6370,14 @@ ${emailContent}`;
               </div>
 
               {/* Bloque 4.5: Otros Cargos / Extras y Suplementos Detallados */}
-              <div className="bg-white rounded-3xl shadow-sm border border-slate-200/60 p-6 space-y-4">
+              <div className="nx-card space-y-4">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-7 h-7 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center">
+                    <div className="nx-card-icon bg-teal-50 text-teal-600">
                       <i className="fas fa-plus-circle text-xs"></i>
                     </div>
                     <div>
-                      <h3 className="text-xs font-black text-slate-800 uppercase tracking-widest">4.5 Otros Cargos / Extras y Suplementos</h3>
+                      <h3 className="nx-card-title">4.5 Otros Cargos / Extras y Suplementos</h3>
                       <p className="text-[10px] text-slate-400 font-bold">Añade cargos desglosados para toda la estancia, para cada día o para un día concreto (por persona, por habitación o por unidad)</p>
                     </div>
                   </div>
@@ -6561,14 +6584,15 @@ ${emailContent}`;
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
               {/* Bloque 5: Cláusulas de Documentos (Presupuesto y Confirmación) */}
-              <div className="bg-white rounded-3xl shadow-sm border border-slate-200/60 p-6 space-y-6">
+              <div className="nx-card space-y-5 xl:col-span-2">
                 <div className="flex items-center gap-3">
-                  <div className="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-500 flex items-center justify-center">
+                  <div className="nx-card-icon bg-indigo-50 text-indigo-500">
                     <i className="fas fa-file-signature text-[10px]"></i>
                   </div>
                   <div>
-                    <h3 className="text-[10px] font-black text-slate-800 uppercase tracking-widest">5. Cláusulas de Documentos</h3>
+                    <h3 className="nx-card-title">5. Cláusulas de Documentos</h3>
                     <p className="text-[8px] text-slate-400 font-bold uppercase tracking-tighter mt-0.5">Define las condiciones legales para este grupo</p>
                   </div>
                 </div>
@@ -6773,19 +6797,20 @@ ${emailContent}`;
               </div>
 
               {/* Bloque 6: Notas Internas */}
-              <div className="bg-white rounded-3xl shadow-sm border border-slate-200/60 p-6 space-y-4">
+              <div className="nx-card space-y-4 xl:sticky xl:top-[130px]">
                 <div className="flex items-center gap-3">
-                  <div className="w-6 h-6 rounded-lg bg-slate-50 text-slate-400 flex items-center justify-center">
+                  <div className="nx-card-icon bg-slate-100 text-slate-500">
                     <i className="fas fa-notes-medical text-[10px]"></i>
                   </div>
-                  <h3 className="text-[10px] font-black text-slate-800 uppercase tracking-widest">6. Notas Internas & Seguimiento</h3>
+                  <h3 className="nx-card-title">6. Notas Internas & Seguimiento</h3>
                 </div>
                 <textarea
                   value={formData.Com_Notas}
                   onChange={e => setFormData({ ...formData, Com_Notas: e.target.value })}
                   placeholder="Añade detalles relevantes..."
-                  className="w-full bg-slate-50 border border-slate-100 rounded-xl px-4 py-3 text-xs font-medium text-slate-600 outline-none focus:border-indigo-500 min-h-[80px] resize-none transition-all shadow-sm"
+                  className="w-full bg-slate-50 border border-slate-100 rounded-xl px-4 py-3 text-xs font-medium text-slate-600 outline-none focus:border-indigo-500 min-h-[180px] resize-y transition-all"
                 />
+              </div>
               </div>
             </fieldset>
 

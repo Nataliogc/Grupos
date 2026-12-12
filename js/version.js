@@ -8,8 +8,8 @@
     "use strict";
 
     var versionInfo = {
-        version: "V2.5.220",
-        buildDate: "12/12/2026 13:11",
+        version: "V2.5.221",
+        buildDate: "12/12/2026 13:28",
         name: "Nexus Groups"
     };
 
