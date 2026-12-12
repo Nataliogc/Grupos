@@ -17,6 +17,8 @@
   let scopesAllowed = [];
   let agreements = [];
   let current = null;
+  let groups = null;
+  let groupsError = false;
   let tab = 'Condiciones';
   let busy = false;
 
@@ -110,6 +112,22 @@
         ? '<button id="activate" class="' + button + ' mt-3">Aprobar y activar acuerdo</button>' : '');
   }
 
+  function nexusReservations(a) {
+    if (groupsError) return '<p>No se han podido consultar las reservas de Nexus.</p>';
+    if (!groups) return '<p>Cargando presupuestos y reservas de Nexus…</p>';
+    const links = core.linkedGroups(a, agreements, groups, window.NexusBudgetStatus.isBudgetRecord);
+    return '<p class="mb-3 text-sm text-slate-600">Coincidencias por agencia, hotel y fechas de estancia. ' +
+      'El rápel se calcula con el alojamiento elegible conciliado en Producción.</p>' +
+      table(['Localizador', 'Grupo', 'Entrada', 'Salida', 'Estado'], links.map(({ group, confirmed, ambiguous }) => {
+        const id = group.Reserva || group.uid;
+        const href = (confirmed ? 'Gestion-de-Grupos.html?reserva=' : 'Presupuestos.html?id=') + encodeURIComponent(id);
+        const status = confirmed ? 'Confirmada' : 'Presupuesto';
+        return ['<a class="font-semibold text-emerald-800 underline" href="' + href + '">' + escape(id) + '</a>',
+          escape(group.Grupo || group.Nombre_Grupo || ''), escape(group.Entrada), escape(group.Salida),
+          status + (ambiguous ? ' · Coincide con otro acuerdo activo' : '')];
+      }));
+  }
+
   function production(a) {
     const importer = a.status === 'active' && editable.includes(member.roleKey) ?
       '<form id="import" class="mb-4 space-y-3"><p class="text-sm">Importa las líneas conciliadas con Administración. Marca como cobrado solo el alojamiento facturado, consumido y cobrado hasta la fecha límite. Divide las estancias entre ejercicios y excluye extras, gratuidades, cancelaciones y no presentados.</p>' +
@@ -153,7 +171,7 @@
   function renderDetail() {
     if (!current) return;
     const a = current;
-    const tabs = { Condiciones: conditions, Producción: production, Seguimiento: summary, Liquidación: settlement };
+    const tabs = { Condiciones: conditions, 'Reservas Nexus': nexusReservations, Producción: production, Seguimiento: summary, Liquidación: settlement };
     detail.hidden = false;
     detail.innerHTML = '<h2 class="mb-3 text-xl font-bold">' + escape(a.agency || 'Nuevo acuerdo') + '</h2>' +
       (a.id ? '<div class="mb-4 flex flex-wrap gap-2">' + Object.keys(tabs).map(label =>
@@ -326,6 +344,15 @@
       renderDetail();
       if (!existing) notice('Revisa los códigos del PMS y confirma la base, fecha límite y modalidad antes de activar el piloto.');
     };
+    window.nexusListenGroups(window.db, snapshot => {
+      groups = snapshot.docs.map(doc => ({ ...doc.data(), uid: doc.id }));
+      groupsError = false;
+      if (current && tab === 'Reservas Nexus') renderDetail();
+    }, error => {
+      console.error(error);
+      groupsError = true;
+      if (current && tab === 'Reservas Nexus') renderDetail();
+    });
     notice('Cargando acuerdos…');
     load().then(() => {
       get('new').hidden = !canEdit;
