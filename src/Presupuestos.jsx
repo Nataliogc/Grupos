@@ -1492,8 +1492,8 @@
       ["release", "Release de habitaciones", 60],
       ["balance", "Pago restante", 7],
       ["rooming", "Rooming list definitiva", 7],
-      ["menus", "Confirmación de menús", 7],
-      ["allergies", "Comunicación de alergias e intolerancias", 7]
+      // Menús, alergias e intolerancias comparten plazo (se guarda también en "allergies" para los documentos)
+      ["menus", "Menús, alergias e intolerancias", 7]
     ];
 
     // Menús y alergias solo tienen sentido si hay comidas o cenas (MP/PC/TI) o servicios de restauración.
@@ -1501,11 +1501,14 @@
     const groupHasMeals = group => {
       if (!group) return false;
       const isMealBoard = board => /^(MP|PC|TI)\b|MEDIA PENSI|PENSI[OÓ]N COMPLETA|TODO INCLUIDO/i.test(String(board || '').trim());
-      if (isMealBoard(group['Régimen'])) return true;
-      if (Object.values(group.dailyConfig || {}).some(day => isMealBoard(day?.board))) return true;
+      // Régimen real de cada noche de la estancia (el que se ve en tarifas); sin fechas, el general
+      let dates = [];
+      try { dates = (window.NexusUtils && NexusUtils.getStayDates) ? NexusUtils.getStayDates(group) || [] : []; } catch (e) { dates = []; }
+      const nightBoards = dates.length ? dates.map(date => group.dailyConfig?.[date]?.board || group['Régimen'] || 'HD') : [group['Régimen']];
+      if (!group.isRatesOnly && nightBoards.some(isMealBoard)) return true;
       if (group.isRatesOnly && Object.entries(group.ratesOnlyGrid || {}).some(([board, prices]) =>
         isMealBoard(board) && Object.values(prices || {}).some(price => Number(price) > 0))) return true;
-      return (group.extraCharges || []).some(extra => /almuerzo|cena|comida|men[uú]|cocktail|c[oó]ctel|coffee|restaura/i.test(
+      return (group.extraCharges || []).some(extra => Number(extra?.qty ?? extra?.quantity ?? 1) > 0 && /almuerzo|cena|comida|men[uú]/i.test(
         [extra?.commissionService, extra?.concept, extra?.description, extra?.name].filter(Boolean).join(' ')));
     };
     const operationalTermsFor = group => groupHasMeals(group) ? OPERATIONAL_TERMS : OPERATIONAL_TERMS.filter(([key]) => !MEAL_TERM_KEYS.includes(key));
@@ -4489,7 +4492,8 @@ ${emailContent}`;
                 try { total = calculateTotal(formData) || 0; } catch (e) { total = 0; }
                 const commission = Number(formData.agencyCommissionPercent) || 0;
                 // [etiqueta, completo, qué falta, sección a la que lleva]
-                const missingClient = [!String(formData["Nombre del Grupo"] || '').trim() && 'Nombre del grupo', !String(formData["Empresa/Agencia"] || '').trim() && 'Empresa / Agencia'].filter(Boolean);
+                const missingClient = [['Nombre del Grupo', 'Nombre del grupo'], ['Com_Comercial', 'Comercial'], ['Com_Nombre_Contacto', 'Persona de contacto'], ['Com_Email_Contacto', 'Email']]
+                  .filter(([field]) => !String(formData[field] || (field === 'Com_Comercial' ? getCurrentCommercialName() : '') || '').trim()).map(([, label]) => label);
                 let paymentsOk = !!formData.Es_Credito;
                 if (!paymentsOk) {
                   try { const scopes = getPaymentScopes(formData); paymentsOk = scopes.length > 0 && scopes.every(scope => paymentPlanForScope(formData, scope).length > 0); }
@@ -4502,7 +4506,6 @@ ${emailContent}`;
                   ['Tarifas', total > 0 || !!formData.isRatesOnly, 'Falta: precio en las tarifas', 'sec-tarifas'],
                   ['Condiciones de pago', paymentsOk, 'Falta: al menos un plazo de pago o marcar Crédito', 'sec-pagos']
                 ];
-                const pending = checks.filter(([, ok]) => !ok);
                 // Régimen: el elegido en cada noche (por defecto HD, como muestra el selector diario)
                 const boardCodes = Array.from(new Set(dates.map(d => {
                   const code = String(formData.dailyConfig?.[d]?.board || formData['Régimen'] || 'HD').split(' ')[0].toUpperCase();
@@ -4547,9 +4550,6 @@ ${emailContent}`;
                           </li>
                         ))}
                       </ul>
-                      {pending.length > 0 && <p className="text-right text-[11px] font-semibold text-amber-200">
-                        {pending.map(([label, , missing]) => label + ' · ' + missing.replace(/^Falta: /, '')).join('   |   ')}
-                      </p>}
                     </div>
                   </div>
                 );
@@ -4590,7 +4590,7 @@ ${emailContent}`;
                     />
                   </div>
                   <div className="md:col-span-4 space-y-1">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-tight ml-0.5">Empresa / Agencia <span className="text-rose-500" title="Obligatorio">*</span></label>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-tight ml-0.5">Empresa / Agencia</label>
                     <input 
                       type="text" 
                       value={formData["Empresa/Agencia"]} 
@@ -4602,7 +4602,7 @@ ${emailContent}`;
                   <div className="md:col-span-3 space-y-1">
                     <div className="flex items-center justify-between">
                       <label className="text-[10px] font-bold text-slate-500 uppercase tracking-tight ml-0.5 flex items-center gap-1">
-                        <i className="fas fa-user-tie text-indigo-500"></i> Comercial Encargado
+                        <i className="fas fa-user-tie text-indigo-500"></i> Comercial Encargado <span className="text-rose-500" title="Obligatorio">*</span>
                       </label>
                       <span className="text-[8px] font-black text-indigo-600 bg-indigo-50 px-1.5 py-0.2 rounded" title="Auto-detectado de tus credenciales de sesión activa">
                         Sesión activa
@@ -4624,7 +4624,7 @@ ${emailContent}`;
                 {/* FILA 2: Contacto, Email, Teléfono */}
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                   <div className="sm:col-span-4 space-y-1">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-tight ml-0.5">Persona de Contacto</label>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-tight ml-0.5">Persona de Contacto <span className="text-rose-500" title="Obligatorio">*</span></label>
                     <input 
                       type="text" 
                       value={formData.Com_Nombre_Contacto} 
@@ -4634,7 +4634,7 @@ ${emailContent}`;
                     />
                   </div>
                   <div className="sm:col-span-5 space-y-1">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-tight ml-0.5">Email</label>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-tight ml-0.5">Email <span className="text-rose-500" title="Obligatorio">*</span></label>
                     <input 
                       type="email" 
                       value={formData.Com_Email_Contacto} 
@@ -6705,7 +6705,8 @@ ${emailContent}`;
                         const terms = coherentTerms(linkTermsToPlan(baseTerms, formData.Es_Credito ? [] : plan));
                         const setTerm = (key, value) => setFormData(prev => {
                           const current = scope.key ? prev.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms() : operationalTermsForForm(prev) || defaultOperationalTerms();
-                          const next = { ...current, [key]: Math.max(0, Math.trunc(Number(value) || 0)) };
+                          const days = Math.max(0, Math.trunc(Number(value) || 0));
+                          const next = { ...current, [key]: days, ...(key === 'menus' ? { allergies: days } : {}) };
                           return scope.key ? { ...prev, seriesOperationalTerms: { ...prev.seriesOperationalTerms, [scope.key]: next } } : { ...prev, operationalTerms: next };
                         });
                         if (!terms) return (
@@ -6715,16 +6716,19 @@ ${emailContent}`;
                         return (
                           <div className="rounded-xl border border-amber-100 bg-amber-50/40 px-3 py-2">
                             <p className="mb-1.5 text-[9px] font-black uppercase tracking-widest text-amber-700"><i className="fas fa-hourglass-half mr-1"></i>Release y plazos operativos</p>
-                            <div className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2 xl:grid-cols-4">
+                            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
                               {rows.map(([key, label]) => {
                                 const date = getPaymentLimitDate(data, terms[key]);
                                 return (
-                                  <label key={key} className="flex items-center gap-2 text-[11px] font-semibold text-slate-700">
-                                    <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
-                                    <input type="number" min="0" step="1" value={terms[key] ?? ""} aria-label={`${label}: días antes${scope.label ? " (" + scope.label + ")" : ""}`}
-                                      onChange={event => setTerm(key, event.target.value)}
-                                      className="w-12 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-bold tabular-nums" />
-                                    <span className="w-[72px] text-right tabular-nums">{date ? <time dateTime={date} className="font-bold text-indigo-800">{formatDate(date)}</time> : <span className="text-slate-400">Sin entrada</span>}</span>
+                                  <label key={key} className="flex flex-col gap-1.5 rounded-lg border border-amber-200 bg-white px-3 py-2">
+                                    <span className="text-[11px] font-bold text-slate-700">{label}</span>
+                                    <span className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                                      <input type="number" min="0" step="1" value={terms[key] ?? ""} aria-label={`${label}: días antes${scope.label ? " (" + scope.label + ")" : ""}`}
+                                        onChange={event => setTerm(key, event.target.value)}
+                                        className="w-12 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-slate-800" />
+                                      días antes
+                                      <span className="ml-auto tabular-nums">{date ? <time dateTime={date} className="font-bold text-indigo-800">{formatDate(date)}</time> : <span className="text-slate-400">Sin entrada</span>}</span>
+                                    </span>
                                   </label>
                                 );
                               })}

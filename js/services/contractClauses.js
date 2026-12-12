@@ -64,14 +64,13 @@
     const lines = [];
     const isMealBoard = board => /^(MP|PC|TI)\b|MEDIA PENSI|PENSI[OÓ]N COMPLETA|TODO INCLUIDO/i.test(String(board || "").trim());
     const hasMeals = isMealBoard(group["Régimen"])
-      || Object.values(group.dailyConfig || {}).some(day => isMealBoard(day && day.board))
+      || Object.entries(group.dailyConfig || {}).some(([date, day]) => (!iso || date >= iso) && isMealBoard(day && day.board))
       || (group.extraCharges || []).some(extra => /almuerzo|cena|comida|men[uú]|c[oó]ctel|coffee|restaura/i.test(
         [extra && extra.commissionService, extra && extra.concept, extra && extra.description].filter(Boolean).join(" ")));
     for (const [key, label] of [
       ["release", "Release de habitaciones"],
       ["rooming", "Rooming list"],
-      ["menus", "Confirmación de menús"],
-      ["allergies", "Comunicación de alergias e intolerancias"]
+      ["menus", "Menús, alergias e intolerancias"]
     ]) {
       if (!hasMeals && (key === "menus" || key === "allergies")) continue;
       const explicit = key === "release" ? String(group.Com_Vencimiento_Rel || "") : "";

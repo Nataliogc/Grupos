@@ -35,7 +35,7 @@ test('confirmation respects saved release and date-only operational deadlines', 
         operationalTerms: { release: 30, rooming: 7, menus: 4, allergies: 3 }
     });
     const second = operationalSummary({ Entrada: '2028-01-12', operationalTerms: { rooming: 7 } });
-    assert.deepEqual(first.map(term => term.date), ['01/12/2027', '28/12/2027', '31/12/2027', '01/01/2028']);
+    assert.deepEqual(first.map(term => term.date), ['01/12/2027', '28/12/2027', '31/12/2027']);
     assert.deepEqual(second.map(term => term.date), ['05/01/2028']);
     assert.deepEqual(operationalSummary({ Entrada: '2028-01-12' }), []);
     const noMeals = operationalSummary({ Entrada: '2028-01-12', 'Régimen': 'HD', operationalTerms: { rooming: 7, menus: 4, allergies: 3 } });
