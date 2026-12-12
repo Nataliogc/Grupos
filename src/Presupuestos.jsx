@@ -6121,39 +6121,66 @@ ${emailContent}`;
 
               </div>
 
-              <section className="bg-white rounded-3xl shadow-sm border border-slate-200/60 p-6 space-y-4">
-                <h3 className="text-[10px] font-black text-slate-800 uppercase tracking-widest">Release y plazos operativos</h3>
-                {paymentScopes.map(scope => {
-                  const terms = scope.key ? formData.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms()
-                    : operationalTermsForForm(formData);
-                  const setTerms = nextTerms => setFormData(scope.key ? { ...formData,
-                    seriesOperationalTerms: { ...formData.seriesOperationalTerms, [scope.key]: nextTerms }
-                  } : { ...formData, operationalTerms: nextTerms });
-                  return (
-                    <div key={scope.key || "joint"} className="space-y-2">
-                      {scope.label && <h4 className="text-xs font-bold">{scope.label}</h4>}
-                      {terms ? OPERATIONAL_TERMS.map(([key, label]) => {
-                        const fieldId = `term-${scope.key}-${key}`;
-                        return (
-                          <div key={key} className="grid grid-cols-3 gap-3 items-center text-xs">
-                            <label htmlFor={fieldId}>{label}</label>
-                            <input id={fieldId} type="number" min="0" step="1" value={terms[key]}
-                              className="w-full border border-slate-200 rounded-lg p-2"
-                              onChange={e => setTerms({ ...terms,
-                                [key]: Math.max(0, Math.trunc(Number(e.target.value) || 0))
-                              })} />
-                            <span>{getPaymentLimitDate(scope.data, terms[key]) || "Entrada pendiente"}</span>
+              <section aria-labelledby="operational-terms-title" className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm">
+                <header className="flex items-center gap-3 border-b border-slate-100 bg-slate-50/80 px-5 py-4 sm:px-6">
+                  <div aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-100 text-indigo-700">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="3" y="5" width="18" height="16" rx="3" />
+                      <path d="M7 3v4m10-4v4M3 10h18m-13 5 2 2 4-4" />
+                    </svg>
+                  </div>
+                  <div>
+                    <h3 id="operational-terms-title" className="text-base font-extrabold text-slate-900">Release y plazos operativos</h3>
+                    <p className="text-xs font-medium text-slate-600">Las fechas límite se calculan a partir de la entrada de cada estancia.</p>
+                  </div>
+                </header>
+                <div className="space-y-5 px-5 py-5 sm:px-6">
+                  {paymentScopes.map(scope => {
+                    const terms = scope.key ? formData.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms()
+                      : operationalTermsForForm(formData);
+                    const setTerms = nextTerms => setFormData(scope.key ? { ...formData,
+                      seriesOperationalTerms: { ...formData.seriesOperationalTerms, [scope.key]: nextTerms }
+                    } : { ...formData, operationalTerms: nextTerms });
+                    return (
+                      <div key={scope.key || "joint"} className="space-y-3">
+                        {scope.label && <h4 className="text-sm font-extrabold text-slate-800">{scope.label}</h4>}
+                        {terms ? (
+                          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                            {OPERATIONAL_TERMS.map(([key, label]) => {
+                              const fieldId = `term-${scope.key}-${key}`;
+                              const date = getPaymentLimitDate(scope.data, terms[key]);
+                              return (
+                                <div key={key} className="flex min-w-0 flex-col justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-4 py-3">
+                                  <label htmlFor={fieldId} className="text-sm font-bold text-slate-800">{label}</label>
+                                  <div className="flex flex-wrap items-end justify-between gap-3">
+                                    <div>
+                                      <span id={`${fieldId}-unit`} className="mb-1 block text-xs font-medium text-slate-600">Días antes</span>
+                                      <input id={fieldId} aria-describedby={`${fieldId}-unit`} type="number" min="0" step="1" value={terms[key]}
+                                        className="w-24 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-bold tabular-nums text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                                        onChange={e => setTerms({ ...terms,
+                                          [key]: Math.max(0, Math.trunc(Number(e.target.value) || 0))
+                                        })} />
+                                    </div>
+                                    <div className="text-right">
+                                      <span className="mb-1 block text-xs font-medium text-slate-600">Fecha límite</span>
+                                      {date ? <time dateTime={date} className="inline-flex rounded-lg bg-indigo-100 px-2.5 py-1 text-xs font-extrabold tabular-nums text-indigo-800">{formatDate(date)}</time>
+                                        : <span className="inline-flex rounded-lg bg-slate-200/70 px-2.5 py-1 text-xs font-semibold text-slate-600">Entrada pendiente</span>}
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
                           </div>
-                        );
-                      }) : (
-                        <button type="button" className="text-xs font-bold text-indigo-600"
-                          onClick={() => setTerms(defaultOperationalTerms())}>
-                          Aplicar plazos predeterminados
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
+                        ) : (
+                          <button type="button" className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-bold text-indigo-700 hover:bg-indigo-100"
+                            onClick={() => setTerms(defaultOperationalTerms())}>
+                            Aplicar plazos predeterminados
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </section>
 
               {/* Bloque 4.5: Otros Cargos / Extras y Suplementos Detallados */}
