@@ -6,9 +6,10 @@ const path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'Presupuestos.jsx'), 'utf8');
 const built = fs.readFileSync(path.join(__dirname, '..', 'js', 'Presupuestos.js'), 'utf8');
 
-test('Imprimir PDF pone "Reserva - Nombre del grupo" como nombre del archivo', () => {
-    assert.match(src, /document\.title = \(reserva && grupo\) \? `\$\{reserva\} - \$\{grupo\}`/);
-    assert.ok(src.indexOf('document.title = (reserva && grupo)') < src.indexOf('window.print();'), 'el título se pone antes de imprimir');
+test('Imprimir PDF pone "Reserva - Nombre del grupo - Hotel(es)" como nombre del archivo', () => {
+    assert.match(src, /document\.title = \[reserva, grupo \|\| \(reserva \? '' : 'Propuesta'\), docHotels\]\.filter\(Boolean\)\.join\(' - '\)/);
+    assert.match(src, /\[hotelName, getAlternateHotel\(hotelName\)\]/);
+    assert.ok(src.indexOf('document.title = [reserva') < src.indexOf('window.print();'), 'el título se pone antes de imprimir');
     assert.match(src, /setTimeout\(\(\) => \{ document\.title = originalTitle; \}/);
 });
 

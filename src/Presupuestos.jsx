@@ -8955,7 +8955,11 @@ ${emailContent}`;
                       const originalTitle = document.title;
                       const reserva = g.Reserva || '';
                       const grupo = g['Nombre del Grupo'] || '';
-                      document.title = (reserva && grupo) ? `${reserva} - ${grupo}` : (grupo || reserva || 'Propuesta');
+                      // Hotel u hoteles al final del nombre, como en el resto de documentos ("… - Cumbria Spa&Hotel")
+                      const docHotels = g.includeBothHotels
+                        ? [hotelName, getAlternateHotel(hotelName)].filter(h => h && h !== 'N/A').join(' y ')
+                        : (hotelName !== 'N/A' ? hotelName : '');
+                      document.title = [reserva, grupo || (reserva ? '' : 'Propuesta'), docHotels].filter(Boolean).join(' - ');
                       // Las impresoras PDF de Windows (Microsoft Print to PDF, Foxit) no reciben el título:
                       // se copia el nombre (sin caracteres no válidos en Windows) para pegarlo con Ctrl+V.
                       const fileName = document.title.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
