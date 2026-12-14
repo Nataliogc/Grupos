@@ -2494,6 +2494,8 @@
 
       const repriceBudgetForHotel = (prev, targetHotel) => {
           const next = remapBudgetRoomsForHotel(prev, targetHotel);
+          // Los PVP manuales eran del hotel anterior: no valen para el nuevo.
+          if ((prev.Hotel_Asignado || '') !== targetHotel) next.customDailyPvp = {};
           const dates = getCurrentStayDates(next);
           const rooms = getRoomTypesForHotel(targetHotel);
           const discount = prev.capaSuiteDiscountPercent ?? 15;
@@ -2547,6 +2549,32 @@
 
       const handleBudgetHotelChange = targetHotel => {
         setFormData(prev => repriceBudgetForHotel(prev, targetHotel));
+      };
+
+      // Quita los PVP "Manual" de los días en que CapaSuite ya tiene precio real
+      // y recalcula los precios de los días que están en tarifa recomendada.
+      const resetManualPvpToCapaSuite = (onlyDates) => {
+        setFormData(prev => {
+          const hotel = prev.Hotel_Asignado || 'Sercotel Guadiana';
+          const discount = prev.capaSuiteDiscountPercent !== undefined ? prev.capaSuiteDiscountPercent : 15;
+          const custom = { ...(prev.customDailyPvp || {}) };
+          const dailyConfig = { ...(prev.dailyConfig || {}) };
+          const targets = (onlyDates || Object.keys(custom)).filter(d => custom[d] > 0 && getCapaSuiteHotelDayPrice(hotel, d).price > 0);
+          targets.forEach(date => {
+            delete custom[date];
+            const day = dailyConfig[date];
+            if (day && day.tariffMode === 'recommended') {
+              const board = day.board || prev['Régimen'] || 'HD';
+              const comp = getCapaSuiteTariffComparison(hotel, date, board, discount);
+              const prices = { ...(day.prices || {}) };
+              Object.entries(comp.recommendedPricesByRoom || {}).forEach(([room, value]) => {
+                if (value !== null && value !== undefined && value !== '') prices[room] = Number(value);
+              });
+              dailyConfig[date] = { ...day, prices };
+            }
+          });
+          return { ...prev, customDailyPvp: custom, dailyConfig };
+        });
       };
 
       const toggleNightsUnavailable = (nights, value) => {
@@ -2777,9 +2805,8 @@
 
         stayDates.forEach(date => {
           const effectivePvp = getEffectivePvp(date);
-          if (effectivePvp > 0 && !(newCustomPvp[date] > 0) && !(getCapaSuiteHotelDayPrice(hotel, date).price > 0)) {
-            newCustomPvp[date] = effectivePvp;
-          }
+          // El PVP estimado (noche vecina) solo se usa para calcular; no se guarda como "Manual",
+          // para que cuando CapaSuite tenga el precio real se use ese.
           if (!newDailyConfig[date]) {
             newDailyConfig[date] = { board: formData['Régimen'] || 'AD (Alojamiento y Desayuno)', prices: {}, counts: {}, gratuities: {} };
           }
@@ -2885,9 +2912,8 @@
         const newCustomPvp = { ...(formData.customDailyPvp || {}) };
         stayDates.forEach(date => {
           const effectivePvp = getEffectivePvp(date);
-          if (effectivePvp > 0 && !(newCustomPvp[date] > 0) && !(getCapaSuiteHotelDayPrice(hotel, date).price > 0)) {
-            newCustomPvp[date] = effectivePvp;
-          }
+          // El PVP estimado (noche vecina) solo se usa para calcular; no se guarda como "Manual",
+          // para que cuando CapaSuite tenga el precio real se use ese.
         });
 
         if (formData.isRatesOnly) {
@@ -5549,6 +5575,23 @@ ${emailContent}`;
                         );
                       })()}
 
+                      {(() => {
+                        const hotel = formData.Hotel_Asignado || 'Sercotel Guadiana';
+                        const stale = stayDates.filter(d => formData.customDailyPvp?.[d] > 0 && (() => {
+                          const live = getCapaSuiteHotelDayPrice(hotel, d).price;
+                          return live > 0 && Number(live) !== Number(formData.customDailyPvp[d]);
+                        })());
+                        if (!stale.length) return null;
+                        return (
+                          <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800">
+                            <span><strong>{stale.length} {stale.length === 1 ? 'día tiene' : 'días tienen'} un PVP manual distinto del precio real de CapaSuite.</strong> Las tarifas de esos días se están calculando con el PVP manual.</span>
+                            <button type="button" onClick={() => resetManualPvpToCapaSuite(stale)}
+                              className="rounded-lg bg-rose-600 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-white hover:bg-rose-700">
+                              Usar precios de CapaSuite
+                            </button>
+                          </div>
+                        );
+                      })()}
                       <div className="space-y-3">
                         {stayDates.map(date => {
                           const discount = formData.capaSuiteDiscountPercent !== undefined ? formData.capaSuiteDiscountPercent : 15;
@@ -5593,6 +5636,18 @@ ${emailContent}`;
                                       {formData.customDailyPvp?.[date] > 0 && (
                                         <span className="bg-amber-100 text-amber-800 text-[6.5px] font-black px-1 py-0.2 rounded" title="PVP manual">Manual</span>
                                       )}
+                                      {(() => {
+                                        if (!(formData.customDailyPvp?.[date] > 0)) return null;
+                                        const live = getCapaSuiteHotelDayPrice(formData.Hotel_Asignado || 'Sercotel Guadiana', date).price;
+                                        if (!(live > 0) || Number(live) === Number(formData.customDailyPvp[date])) return null;
+                                        return (
+                                          <button type="button" onClick={() => resetManualPvpToCapaSuite([date])}
+                                            className="bg-rose-50 border border-rose-200 text-rose-700 text-[6.5px] font-black px-1 py-0.2 rounded hover:bg-rose-100"
+                                            title={`CapaSuite tiene ${live} € para este día. Quitar el PVP manual y usar el de CapaSuite`}>
+                                            CapaSuite: {live} € · usar
+                                          </button>
+                                        );
+                                      })()}
                                       <button
                                         type="button"
                                         onClick={() => {
@@ -7038,16 +7093,16 @@ ${emailContent}`;
                 </div>
               </div>
 
-              <div id="sec-clausulas" className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
-              {/* Bloque 5: Cláusulas de Documentos (Presupuesto y Confirmación) */}
-              <div className="nx-card space-y-5 xl:col-span-2">
+              <div id="sec-clausulas" className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-stretch">
+              {/* Bloque 7: Cláusulas de Documentos (Presupuesto y Confirmación) — ancho completo, debajo de los textos */}
+              <div className="nx-card space-y-5 xl:col-span-2 order-3">
                 <button type="button" onClick={() => setClausesOpen(open => !open)} aria-expanded={clausesOpen}
                   className="w-full flex items-center gap-3 text-left group">
                   <div className="nx-card-icon bg-indigo-50 text-indigo-500">
                     <i className="fas fa-file-signature text-[10px]"></i>
                   </div>
                   <div className="flex-1">
-                    <h3 className="nx-card-title">5. Cláusulas de Documentos</h3>
+                    <h3 className="nx-card-title">7. Cláusulas de Documentos</h3>
                     <p className="text-[11px] text-slate-400 font-medium mt-0.5">{clausesOpen ? 'Condiciones legales del presupuesto y de la confirmación' : 'Se aplican las cláusulas generales del hotel. Pulsa para revisarlas o editarlas.'}</p>
                   </div>
                   <span className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-bold text-slate-500 group-hover:border-indigo-300 group-hover:text-indigo-700">
@@ -7254,38 +7309,41 @@ ${emailContent}`;
                 })()}
               </div>
 
-              {/* Bloque 5.5: Observaciones para el cliente (salen en el presupuesto) */}
-              <div className="nx-card space-y-3">
+              {/* Bloque 5: Observaciones para el cliente (salen en el presupuesto) */}
+              <div className="nx-card space-y-3 order-1 flex flex-col">
                 <div className="flex items-center gap-3">
                   <div className="nx-card-icon bg-indigo-50 text-indigo-600">
                     <i className="fas fa-comment-dots text-[10px]"></i>
                   </div>
                   <div>
-                    <h3 className="nx-card-title">Observaciones para el cliente</h3>
-                    <p className="text-[10px] text-slate-400 font-semibold">Se imprimen en el presupuesto y en la confirmación. Las notas internas no salen.</p>
+                    <h3 className="nx-card-title">5. Observaciones para el cliente</h3>
+                    <p className="text-[10px] text-slate-400 font-semibold">Salen en el presupuesto y en la confirmación</p>
                   </div>
                 </div>
                 <textarea
                   value={formData.Observaciones_Cliente || ''}
                   onChange={e => setFormData({ ...formData, Observaciones_Cliente: e.target.value })}
                   placeholder="Ej.: Habitaciones con camas individuales. Se reservan 2 habitaciones adaptadas sujeto a disponibilidad. Agua incluida en las comidas."
-                  className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-xs font-medium text-slate-700 outline-none focus:border-indigo-500 min-h-[110px] resize-y transition-all"
+                  className="w-full flex-1 bg-white border border-slate-200 rounded-xl px-4 py-3 text-xs font-medium text-slate-700 outline-none focus:border-indigo-500 min-h-[160px] resize-y transition-all"
                 />
               </div>
 
               {/* Bloque 6: Notas Internas */}
-              <div className="nx-card space-y-4">
+              <div className="nx-card space-y-3 order-2 flex flex-col">
                 <div className="flex items-center gap-3">
                   <div className="nx-card-icon bg-slate-100 text-slate-500">
-                    <i className="fas fa-notes-medical text-[10px]"></i>
+                    <i className="fas fa-lock text-[10px]"></i>
                   </div>
-                  <h3 className="nx-card-title">6. Notas Internas & Seguimiento</h3>
+                  <div>
+                    <h3 className="nx-card-title">6. Notas Internas & Seguimiento</h3>
+                    <p className="text-[10px] text-slate-400 font-semibold">Solo para el equipo · no salen en el presupuesto</p>
+                  </div>
                 </div>
                 <textarea
                   value={formData.Com_Notas}
                   onChange={e => setFormData({ ...formData, Com_Notas: e.target.value })}
                   placeholder="Añade detalles relevantes..."
-                  className="w-full bg-slate-50 border border-slate-100 rounded-xl px-4 py-3 text-xs font-medium text-slate-600 outline-none focus:border-indigo-500 min-h-[110px] resize-y transition-all"
+                  className="w-full flex-1 bg-slate-50 border border-slate-100 rounded-xl px-4 py-3 text-xs font-medium text-slate-600 outline-none focus:border-indigo-500 min-h-[160px] resize-y transition-all"
                 />
               </div>
               </div>
