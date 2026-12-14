@@ -656,7 +656,7 @@
   <style>html:not(.nexus-auth-verified) body { visibility: hidden }</style>
   <script src="js/nexus-auth-guard.staging.js"></script>
 
-    <script src="js/services/capaSuiteCalendarSync.js?v=3-shared-calendar"></script>
+    <script src="js/services/capaSuiteCalendarSync.js?v=4-link"></script>
     <script src="js/services/capaSuitePricingService.js?v=5-shared-calendar"></script>
     <dialog id="capasuite-login" class="rounded-xl p-6 shadow-xl" style="max-width:420px;width:90%">
         <form id="capasuite-login-form" class="flex flex-col gap-3">
@@ -832,9 +832,15 @@
                 if (dot) dot.className = 'inline-flex rounded-full h-2 w-2 ' + colors[0];
                 if (syncLastTime) syncLastTime.textContent = when ? 'Actualizado ' + formatSyncMoment(when) : '';
                 if (sep) sep.hidden = !when;
+                if (st && st.shared && st.sharedBy) tip += ' · Copia compartida por ' + st.sharedBy;
                 if (box) box.title = tip;
                 var signIn = document.getElementById('capasuite-sign-in');
-                if (signIn) signIn.hidden = !sync || sync.state.authenticated || (sync.state.status !== 'CapaSuite: inicia sesión para sincronizar' && sync.state.status !== 'No se pudo conectar con CapaSuite');
+                // Admin/Dirección siempre pueden vincular su cuenta de CapaSuite (aunque haya copia compartida).
+                var needsLogin = sync && (sync.state.status === 'CapaSuite: inicia sesión para sincronizar' || sync.state.status === 'No se pudo conectar con CapaSuite');
+                if (signIn) {
+                    signIn.hidden = !sync || sync.state.authenticated || !(needsLogin || (typeof sync.canLink === 'function' && sync.canLink()));
+                    signIn.textContent = st && st.shared ? 'Vincular mi CapaSuite' : 'Iniciar sesión en CapaSuite';
+                }
             }
 
             function loadAllData() {

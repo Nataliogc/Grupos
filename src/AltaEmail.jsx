@@ -755,6 +755,16 @@
                     .map(([t, c]) => `${c} ${t}`)
                     .join(", ");
 
+                // En modo serie (1 presupuesto) la distribución se extiende a todas las fechas
+                if (saveMode === "unified" && extractedGroups.length > 1) {
+                    setExtractedGroups(prev => prev.map(g => ({
+                        ...g,
+                        roomCounts: { ...newCounts },
+                        "Habitaciones": summary
+                    })));
+                    return;
+                }
+
                 setExtractedData({
                     ...extractedData,
                     roomCounts: newCounts,

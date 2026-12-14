@@ -129,8 +129,23 @@
       : tariff.label;
   }
 
+  // Acuerdo sin tramos = acuerdo de tarifas sin rápel por volumen
+  const hasRebate = a => (a?.tiers || []).length > 0;
+
   function agreementText(a) {
     const hotelsText = scopeHotels(a.scope).map(key => hotels[key]).join(' y ');
+    if (!hasRebate(a)) return [
+      'Vigencia y alcance',
+      'El acuerdo se aplica a ' + a.agency + ' para estancias del 1 de enero al 31 de diciembre de ' + a.year + ' en ' + hotelsText + '.',
+      ...(tariffsText(a) ? ['Tarifas acordadas', tariffsText(a)] : []),
+      ...(gratuityText(a) ? ['Gratuidades', gratuityText(a)] : []),
+      'Incentivo por volumen',
+      'Este acuerdo no incluye rápel ni incentivo por volumen de producción.',
+      'Condiciones de aplicación',
+      'Tarifas sujetas a disponibilidad y a confirmación del hotel. El acuerdo no garantiza cupos.',
+      ...(paymentText(a) ? ['Forma de pago', paymentText(a)] : []),
+      ...(cancellationText(a) ? ['Condiciones de cancelación', cancellationText(a)] : [])
+    ];
     return [
       'Vigencia y alcance',
       'El acuerdo se aplica a ' + a.agency + ' para estancias del 1 de enero al 31 de diciembre de ' + a.year + ' en ' + hotelsText + '.' +
@@ -279,7 +294,7 @@
     }).sort((a, b) => a.entrada.localeCompare(b.entrada));
   }
 
-  const api = { gratuityText, paymentMethods, paymentText, cancellationText, productionFromGroups, columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups, matchesAgreement, normalizeName, roomTypes, boards, normalizeBoard, tariffDetails, tariffCode, tariffDescription, agreementText, parseSeriesDates, quoteTariff };
+  const api = { hasRebate, gratuityText, paymentMethods, paymentText, cancellationText, productionFromGroups, columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups, matchesAgreement, normalizeName, roomTypes, boards, normalizeBoard, tariffDetails, tariffCode, tariffDescription, agreementText, parseSeriesDates, quoteTariff };
   if (typeof module !== 'undefined') module.exports = api;
   else root.NexusIncentives = api;
 })(globalThis);

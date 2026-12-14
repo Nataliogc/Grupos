@@ -53,7 +53,8 @@
     return a.closure?.totals || core.summarize(a, productionRows(a) || []);
   }
 
-  function nextTranche(totals) {
+  function nextTranche(totals, a) {
+    if (a && !core.hasRebate(a)) return 'Sin rápel';
     return totals.remaining === null ? 'Tramo máximo' : 'Faltan ' + escape(totals.remaining) + ' noches para el ' + escape(totals.nextRate) + ' %';
   }
 
@@ -89,7 +90,7 @@
         shown.map((a, index) => {
           const totals = totalsFor(a);
           return ['<button type="button" class="incentives-agency" data-open="' + index + '">' + escape(a.agency) + '</button>',
-            escape(a.year), escape(scopes[a.scope]), badge(a.status), escape(totals.nights), escape(totals.rate) + ' %', nextTranche(totals),
+            escape(a.year), escape(scopes[a.scope]), badge(a.status), escape(totals.nights), core.hasRebate(a) ? escape(totals.rate) + ' %' : '—', nextTranche(totals, a),
             '<strong class="incentives-amount">' + core.formatMoney(totals.incentive) + '</strong>'];
         }));
       list.querySelectorAll('[data-open]').forEach(node => {
@@ -169,7 +170,8 @@
         return [tariff.roomType, tariff.guests, tariff.board, tariff.priceCents ? tariff.priceCents / 100 : '',
           tariff.code, tariff.roomType ? '' : tariff.label];
       }) : [['estandar', 2, 'HD', '']], canEdit) +
-      rowEditor('tiers', a.tiers.map(t => [t.nights, t.rate]), canEdit) + '</div>' +
+      (core.hasRebate(a) ? rowEditor('tiers', a.tiers.map(t => [t.nights, t.rate]), canEdit)
+        : '<section class="incentives-editor"><h3>Tramos de rápel</h3><p class="incentives-help">Acuerdo sin rápel.</p></section>') + '</div>' +
       '<div class="incentives-editors">' +
       '<div>' + select('Medio de pago', 'paymentMethod', { '': 'Sin especificar', ...core.paymentMethods }, a.paymentMethod || '') +
         rowEditor('paymentPlan', (a.paymentPlan || []).map(p => [p.percent, p.days]), canEdit) + '</div>' +
@@ -298,14 +300,14 @@
       }));
     const brackets = table(['Desde (habitaciones-noche)', 'Rápel anual'], a.tiers.map(tier =>
       [escape(tier.nights), escape(tier.rate) + ' %']));
-    return '<h3>Tarifas acordadas</h3>' + rates + '<h3>Tramos de producción</h3>' + brackets;
+    return '<h3>Tarifas acordadas</h3>' + rates + (a.tiers.length ? '<h3>Tramos de producción</h3>' + brackets : '<p>Acuerdo sin rápel por volumen.</p>');
   }
 
   function documentDraft(a) {
     const terms = core.agreementText(a);
     const blocks = terms.filter((_, index) => index % 2 === 0)
       .map((heading, i) => heading + '\n' + terms[2 * i + 1]).join('\n\n');
-    return '<div class="incentives-document"><header><div><h3>Acuerdo comercial de incentivos ' + escape(a.year) +
+    return '<div class="incentives-document"><header><div><h3>' + (core.hasRebate(a) ? 'Acuerdo comercial de incentivos ' : 'Acuerdo comercial de tarifas ') + escape(a.year) +
       '</h3><p>' + escape(a.agency) + ' · ' + escape(scopes[a.scope]) + '</p></div>' +
       '<button class="' + button + ' incentives-primary" id="print-agreement" type="button">Imprimir / Guardar PDF</button></header>' +
       documentTables(a) + '<label class="incentives-document-text">Texto del acuerdo' +
@@ -320,7 +322,7 @@
       escape(a.agency) + ' ' + escape(a.year) + '</title><style>' +
       '@page{size:A4;margin:16mm}body{font:10.5pt/1.45 Arial,sans-serif;color:#14243a;margin:0}header{border-bottom:2px solid #214d50;padding-bottom:9pt;margin-bottom:12pt}h1{font-size:21pt;margin:0}h2{font-size:12pt;margin:0 0 4pt}h3{font-size:11pt;margin:12pt 0 5pt;break-after:avoid}p{margin:0 0 8pt}table{width:100%;border-collapse:collapse;font-size:9.5pt}th,td{text-align:left;padding:5pt 6pt;border:1px solid #b9c9d4}th{background:#edf3f6}tr,section{break-inside:avoid}thead{display:table-header-group}.signatures{display:flex;justify-content:space-between;gap:24pt;margin-top:25pt}.signatures p{width:45%;border-top:1px solid #576774;padding-top:5pt}.status{font-size:9pt;letter-spacing:.08em;text-transform:uppercase;font-weight:bold}.terms p{white-space:pre-wrap}' +
       '</style></head><body><header><p class="status">' + (a.status === 'draft' ? 'Borrador comercial · ' : '') +
-      escape(a.year) + '</p><h1>Acuerdo comercial de incentivos por volumen</h1><p>' + escape(a.agency) + ' · ' +
+      escape(a.year) + '</p><h1>' + (core.hasRebate(a) ? 'Acuerdo comercial de incentivos por volumen' : 'Acuerdo comercial de tarifas') + '</h1><p>' + escape(a.agency) + ' · ' +
       escape(core.scopeHotels(a.scope).map(key => scopes[key]).join(' y ')) + '</p></header>' + documentTables(a) +
       '<div class="terms">' + text.split(/\n\s*\n/).map(block => {
         const [heading, ...lines] = block.trim().split('\n');
@@ -392,7 +394,7 @@
     ];
     return '<dl class="incentives-metrics">' + metrics.map(([label, value]) =>
       '<div><dt>' + label + '</dt><dd>' + value + '</dd></div>').join('') + '</dl>' +
-      '<div class="incentives-progress"><div><strong>Próximo tramo</strong><span>' + nextTranche(t) + '</span></div>' +
+      '<div class="incentives-progress"><div><strong>Próximo tramo</strong><span>' + nextTranche(t, a) + '</span></div>' +
       '<progress aria-label="Avance al próximo tramo" max="100" value="' + progress + '"></progress>' +
       '<p>' + escape(t.reserved) + ' noches reservadas · ' + escape(t.pending) + ' pendientes de cobro</p></div>' +
       '<h3 class="incentives-section-title">Producción elegible por hotel</h3>' +
@@ -502,7 +504,7 @@
     const tiers = values.getAll('tierNights').map((value, i) => ({
       nights: Number(value), rate: Number(rates[i])
     })).sort((a, b) => a.nights - b.nights);
-    if (!tariffs.length || !tiers.length) throw new Error('Añade al menos una tarifa y un tramo.');
+    if (!tariffs.length || (!tiers.length && (!current?.id || core.hasRebate(current)))) throw new Error('Añade al menos una tarifa y un tramo.');
     const payDays = values.getAll('payDays');
     const paymentPlan = values.getAll('payPercent').map((value, i) => ({ percent: Number(value), days: Number(payDays[i]) }))
       .sort((x, y) => y.days - x.days);

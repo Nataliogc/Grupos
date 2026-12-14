@@ -137,7 +137,7 @@
     // solo quien tenía esa cuenta podía verlo. Cuando Dirección/Admin sincroniza, se
     // publica una copia en Firestore (settings/capasuite_calendar*), que cualquier
     // miembro activo de Nexus puede leer según firestore.rules.
-    var SHARED_DOC = 'capasuite_calendar', SHARED_PART = 'capasuite_calendar_part_', SHARED_CHUNK = 300000;
+    var SHARED_DOC = 'capasuite_calendar', SHARED_PART = 'capasuite_calendar_part_', SHARED_CHUNK = 300000, SHARED_PARTS_PER_BATCH = 10;
     var SHARED_STATUS = 'Calendario compartido de CapaSuite';
     var sharedValues = null, sharedUpdatedAt = null, sharedHash = '', lastPublished = '';
     var sharedStop = null, sharedLoad = 0, publishTimer = null;
@@ -167,13 +167,24 @@
             var d = nexusDb();
             if (!d) return;
             var parts = Math.max(1, Math.ceil(text.length / SHARED_CHUNK));
-            var col = d.collection('settings'), batch = d.batch();
-            for (var i = 0; i < parts; i++) {
-                batch.set(col.doc(SHARED_PART + i), { hash: hash, index: i, chunk: text.slice(i * SHARED_CHUNK, (i + 1) * SHARED_CHUNK) });
+            var col = d.collection('settings');
+            // Firestore admite ~10 MB por lote: las partes se suben en lotes pequeños y el
+            // índice va al final, así los lectores nunca ven una copia a medias (cada parte lleva el hash).
+            var writes = Promise.resolve();
+            for (var start = 0; start < parts; start += SHARED_PARTS_PER_BATCH) {
+                (function (from) {
+                    writes = writes.then(function () {
+                        var batch = d.batch();
+                        for (var i = from; i < Math.min(parts, from + SHARED_PARTS_PER_BATCH); i++) {
+                            batch.set(col.doc(SHARED_PART + i), { hash: hash, index: i, chunk: text.slice(i * SHARED_CHUNK, (i + 1) * SHARED_CHUNK) });
+                        }
+                        return batch.commit();
+                    });
+                })(start);
             }
-            // El documento índice va en el mismo lote: los lectores nunca ven una copia a medias.
-            batch.set(col.doc(SHARED_DOC), { hash: hash, parts: parts, updatedAt: new Date().toISOString(), updatedBy: (nexusMember() || {}).email || '' });
-            batch.commit().then(function () {
+            writes.then(function () {
+                return col.doc(SHARED_DOC).set({ hash: hash, parts: parts, updatedAt: new Date().toISOString(), updatedBy: (nexusMember() || {}).email || '' });
+            }).then(function () {
                 lastPublished = hash;
                 sharedHash = hash;
             }).catch(function (error) {
@@ -200,6 +211,7 @@
             sharedHash = meta.hash;
             sharedValues = values;
             sharedUpdatedAt = meta.updatedAt ? new Date(meta.updatedAt) : new Date();
+            state.sharedBy = meta.updatedBy || '';
             // Una sesión propia de CapaSuite con datos en vivo tiene prioridad.
             if (state.authenticated && state.data && !state.shared) return;
             state.data = values;
@@ -233,6 +245,7 @@
     window.CapaSuiteCalendarSync = {
         state: state,
         start: start,
+        canLink: canPublish,
         signIn: async function (email, password) {
             await start();
             var res = await session.signIn(email, password);

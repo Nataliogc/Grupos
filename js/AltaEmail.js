@@ -876,6 +876,19 @@ var App = function App() {
         c = _ref17[1];
       return "".concat(c, " ").concat(t);
     }).join(", ");
+
+    // En modo serie (1 presupuesto) la distribución se extiende a todas las fechas
+    if (saveMode === "unified" && extractedGroups.length > 1) {
+      setExtractedGroups(function (prev) {
+        return prev.map(function (g) {
+          return _objectSpread(_objectSpread({}, g), {}, {
+            roomCounts: _objectSpread({}, newCounts),
+            "Habitaciones": summary
+          });
+        });
+      });
+      return;
+    }
     setExtractedData(_objectSpread(_objectSpread({}, extractedData), {}, {
       roomCounts: newCounts,
       "Habitaciones": summary

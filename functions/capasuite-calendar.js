@@ -21,6 +21,7 @@ const CAPASUITE = {
 const SHARED_DOC = 'capasuite_calendar';
 const SHARED_PART = 'capasuite_calendar_part_';
 const SHARED_CHUNK = 300000;
+const SHARED_PARTS_PER_BATCH = 10;
 const STORES = { compData: 'revenue_data_v2', hotelData: 'hotel_manager_db_v2', customEvents: 'custom_events', manualCupos: 'manual_cupos_v1' };
 
 const emailSecret = defineSecret('CAPASUITE_EMAIL');
@@ -64,12 +65,16 @@ async function publish(db, values, now = new Date()) {
   const current = await settings.doc(SHARED_DOC).get();
   if (current.exists && current.data().hash === hash) return { changed: false, hash };
   const parts = Math.max(1, Math.ceil(text.length / SHARED_CHUNK));
-  const batch = db.batch();
-  for (let i = 0; i < parts; i++) {
-    batch.set(settings.doc(SHARED_PART + i), { hash, index: i, chunk: text.slice(i * SHARED_CHUNK, (i + 1) * SHARED_CHUNK) });
+  // Firestore admite ~10 MB por lote: partes en lotes pequeños y el índice al final,
+  // así los lectores nunca ven una copia a medias (cada parte lleva el hash).
+  for (let from = 0; from < parts; from += SHARED_PARTS_PER_BATCH) {
+    const batch = db.batch();
+    for (let i = from; i < Math.min(parts, from + SHARED_PARTS_PER_BATCH); i++) {
+      batch.set(settings.doc(SHARED_PART + i), { hash, index: i, chunk: text.slice(i * SHARED_CHUNK, (i + 1) * SHARED_CHUNK) });
+    }
+    await batch.commit();
   }
-  batch.set(settings.doc(SHARED_DOC), { hash, parts, updatedAt: now.toISOString(), updatedBy: 'servidor (sincronización automática)' });
-  await batch.commit();
+  await settings.doc(SHARED_DOC).set({ hash, parts, updatedAt: now.toISOString(), updatedBy: 'servidor (sincronización automática)' });
   return { changed: true, hash, parts };
 }
 
