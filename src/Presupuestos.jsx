@@ -8951,11 +8951,24 @@ ${emailContent}`;
                 </div>
 
                 <div className="mt-6 flex justify-end no-print">
-                  <button onClick={() => {
+                  <button onClick={async () => {
                       const originalTitle = document.title;
                       const reserva = g.Reserva || '';
                       const grupo = g['Nombre del Grupo'] || '';
                       document.title = (reserva && grupo) ? `${reserva} - ${grupo}` : (grupo || reserva || 'Propuesta');
+                      // Las impresoras PDF de Windows (Microsoft Print to PDF, Foxit) no reciben el título:
+                      // se copia el nombre (sin caracteres no válidos en Windows) para pegarlo con Ctrl+V.
+                      const fileName = document.title.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
+                      let copied = false;
+                      try { await navigator.clipboard.writeText(fileName); copied = true; } catch (e) { /* sin portapapeles */ }
+                      if (copied) {
+                        const tip = document.createElement('div');
+                        tip.className = 'no-print';
+                        tip.textContent = `Nombre del PDF copiado: si la ventana de guardar sale vacía, pulsa Ctrl+V → ${fileName}`;
+                        tip.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99999;max-width:90vw;padding:10px 16px;border-radius:10px;background:#0f172a;color:#fff;font:600 13px system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25)';
+                        document.body.appendChild(tip);
+                        setTimeout(() => tip.remove(), 12000);
+                      }
                       window.print();
                       setTimeout(() => { document.title = originalTitle; }, 500);
                     }} className="bg-slate-900 hover:bg-black text-white px-8 py-3 rounded-2xl font-black transition-all shadow-xl flex items-center gap-3">

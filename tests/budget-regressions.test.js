@@ -33,3 +33,8 @@ test('El JS compilado está al día con el código fuente', () => {
     ['Conservar los datos propios de la noche', 'quote-client-notes', 'refreshBudgetPvp', 'clientSegmentNote']
         .forEach(text => assert.ok(built.includes(text), `falta en js/Presupuestos.js: ${text}`));
 });
+
+test('Imprimir PDF copia el nombre del archivo para pegarlo en impresoras PDF de Windows', () => {
+    assert.match(src, /navigator\.clipboard\.writeText\(fileName\)/);
+    assert.ok(src.indexOf('navigator.clipboard.writeText(fileName)') < src.indexOf('window.print();'));
+});
