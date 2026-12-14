@@ -2188,7 +2188,7 @@
 
             const updatedPrices = { ...(dayConf.prices || {}) };
             const selectedPrices = dayConf.tariffMode === 'recommended'
-              ? getCapaSuiteTariffComparison(formData.Hotel_Asignado, date, currentBoard, formData.capaSuiteDiscountPercent ?? 15).recommendedPricesByRoom
+              ? getCapaSuiteTariffComparison(formData.Hotel_Asignado, date, currentBoard, formData.capaSuiteDiscountPercent ?? 15, Number(formData.customDailyPvp?.[date]) > 0 ? Number(formData.customDailyPvp[date]) : undefined).recommendedPricesByRoom
               : boardPrices;
             roomTypes.forEach(room => {
               if (dayConf.tariffMode && dayConf.tariffMode !== 'agreement' && !formData.averageStayCondition && selectedPrices[room] != null && Number(updatedPrices[room]) !== Number(selectedPrices[room])) {
@@ -2496,6 +2496,8 @@
           const next = remapBudgetRoomsForHotel(prev, targetHotel);
           // Los PVP manuales eran del hotel anterior: no valen para el nuevo.
           if ((prev.Hotel_Asignado || '') !== targetHotel) next.customDailyPvp = {};
+          // Misma regla que la tarjeta de cada noche: PVP manual si lo hay, si no el de CapaSuite.
+          const manualPvp = d => Number(next.customDailyPvp?.[d]) > 0 ? Number(next.customDailyPvp[d]) : undefined;
           const dates = getCurrentStayDates(next);
           const rooms = getRoomTypesForHotel(targetHotel);
           const discount = prev.capaSuiteDiscountPercent ?? 15;
@@ -2507,7 +2509,7 @@
           ['HA', 'HD', 'MP', 'PC'].forEach(board => {
             next.ratesOnlyGrid[board] = {};
             const refs = average && dates.length ? dates : [dates[0] || toInputDate(next.Entrada)];
-            const comps = refs.map(date => getCapaSuiteTariffComparison(targetHotel, date, board, discount));
+            const comps = refs.map(date => getCapaSuiteTariffComparison(targetHotel, date, board, discount, manualPvp(date)));
             const official = getOfficialTariffsGrid(targetHotel, year)[board] || {};
             rooms.forEach(room => {
               const values = comps.map(comp => comp.recommendedPricesByRoom?.[room]);
@@ -2523,7 +2525,7 @@
             const board = day.board || next['Régimen'] || 'HD';
             const mode = oldDay.tariffMode || 'official';
             const refs = average ? dates : [date];
-            const comps = refs.map(d => getCapaSuiteTariffComparison(targetHotel, d, board, discount));
+            const comps = refs.map(d => getCapaSuiteTariffComparison(targetHotel, d, board, discount, manualPvp(d)));
             const prices = {};
             rooms.forEach(room => {
               const values = comps.map(comp => comp.recommendedPricesByRoom?.[room]);
@@ -2536,7 +2538,7 @@
           });
           if (average) next.averageStayCondition = { dates: [...dates], nights: dates.length, hotel: targetHotel };
           const refs = dates.length ? dates : [toInputDate(next.Entrada)];
-          const sourcePrices = refs.map(date => getCapaSuiteTariffComparison(targetHotel, date, 'HA', discount));
+          const sourcePrices = refs.map(date => getCapaSuiteTariffComparison(targetHotel, date, 'HA', discount, manualPvp(date)));
           const estimated = sourcePrices.filter(comp => comp.hotelPriceInfo?.isEstimated).length;
           const mean = sourcePrices.reduce((sum, comp) => sum + Number(comp.hotelDayPrice || 0), 0) / sourcePrices.length;
           next.hotelTariffNotice = {
