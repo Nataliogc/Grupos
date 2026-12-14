@@ -113,3 +113,23 @@ test('normalizeAiExtractionResponse expands single AI object when email has mult
     assert.equal(normalized[1]['Entrada'], '2027-05-15');
     assert.equal(normalized[1]['Salida'], '2027-05-17');
 });
+
+test('Serie Opentours Espurna: libre distribución + chófer y salida de Pascua con 2 autobuses', () => {
+    const text = fs.readFileSync(path.join(__dirname, 'fixtures', 'opentours-espurna-series.txt'), 'utf8');
+    const list = parseEmailTextLocallyMulti(text, new Date('2026-12-14T12:00:00'));
+    assert.equal(list.length, 9);
+    const normal = list[0];
+    assert.equal(normal['Entrada'], '2027-02-05');
+    assert.equal(normal['Pax.'], 55);
+    assert.equal(normal['Régimen'], 'PC');
+    assert.equal(normal.roomCounts['DOBLE'], 27);
+    assert.equal(normal.roomCounts['DOBLE DE USO INDIVIDUAL'], 1);
+    const pascua = list[3];
+    assert.equal(pascua['Entrada'], '2027-03-29');
+    assert.equal(pascua['Salida'], '2027-04-03');
+    assert.equal(pascua['Pax.'], 110);
+    assert.equal(pascua.roomCounts['DOBLE'], 54);
+    assert.equal(pascua.roomCounts['DOBLE DE USO INDIVIDUAL'], 2);
+    assert.equal(normal['Com_Nombre_Contacto'], 'Carlos');
+    assert.equal(normal['Com_Telefono_Contacto'], '621691049');
+});

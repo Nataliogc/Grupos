@@ -216,8 +216,8 @@
         var comNombre = "";
         var agencia = "";
 
-        var nombreMatch = clean.match(/(?:contacto|atentamente|remite|de)\s*[:=]\s*([^\n\r,]+)/i);
-        if (nombreMatch && !/sercotel|cumbria|hola|estimad/i.test(nombreMatch[1])) {
+        var nombreMatch = clean.match(/(?:contacto|atentamente|remite)\s*[:=]\s*([^\n\r,]+)/i);
+        if (nombreMatch && !/sercotel|cumbria|hola|estimad|@/i.test(nombreMatch[1])) {
             comNombre = nombreMatch[1].trim();
         }
 
@@ -227,7 +227,7 @@
         }
 
         // Inspeccionar bloque de firma (tras --- / ___ / Un saludo / Saludos / Atentamente)
-        var sigSplit = clean.split(/(?:^|\n)\s*(?:---+|\*\*\*+|___+|un\s+saludo\.?|saludos(?:\s+cordiales)?\.?|atentamente\.?)\s*(?:\n|$)/i);
+        var sigSplit = clean.split(/(?:^|\n)\s*(?:---+|\*\*\*+|___+|un\s+saludo\.?|(?:muchas\s+)?gracias\.?|(?:saludos|sldos|slds|salu2)(?:\s+cordiales)?(?:\s+y\s+gracias)?\.?|atentamente\.?)\s*(?:\n|$)/i);
         if (sigSplit.length > 1) {
             var sigText = sigSplit.slice(1).join("\n");
             var sigLines = sigText
@@ -258,6 +258,7 @@
             if (!comNombre) {
                 var contactLine = sigLines.find(function (l) {
                     if (agencia && l.toLowerCase().includes(agencia.toLowerCase())) return false;
+                    if (/\d{6,}/.test(l)) return false;
                     if (/\b(viajes|travel|tours?|s\.?l\.?|s\.?a\.?)\b/i.test(l)) return false;
                     return l.length >= 3 && l.length <= 60;
                 });
@@ -458,6 +459,14 @@
         var contactInfo = extractAgencyAndContact(clean, comEmail);
         var agencia = contactInfo.agencia;
         var comNombre = contactInfo.comNombre;
+        if (comNombre) {
+            var firstName = comNombre.split(/\s+/)[0].replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ]/g, "");
+            if (firstName.length >= 3) {
+                var namedPhoneRe = new RegExp(firstName + "[^\\n\\r\\d]{0,40}((?:\\+?34\\s*)?[6789]\\d{2}[\\s.-]?\\d{3}[\\s.-]?\\d{3})", "i");
+                var namedPhone = clean.match(namedPhoneRe);
+                if (namedPhone) comTel = namedPhone[1].replace(/^\+?34/, "").replace(/[\s.-]/g, "");
+            }
+        }
 
         var baseGrupoNombre = "";
         var grupoMatch = clean.match(/nombre\s*(?:del)?\s*grupo\s*[:=]\s*([^\n\r]+)/i) ||
@@ -491,8 +500,70 @@
             importe = parseFloat(precioMatch[1].replace(",", "."));
         }
 
+        // 6b. Personal acompañante indicado como "+ 1 chófer", "+ 2 guías"...
+        var NUM_WORDS = { "un": 1, "una": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4 };
+        var staffCount = 0;
+        var staffRe = /\+\s*(\d+|un|una|uno|dos|tres|cuatro)\s*(?:ch[oó]fer(?:es)?|conductor(?:es)?|gu[ií]as?)\b/gi;
+        var sm;
+        while ((sm = staffRe.exec(clean)) !== null) {
+            var n = /^\d+$/.test(sm[1]) ? parseInt(sm[1], 10) : (NUM_WORDS[sm[1].toLowerCase()] || 0);
+            // "+ 1 individual chófer" no es personal adicional: se cuenta una sola vez
+            staffCount = Math.max(staffCount, n);
+        }
+        var libreDistribucion = /libre\s+distribuci[oó]n/i.test(clean);
+        var basePax = pax;
+
+        function buildRoomsFor(groupPax, staff) {
+            var counts = Object.assign({}, roomCounts);
+            var hasOtherTypes = ["DOBLE", "DOBLE + SUPLETORIA", "DOBLE + SUPLETORIA NIÑO", "CUÁDRUPLE", "SUITE", "SUITE SUPERIOR"]
+                .some(function (k) { return counts[k] > 0; });
+            if (libreDistribucion && !hasOtherTypes && groupPax > 0) {
+                counts["DOBLE"] = Math.floor(groupPax / 2);
+                counts["DOBLE DE USO INDIVIDUAL"] = Math.max(counts["DOBLE DE USO INDIVIDUAL"] || 0, staff) + (groupPax % 2);
+            } else if (staff > (counts["DOBLE DE USO INDIVIDUAL"] || 0) && /individual|single|dui|sgl/i.test(clean)) {
+                counts["DOBLE DE USO INDIVIDUAL"] = staff;
+            }
+            return counts;
+        }
+
+        function summarizeRooms(counts) {
+            var parts = [];
+            if (counts["DOBLE"] > 0) parts.push(counts["DOBLE"] + " dobles");
+            if (counts["DOBLE DE USO INDIVIDUAL"] > 0) parts.push(counts["DOBLE DE USO INDIVIDUAL"] + " individuales");
+            if (counts["DOBLE + SUPLETORIA"] > 0) parts.push(counts["DOBLE + SUPLETORIA"] + " triples");
+            if (counts["DOBLE + SUPLETORIA NIÑO"] > 0) parts.push(counts["DOBLE + SUPLETORIA NIÑO"] + " triples niño");
+            if (counts["CUÁDRUPLE"] > 0) parts.push(counts["CUÁDRUPLE"] + " cuádruples");
+            if (counts["SUITE"] > 0) parts.push(counts["SUITE"] + " suites");
+            if (counts["SUITE SUPERIOR"] > 0) parts.push(counts["SUITE SUPERIOR"] + " suites superiores");
+            return parts.join(", ");
+        }
+
+        function paxOverrideFor(range) {
+            if (!range || !range.rawText) return 0;
+            var idx = clean.indexOf(range.rawText);
+            if (idx < 0) return 0;
+            var lineEnd = clean.indexOf("\n", idx);
+            var rest = clean.slice(idx + range.rawText.length, lineEnd < 0 ? undefined : lineEnd);
+            var om = rest.match(/(\d{1,4})\s*(?:pax|personas|pasajeros)/i);
+            return om ? parseInt(om[1], 10) : 0;
+        }
+
         var isMulti = dateRanges.length > 1;
         return dateRanges.map(function (range) {
+            var groupPax = basePax;
+            var staff = staffCount;
+            var override = paxOverrideFor(range);
+            if (override > 0 && override !== basePax) {
+                groupPax = override;
+                // Más autobuses => un chófer por autobús
+                if (basePax > 0 && staffCount > 0) {
+                    staff = staffCount * Math.max(1, Math.round(override / basePax));
+                }
+            }
+            var rangeCounts = (staff > 0 || libreDistribucion || override > 0) ? buildRoomsFor(groupPax, staff) : roomCounts;
+            var rangePax = groupPax > 0 ? groupPax + staff : pax;
+            var rangeResumen = summarizeRooms(rangeCounts) || habitacionesResumen;
+
             var nombreGrupo = isMulti && range.label
                 ? baseGrupoNombre + " (" + range.label + ")"
                 : baseGrupoNombre;
@@ -501,12 +572,12 @@
                 "Nombre del Grupo": nombreGrupo,
                 "Entrada": range.entrada,
                 "Salida": range.salida,
-                "Pax.": pax || 0,
+                "Pax.": rangePax || 0,
                 "Empresa/Agencia": agencia,
                 "Régimen": regimen,
                 "regimenesSolicitados": regimenesSolicitados.slice(),
-                "Habitaciones": habitacionesResumen,
-                "roomCounts": Object.assign({}, roomCounts),
+                "Habitaciones": rangeResumen,
+                "roomCounts": Object.assign({}, rangeCounts),
                 "dailyConfig": buildDailyConfigWithGratuities(range.entrada, range.salida, regimen, roomsInfo.duiGratuities),
                 "Hotel": hotel,
                 "Observaciones": clean,

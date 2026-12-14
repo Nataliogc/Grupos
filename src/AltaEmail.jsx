@@ -756,12 +756,18 @@
                     .join(", ");
 
                 // En modo serie (1 presupuesto) la distribución se extiende a todas las fechas
+                // (salvo las fechas que tienen una distribución distinta, p. ej. una salida con más pax)
                 if (saveMode === "unified" && extractedGroups.length > 1) {
-                    setExtractedGroups(prev => prev.map(g => ({
-                        ...g,
-                        roomCounts: { ...newCounts },
-                        "Habitaciones": summary
-                    })));
+                    const sameCounts = (a, b) => {
+                        const keys = new Set([...Object.keys(a || {}), ...Object.keys(b || {})]);
+                        return [...keys].every(k => Number((a || {})[k] || 0) === Number((b || {})[k] || 0));
+                    };
+                    const prevCounts = extractedData.roomCounts || {};
+                    setExtractedGroups(prev => prev.map((g, i) => (
+                        i === activeGroupIndex || sameCounts(g.roomCounts, prevCounts)
+                            ? { ...g, roomCounts: { ...newCounts }, "Habitaciones": summary }
+                            : g
+                    )));
                     return;
                 }
 

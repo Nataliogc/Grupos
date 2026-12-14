@@ -878,13 +878,21 @@ var App = function App() {
     }).join(", ");
 
     // En modo serie (1 presupuesto) la distribución se extiende a todas las fechas
+    // (salvo las fechas que tienen una distribución distinta, p. ej. una salida con más pax)
     if (saveMode === "unified" && extractedGroups.length > 1) {
+      var sameCounts = function sameCounts(a, b) {
+        var keys = new Set([].concat(_toConsumableArray(Object.keys(a || {})), _toConsumableArray(Object.keys(b || {}))));
+        return _toConsumableArray(keys).every(function (k) {
+          return Number((a || {})[k] || 0) === Number((b || {})[k] || 0);
+        });
+      };
+      var prevCounts = extractedData.roomCounts || {};
       setExtractedGroups(function (prev) {
-        return prev.map(function (g) {
-          return _objectSpread(_objectSpread({}, g), {}, {
+        return prev.map(function (g, i) {
+          return i === activeGroupIndex || sameCounts(g.roomCounts, prevCounts) ? _objectSpread(_objectSpread({}, g), {}, {
             roomCounts: _objectSpread({}, newCounts),
             "Habitaciones": summary
-          });
+          }) : g;
         });
       });
       return;
