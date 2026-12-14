@@ -2577,6 +2577,53 @@
         });
       };
 
+      // Botón "Actualizar PVP de CapaSuite": los precios del presupuesto quedan fijos hasta que se pulsa.
+      // Toma el PVP actual de CapaSuite de cada noche (quita el "Manual" si CapaSuite ya tiene precio)
+      // y recalcula las noches en tarifa recomendada o media. La tarifa de grupos no depende del PVP.
+      const refreshBudgetPvp = () => {
+        const hotel = formData.Hotel_Asignado || 'Sercotel Guadiana';
+        const dates = getCurrentStayDates(formData).filter(d => !formData.dailyConfig?.[d]?.unavailable);
+        if (!dates.length) { alert('El presupuesto no tiene noches para actualizar.'); return; }
+        const discount = formData.capaSuiteDiscountPercent !== undefined ? formData.capaSuiteDiscountPercent : 15;
+        const custom = { ...(formData.customDailyPvp || {}) };
+        const dailyConfig = { ...(formData.dailyConfig || {}) };
+        const changed = [], missing = [], keptManual = [];
+        const pvpFor = d => {
+          const live = getCapaSuiteHotelDayPrice(hotel, d).price;
+          if (live > 0) { if (custom[d] > 0 && Number(custom[d]) !== Number(live)) changed.push(d); delete custom[d]; return undefined; }
+          if (custom[d] > 0) { keptManual.push(d); return Number(custom[d]); }
+          missing.push(d); return undefined;
+        };
+        const pvps = {}; dates.forEach(d => { pvps[d] = pvpFor(d); });
+        const recFor = (d, board) => getCapaSuiteTariffComparison(hotel, d, board, discount, pvps[d]).recommendedPricesByRoom || {};
+        const averageDates = dates.filter(d => dailyConfig[d]?.tariffMode === 'average');
+        dates.forEach(d => {
+          const day = dailyConfig[d];
+          if (!day || day.tariffMode !== 'recommended') return;
+          const prices = { ...(day.prices || {}) };
+          Object.entries(recFor(d, day.board || formData['Régimen'] || 'HD')).forEach(([room, v]) => { if (v != null && v !== '') prices[room] = Number(v); });
+          dailyConfig[d] = { ...day, prices };
+        });
+        if (averageDates.length) {
+          const sums = {}, counts = {};
+          averageDates.forEach(d => Object.entries(recFor(d, dailyConfig[d].board || formData['Régimen'] || 'HD')).forEach(([room, v]) => {
+            if (v == null || v === '') return; sums[room] = (sums[room] || 0) + Number(v); counts[room] = (counts[room] || 0) + 1;
+          }));
+          averageDates.forEach(d => {
+            const prices = { ...(dailyConfig[d].prices || {}) };
+            Object.keys(sums).forEach(room => { if (counts[room] === averageDates.length) prices[room] = roundRate(sums[room] / counts[room]); });
+            dailyConfig[d] = { ...dailyConfig[d], prices };
+          });
+        }
+        setFormData(prev => ({ ...prev, customDailyPvp: custom, dailyConfig, pvpRefreshedAt: new Date().toISOString() }));
+        const lines = [`PVP de CapaSuite actualizado en ${dates.length - missing.length - keptManual.length} de ${dates.length} noches.`];
+        if (changed.length) lines.push(`Se han quitado ${changed.length} PVP manuales distintos de CapaSuite.`);
+        if (keptManual.length) lines.push(`Se mantiene el PVP manual en ${keptManual.length} noches sin precio en CapaSuite: ${keptManual.map(formatDate).join(', ')}.`);
+        if (missing.length) lines.push(`Sin PVP en CapaSuite: ${missing.map(formatDate).join(', ')}.`);
+        lines.push('Las noches en tarifa de grupos no cambian. Revisa el total y guarda antes de enviar.');
+        alert(lines.join('\n\n'));
+      };
+
       const toggleNightsUnavailable = (nights, value) => {
         setFormData(prev => {
           const dailyConfig = { ...(prev.dailyConfig || {}) };
@@ -5581,13 +5628,18 @@ ${emailContent}`;
                           const live = getCapaSuiteHotelDayPrice(hotel, d).price;
                           return live > 0 && Number(live) !== Number(formData.customDailyPvp[d]);
                         })());
-                        if (!stale.length) return null;
+                        const when = formData.pvpRefreshedAt ? new Date(formData.pvpRefreshedAt) : null;
                         return (
-                          <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800">
-                            <span><strong>{stale.length} {stale.length === 1 ? 'día tiene' : 'días tienen'} un PVP manual distinto del precio real de CapaSuite.</strong> Las tarifas de esos días se están calculando con el PVP manual.</span>
-                            <button type="button" onClick={() => resetManualPvpToCapaSuite(stale)}
-                              className="rounded-lg bg-rose-600 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-white hover:bg-rose-700">
-                              Usar precios de CapaSuite
+                          <div role={stale.length ? 'alert' : 'status'} className={`mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${stale.length ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-slate-200 bg-white text-slate-600'}`}>
+                            <span>
+                              {stale.length
+                                ? <><strong>{stale.length} {stale.length === 1 ? 'noche tiene' : 'noches tienen'} un PVP distinto del actual de CapaSuite.</strong> Los precios del presupuesto se mantienen fijos hasta que los actualices.</>
+                                : <>Los precios del presupuesto se mantienen fijos. Si lo modificas antes de reenviarlo, actualiza el PVP con el precio actual de CapaSuite.</>}
+                              {when && !isNaN(when) && <span className="block text-[10px] text-slate-400 mt-0.5">Última actualización de PVP: {when.toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}</span>}
+                            </span>
+                            <button type="button" onClick={refreshBudgetPvp}
+                              className={`rounded-lg px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-white ${stale.length ? 'bg-rose-600 hover:bg-rose-700' : 'bg-indigo-600 hover:bg-indigo-700'}`}>
+                              <i className="fas fa-rotate mr-1"></i>Actualizar PVP de CapaSuite
                             </button>
                           </div>
                         );
