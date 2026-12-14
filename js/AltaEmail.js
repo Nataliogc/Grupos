@@ -1171,8 +1171,10 @@ var App = function App() {
   }), "A\xF1adir fecha"))), /*#__PURE__*/React.createElement("div", {
     className: "flex flex-wrap gap-2"
   }, extractedGroups.map(function (grp, idx) {
+    var _window$NexusUtils, _window$NexusUtils$fi;
     var errsCount = Object.keys(getGroupErrors(grp)).length;
     var isActive = idx === activeGroupIndex;
+    var weekendIssue = (((_window$NexusUtils = window.NexusUtils) === null || _window$NexusUtils === void 0 || (_window$NexusUtils$fi = _window$NexusUtils.findWeekendMinStayViolations) === null || _window$NexusUtils$fi === void 0 ? void 0 : _window$NexusUtils$fi.call(_window$NexusUtils, grp, 2)) || []).length > 0;
     var dateLabel = grp.Entrada && grp.Salida ? "".concat(formatDate(grp.Entrada), " \u2192 ").concat(formatDate(grp.Salida)) : grp.Entrada ? formatDate(grp.Entrada) : 'Sin fechas';
     return /*#__PURE__*/React.createElement("div", {
       key: idx,
@@ -1188,7 +1190,10 @@ var App = function App() {
       className: "text-[10px] font-black uppercase tracking-wider leading-tight ".concat(isActive ? 'text-indigo-100' : 'text-slate-400')
     }, "Grupo ", idx + 1, " \xB7 ", grp["Pax."] || 0, " Pax"), /*#__PURE__*/React.createElement("p", {
       className: "text-xs font-black leading-tight mt-0.5 ".concat(isActive ? 'text-white' : 'text-slate-800')
-    }, dateLabel)), extractedGroups.length > 1 && /*#__PURE__*/React.createElement("button", {
+    }, dateLabel), weekendIssue && /*#__PURE__*/React.createElement("p", {
+      className: "text-[9px] font-black uppercase tracking-wider leading-tight mt-0.5 ".concat(isActive ? 'text-amber-200' : 'text-amber-600'),
+      title: "Incluye viernes o s\xE1bado con menos de 2 noches"
+    }, "\u26A0 M\xEDn. 2 noches (fin de semana)")), extractedGroups.length > 1 && /*#__PURE__*/React.createElement("button", {
       type: "button",
       onClick: function onClick(e) {
         e.stopPropagation();
@@ -1429,7 +1434,19 @@ var App = function App() {
       },
       className: "py-2 rounded-lg text-xs font-black border transition-all ".concat(active ? "bg-indigo-600 text-white border-indigo-600 shadow-sm" : "bg-white text-slate-500 border-slate-200 hover:border-indigo-300 hover:text-indigo-700")
     }, b.code);
-  })))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+  })))), function (_window$NexusUtils2, _window$NexusUtils2$f) {
+    var issues = ((_window$NexusUtils2 = window.NexusUtils) === null || _window$NexusUtils2 === void 0 || (_window$NexusUtils2$f = _window$NexusUtils2.findWeekendMinStayViolations) === null || _window$NexusUtils2$f === void 0 ? void 0 : _window$NexusUtils2$f.call(_window$NexusUtils2, extractedData, 2)) || [];
+    if (!issues.length) return null;
+    var dayName = function dayName(d) {
+      return ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][new Date(d + 'T12:00:00').getDay()];
+    };
+    return /*#__PURE__*/React.createElement("div", {
+      role: "alert",
+      className: "rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900 text-xs font-bold"
+    }, "\u26A0 Incumple la regla de 2 noches en fin de semana: ", issues.map(function (i) {
+      return "".concat(formatDate(i.in), " \u2192 ").concat(formatDate(i.out), " (").concat(i.nights, " noche, ").concat(i.weekendNights.map(dayName).join(' y '), ")");
+    }).join(' · '));
+  }(), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     className: "flex items-center gap-3 mb-6"
   }, /*#__PURE__*/React.createElement("div", {
     className: "w-8 h-8 rounded-xl bg-emerald-50 text-emerald-500 flex items-center justify-center border border-emerald-100"

@@ -1020,6 +1020,7 @@
                                                         {extractedGroups.map((grp, idx) => {
                                                             const errsCount = Object.keys(getGroupErrors(grp)).length;
                                                             const isActive = idx === activeGroupIndex;
+                                                            const weekendIssue = (window.NexusUtils?.findWeekendMinStayViolations?.(grp, 2) || []).length > 0;
                                                             const dateLabel = grp.Entrada && grp.Salida
                                                                 ? `${formatDate(grp.Entrada)} → ${formatDate(grp.Salida)}`
                                                                 : (grp.Entrada ? formatDate(grp.Entrada) : 'Sin fechas');
@@ -1041,6 +1042,11 @@
                                                                         <p className={`text-xs font-black leading-tight mt-0.5 ${isActive ? 'text-white' : 'text-slate-800'}`}>
                                                                             {dateLabel}
                                                                         </p>
+                                                                        {weekendIssue && (
+                                                                            <p className={`text-[9px] font-black uppercase tracking-wider leading-tight mt-0.5 ${isActive ? 'text-amber-200' : 'text-amber-600'}`} title="Incluye viernes o sábado con menos de 2 noches">
+                                                                                ⚠ Mín. 2 noches (fin de semana)
+                                                                            </p>
+                                                                        )}
                                                                     </div>
                                                                     {extractedGroups.length > 1 && (
                                                                         <button
@@ -1288,6 +1294,17 @@
                                                             </div>
                                                         </div>
                                                     </div>
+
+                                                    {(() => {
+                                                        const issues = window.NexusUtils?.findWeekendMinStayViolations?.(extractedData, 2) || [];
+                                                        if (!issues.length) return null;
+                                                        const dayName = d => ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][new Date(d + 'T12:00:00').getDay()];
+                                                        return (
+                                                            <div role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900 text-xs font-bold">
+                                                                ⚠ Incumple la regla de 2 noches en fin de semana: {issues.map(i => `${formatDate(i.in)} → ${formatDate(i.out)} (${i.nights} noche, ${i.weekendNights.map(dayName).join(' y ')})`).join(' · ')}
+                                                            </div>
+                                                        );
+                                                    })()}
 
                                                     {/* ── ROW 4: Habitaciones (MANUAL STYLE) ─────────────────────────────── */}
                                                     <div>

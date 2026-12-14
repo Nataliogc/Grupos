@@ -539,6 +539,7 @@
       roomCounts: {},
       dailyConfig: {},
       Com_Notas: '',
+      Observaciones_Cliente: '', // Texto visible para el cliente en el presupuesto
       Com_Estado_Interno: 'PRESUPUESTO',
       clauses: [],
       clauses_conf: [],
@@ -976,6 +977,10 @@
       return (a.type || "").localeCompare(b.type || "");
     };
 
+    // Noches marcadas manualmente como "Sin disponibilidad": no se cobran ni bloquean,
+    // pero se muestran en el presupuesto para que el cliente lo vea.
+    const isNightUnavailable = (group, date) => !!(group && group.dailyConfig && group.dailyConfig[date] && group.dailyConfig[date].unavailable);
+
     const buildRoomingList = (group, existingListJson = "[]") => {
       let existingList = [];
       try {
@@ -992,6 +997,7 @@
       const newList = [];
 
       dates.forEach(date => {
+        if (isNightUnavailable(group, date)) return;
         const config = group.dailyConfig?.[date] || {};
         
         Object.entries(group.roomCounts || {}).forEach(([type, globalCount]) => {
@@ -1379,6 +1385,7 @@
       let commissionBase = 0;
       const services = groupData.agencyCommissionServices || [];
       dates.forEach(date => {
+        if (isNightUnavailable(groupData, date)) return;
         const config = groupData.dailyConfig?.[date] || {};
         const allTypes = new Map();
         [...Object.keys(groupData.roomCounts || {}), ...Object.keys(config.counts || {})].forEach(t => {
@@ -1446,7 +1453,8 @@
       extras.forEach(extra => {
         const isDaily = extra.scope ? extra.scope === 'daily' : (!extra.date || extra.date === 'daily');
         const px = parseFloat(extra.price) || 0;
-        const amount = isDaily ? (px * Math.max(1, dates.length)) : px;
+        const availableNights = dates.filter(d => !isNightUnavailable(groupData, d)).length;
+        const amount = isDaily ? (px * Math.max(1, availableNights)) : px;
         total += amount;
         if (extra.commissionService && services.includes(extra.commissionService)) commissionBase += amount;
       });
@@ -2541,6 +2549,18 @@
         setFormData(prev => repriceBudgetForHotel(prev, targetHotel));
       };
 
+      const toggleNightsUnavailable = (nights, value) => {
+        setFormData(prev => {
+          const dailyConfig = { ...(prev.dailyConfig || {}) };
+          nights.forEach(d => {
+            const day = { ...(dailyConfig[d] || { board: prev['Régimen'] || 'HD (Alojamiento y Desayuno)', prices: {}, counts: {}, gratuities: {} }) };
+            if (value) day.unavailable = true; else delete day.unavailable;
+            dailyConfig[d] = day;
+          });
+          return { ...prev, dailyConfig };
+        });
+      };
+
       const handleDailyConfigChange = (date, field, value, roomType = null) => {
         setFormData(prev => {
           const newDailyConfig = { ...(prev.dailyConfig || {}) };
@@ -2577,14 +2597,16 @@
               const boardKey = rawBoardKey === "SA" ? "HA" : (rawBoardKey === "AD" ? "HD" : rawBoardKey);
               const hotel = prev.Hotel_Asignado || 'Sercotel Guadiana';
               const roomTypes = getRoomTypesForHotel(hotel);
-              const discount = prev.capaSuiteDiscountPercent !== undefined ? prev.capaSuiteDiscountPercent : 10;
+              const discount = prev.capaSuiteDiscountPercent !== undefined ? prev.capaSuiteDiscountPercent : 15;
+              // PVP manual del día (si lo hay): es el mismo que usa la tarjeta para mostrar la REC.
+              const manualPvp = Number(prev.customDailyPvp?.[date]) > 0 ? Number(prev.customDailyPvp[date]) : undefined;
               const parsedY = date ? new Date(toInputDate(date)).getFullYear() : (prev.Entrada ? new Date(toInputDate(prev.Entrada)).getFullYear() : 2026);
               const targetY = isNaN(parsedY) ? 2026 : parsedY;
               const officialGrid = getOfficialTariffsGrid(hotel, targetY);
 
               // Detectar si el usuario venía usando tarifas recomendadas u oficiales para este día
               const oldBoard = prev.dailyConfig?.[date]?.board || prev['Régimen'] || 'HD';
-              const oldComp = getCapaSuiteTariffComparison(hotel, date, oldBoard, discount);
+              const oldComp = getCapaSuiteTariffComparison(hotel, date, oldBoard, discount, manualPvp);
               const currentDayPrices = prev.dailyConfig?.[date]?.prices || {};
               let wasUsingRec = false;
               const priceEntries = Object.entries(currentDayPrices);
@@ -2598,7 +2620,7 @@
               const tariffMode = newDailyConfig[date].tariffMode === 'agreement' ? 'official' :
                 newDailyConfig[date].tariffMode || (wasUsingRec ? 'recommended' : 'official');
               newDailyConfig[date].tariffMode = tariffMode;
-              const newComp = getCapaSuiteTariffComparison(hotel, date, nextBoard, discount);
+              const newComp = getCapaSuiteTariffComparison(hotel, date, nextBoard, discount, manualPvp);
               const updatedPrices = { ...(newDailyConfig[date].prices || {}) };
               roomTypes.forEach(room => {
                 if (tariffMode === 'recommended' && newComp.recommendedPricesByRoom?.[room] !== undefined && newComp.recommendedPricesByRoom?.[room] !== null) {
@@ -5166,6 +5188,25 @@ ${emailContent}`;
               </div>
               </div>
 
+              {(() => {
+                const weekendIssues = NexusUtils.findWeekendMinStayViolations ? NexusUtils.findWeekendMinStayViolations(formData, 2) : [];
+                if (!weekendIssues.length) return null;
+                const dayName = d => ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][new Date(d + 'T12:00:00').getDay()];
+                return (
+                  <div role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 space-y-2 text-amber-900">
+                    <div className="text-sm font-black"><i className="fas fa-triangle-exclamation mr-1.5"></i>Regla de 2 noches en fin de semana: {weekendIssues.length} {weekendIssues.length === 1 ? 'estancia la incumple' : 'estancias la incumplen'}</div>
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      {weekendIssues.map(issue => (
+                        <div key={issue.in + issue.out} className="rounded-lg border border-amber-300 bg-white/80 px-3 py-2">
+                          <strong>{formatDate(issue.in)} → {formatDate(issue.out)}</strong>: {issue.nights} {issue.nights === 1 ? 'noche' : 'noches'} ({issue.weekendNights.map(dayName).join(' y ')})
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-[11px]">Las estancias que incluyen la noche del viernes o del sábado deben ser de mínimo 2 noches.</p>
+                  </div>
+                );
+              })()}
+
               {!formData.isRatesOnly && stayDates.length > 0 && (() => {
                 const segmentCounts = formData.isMultiSegment ? buildDailyCountsFromSegments(formData.segments || []) : null;
                 const checks = stayDates.map(date => {
@@ -5173,18 +5214,23 @@ ${emailContent}`;
                   const requested = Object.values(counts).reduce((sum, count) => sum + Math.max(0, Number(count) || 0), 0);
                   const availability = window.CapaSuitePricingService?.getDayAvailability?.(formData.Hotel_Asignado || 'Sercotel Guadiana', date);
                   return { date, requested, ...availability };
-                }).filter(day => day.requested > 0);
+                }).filter(day => day.requested > 0 && !isNightUnavailable(formData, day.date));
                 if (!checks.length) return null;
                 const insufficient = checks.filter(day => day.available != null && day.requested > day.available);
                 const unknown = checks.filter(day => day.available == null);
                 return (
-                  <div role={insufficient.length ? 'alert' : 'status'} className={`rounded-2xl border p-4 space-y-2 ${insufficient.length ? 'bg-rose-50 border-rose-300 text-rose-800' : unknown.length ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}>
-                    <div className="text-sm font-black">{insufficient.length ? 'El grupo no cabe: disponibilidad insuficiente en CapaSuite' : unknown.length ? 'Disponibilidad pendiente de verificar' : 'El cupo solicitado cabe en la disponibilidad total de CapaSuite'}</div>
+                  <div role={insufficient.length ? 'alert' : 'status'} className={`rounded-2xl border p-4 space-y-2 ${insufficient.length ? 'bg-white border-slate-200 text-slate-700' : unknown.length ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}>
+                    <div className={`text-sm font-black ${insufficient.length ? 'text-rose-700' : ''}`}>{insufficient.length ? `Sin disponibilidad suficiente en CapaSuite: ${insufficient.length} ${insufficient.length === 1 ? 'día' : 'días'}` : unknown.length ? 'Disponibilidad pendiente de verificar' : 'El cupo solicitado cabe en la disponibilidad total de CapaSuite'}</div>
                     <div className="flex flex-wrap gap-2 text-xs">
-                      {checks.map(day => <div key={day.date} className="rounded-lg bg-white/70 px-3 py-2">
-                        <strong>{formatDate(day.date)}</strong>: {day.requested} solicitadas · {day.available == null ? 'sin datos de habitaciones libres' : `${day.available} libres`}
-                        {day.available != null && day.requested > day.available && <strong> · Faltan {day.requested - day.available} habitaciones</strong>}
-                      </div>)}
+                      {checks.map(day => {
+                        const short = day.available != null && day.requested > day.available;
+                        const noData = day.available == null;
+                        const tone = short ? 'bg-rose-50 border-rose-300 text-rose-800' : noData ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800';
+                        return <div key={day.date} className={`rounded-lg border px-3 py-2 ${tone}`}>
+                          <strong>{formatDate(day.date)}</strong>: {day.requested} solicitadas · {noData ? 'sin datos de habitaciones libres' : `${day.available} libres`}
+                          {short && <strong> · Faltan {day.requested - day.available} habitaciones</strong>}
+                        </div>;
+                      })}
                     </div>
                     <p className="text-[11px]">Disponibilidad total del hotel, descontando ocupación y cupos bloqueados. La disponibilidad por tipología debe confirmarse con el hotel.</p>
                   </div>
@@ -5535,7 +5581,7 @@ ${emailContent}`;
                               ))
                             : currentRooms.filter(type => (formData.roomCounts || {})[type] > 0);
                           return (
-                            <div key={date} className="group bg-slate-50/50 rounded-xl p-3 border border-slate-100 hover:border-indigo-200 transition-all grid grid-cols-1 md:grid-cols-[140px_180px_minmax(0,1fr)_180px] gap-5 items-center">
+                            <div key={date} className={`group rounded-xl p-3 border transition-all grid grid-cols-1 md:grid-cols-[140px_180px_minmax(0,1fr)_180px] gap-5 items-center ${formData.dailyConfig?.[date]?.unavailable ? 'bg-rose-50 border-rose-300' : 'bg-slate-50/50 border-slate-100 hover:border-indigo-200'}`}>
                               <div className="flex flex-col gap-2">
                                 <span className="bg-slate-800 text-white px-2 py-1 rounded text-[8px] font-black w-fit uppercase tracking-widest">{formatDate(date)}</span>
                                 <span className="text-[7px] text-slate-400 font-bold" title={`PVP de habitación doble, solo alojamiento, sin manutención: ${dayComp.hotelDayPrice} €`}>
@@ -5754,6 +5800,23 @@ ${emailContent}`;
                               </div>
 
                               <div className="min-w-0 flex flex-col gap-2">
+                                {(() => {
+                                  const off = !!formData.dailyConfig?.[date]?.unavailable;
+                                  const ranges = Array.isArray(formData.DateRanges_JSON) ? formData.DateRanges_JSON : [];
+                                  const range = !formData.isMultiSegment && ranges.length > 1
+                                    ? ranges.find(r => r && r.in && r.out && generateDates(r.in, r.out).includes(date))
+                                    : null;
+                                  const nights = range ? generateDates(range.in, range.out) : [date];
+                                  return (
+                                    <button type="button"
+                                      onClick={() => toggleNightsUnavailable(nights, !off)}
+                                      title={range ? `Marca toda la salida ${formatDate(range.in)} – ${formatDate(range.out)}` : 'Marca solo esta noche'}
+                                      className={`w-full rounded-md border px-2 py-1.5 text-[9px] font-black uppercase tracking-wider transition-all ${off ? 'bg-rose-600 border-rose-600 text-white hover:bg-rose-700' : 'bg-white border-rose-200 text-rose-600 hover:bg-rose-50'}`}>
+                                      <i className={`fas ${off ? 'fa-ban' : 'fa-circle-xmark'} mr-1`}></i>
+                                      {off ? 'Sin disponibilidad · quitar' : (range && nights.length > 1 ? 'Sin disponibilidad (salida)' : 'Sin disponibilidad')}
+                                    </button>
+                                  );
+                                })()}
                                 <label className="text-[9px] font-black text-indigo-500 uppercase px-1">Tarifa del día</label>
                                 <select
                                   aria-label={`Tarifa para toda la fila del ${formatDate(date)}`}
@@ -7191,6 +7254,25 @@ ${emailContent}`;
                 })()}
               </div>
 
+              {/* Bloque 5.5: Observaciones para el cliente (salen en el presupuesto) */}
+              <div className="nx-card space-y-3">
+                <div className="flex items-center gap-3">
+                  <div className="nx-card-icon bg-indigo-50 text-indigo-600">
+                    <i className="fas fa-comment-dots text-[10px]"></i>
+                  </div>
+                  <div>
+                    <h3 className="nx-card-title">Observaciones para el cliente</h3>
+                    <p className="text-[10px] text-slate-400 font-semibold">Se imprimen en el presupuesto y en la confirmación. Las notas internas no salen.</p>
+                  </div>
+                </div>
+                <textarea
+                  value={formData.Observaciones_Cliente || ''}
+                  onChange={e => setFormData({ ...formData, Observaciones_Cliente: e.target.value })}
+                  placeholder="Ej.: Habitaciones con camas individuales. Se reservan 2 habitaciones adaptadas sujeto a disponibilidad. Agua incluida en las comidas."
+                  className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-xs font-medium text-slate-700 outline-none focus:border-indigo-500 min-h-[110px] resize-y transition-all"
+                />
+              </div>
+
               {/* Bloque 6: Notas Internas */}
               <div className="nx-card space-y-4">
                 <div className="flex items-center gap-3">
@@ -8224,6 +8306,15 @@ ${emailContent}`;
                               </thead>
                               <tbody className="divide-y divide-slate-100">
                                 {dates.flatMap((date, idx) => {
+                                   if (isNightUnavailable(g, date)) {
+                                     return [(
+                                       <tr key={`${date}-unavailable`} className="bg-rose-50" style={{backgroundColor: '#fff1f2', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact'}}>
+                                         <td className="px-3 py-2 print:py-1 print:px-2 align-top font-bold text-slate-800">{formatDate(date)}</td>
+                                         <td className="px-3 py-2 print:py-1 print:px-2 align-top text-rose-700 font-black uppercase text-[10px] print:text-[8px] tracking-widest" colSpan={2}>Sin disponibilidad para esta fecha</td>
+                                         <td className="px-3 py-2 print:py-1 print:px-2 align-top text-right font-black text-rose-700">—</td>
+                                       </tr>
+                                     )];
+                                   }
                                    let subtotalDate = 0;
                                    const config = g.dailyConfig?.[date] || {};
                                    const boardTitle = config.board || g.Regimen || '';
@@ -8447,6 +8538,13 @@ ${emailContent}`;
                           )}
                         </section>
                       ))}
+
+                      {String(g.Observaciones_Cliente || '').trim() && (
+                        <section className="quote-client-notes rounded-2xl print:rounded-lg border border-slate-200 bg-slate-50 p-4 print:p-2 break-inside-avoid" style={{ borderLeft: `4px solid ${brandHex}`, WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}>
+                          <h4 className="text-[10px] print:text-[8px] font-black uppercase tracking-widest text-slate-700 mb-1.5">Observaciones</h4>
+                          <p className="text-xs print:text-[9px] text-slate-700 leading-relaxed whitespace-pre-wrap">{String(g.Observaciones_Cliente).trim()}</p>
+                        </section>
+                      )}
 
                       <div id="quote-clauses" className="quote-clauses space-y-8 print:space-y-4">
                         <div className="flex items-center justify-between no-print mb-4 bg-slate-50 p-2 rounded-2xl border border-slate-100">

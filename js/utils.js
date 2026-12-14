@@ -434,6 +434,38 @@
     return generateSeriesDates(ranges);
   }
 
+  // ── Regla de estancia mínima en fin de semana ─────────
+  // Si una estancia incluye la noche del viernes o del sábado, debe ser de al menos 2 noches.
+  // Devuelve las estancias que la incumplen: [{in, out, nights, weekendNights:[fechas]}]
+  function getStayRanges(data) {
+    data = data || {};
+    if (data.isMultiSegment && Array.isArray(data.segments) && data.segments.length) {
+      return data.segments.filter(function (s) { return s && s.in && s.out; }).map(function (s) { return { in: toInputDate(s.in), out: toInputDate(s.out) }; });
+    }
+    var ranges = Array.isArray(data.DateRanges_JSON) ? data.DateRanges_JSON : [];
+    if (ranges.length > 1) {
+      return ranges.filter(function (r) { return r && r.in && r.out; }).map(function (r) { return { in: toInputDate(r.in), out: toInputDate(r.out) }; });
+    }
+    if (data.Entrada && data.Salida) return [{ in: toInputDate(data.Entrada), out: toInputDate(data.Salida) }];
+    return [];
+  }
+
+  function findWeekendMinStayViolations(data, minNights) {
+    minNights = minNights || 2;
+    var daily = (data && data.dailyConfig) || {};
+    var out = [];
+    getStayRanges(data).forEach(function (r) {
+      var nights = generateDates(r.in, r.out).filter(function (d) { return !(daily[d] && daily[d].unavailable); });
+      if (!nights.length || nights.length >= minNights) return;
+      var weekend = nights.filter(function (d) {
+        var day = new Date(d + "T12:00:00").getDay();
+        return day === 5 || day === 6; // viernes o sábado
+      });
+      if (weekend.length) out.push({ in: r.in, out: r.out, nights: nights.length, weekendNights: weekend });
+    });
+    return out;
+  }
+
   // ── Paleta de colores compartida ───────────────────────
   var COLORS = ["#0088FE", "#00C49F", "#FFBB28", "#FF8042", "#8884d8", "#82ca9d", "#ff5722", "#795548"];
 
@@ -481,6 +513,8 @@
     clearExpendableStorage: clearExpendableStorage,
     isQuotaExceededError: isQuotaExceededError,
     getStayDates: getStayDates,
+    getStayRanges: getStayRanges,
+    findWeekendMinStayViolations: findWeekendMinStayViolations,
     generateDates: generateDates,
     generateSeriesDates: generateSeriesDates,
     getStatusColor: getStatusColor,
