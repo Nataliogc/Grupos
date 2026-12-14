@@ -979,6 +979,12 @@
 
     // Noches marcadas manualmente como "Sin disponibilidad": no se cobran ni bloquean,
     // pero se muestran en el presupuesto para que el cliente lo vea.
+    // Las notas automáticas de las series ("Opción / Grupo 3") no se muestran al cliente.
+    const clientSegmentNote = seg => {
+      const note = String((seg && seg.notes) || '').trim();
+      return /^opci[oó]n\s*\/\s*grupo\s*\d+$/i.test(note) ? '' : note;
+    };
+
     const isNightUnavailable = (group, date) => !!(group && group.dailyConfig && group.dailyConfig[date] && group.dailyConfig[date].unavailable);
 
     const buildRoomingList = (group, existingListJson = "[]") => {
@@ -1305,6 +1311,13 @@
             });
             newDayConf.discounts = newDiscounts;
           }
+
+          // Conservar los datos propios de la noche que no son de habitaciones
+          // (tariffMode, unavailable, agreementHotel...): antes se perdían al guardar.
+          Object.entries(dayConf).forEach(([key, val]) => {
+            if (key === 'board' || newDayConf[key] !== undefined) return;
+            if (val === null || typeof val !== 'object') newDayConf[key] = val;
+          });
 
           newData.dailyConfig[date] = newDayConf;
         });
@@ -5911,8 +5924,10 @@ ${emailContent}`;
                               <div className="min-w-0 flex flex-col gap-2">
                                 {(() => {
                                   const off = !!formData.dailyConfig?.[date]?.unavailable;
-                                  const ranges = Array.isArray(formData.DateRanges_JSON) ? formData.DateRanges_JSON : [];
-                                  const range = !formData.isMultiSegment && ranges.length > 1
+                                  const ranges = formData.isMultiSegment
+                                    ? (Array.isArray(formData.segments) ? formData.segments : [])
+                                    : (Array.isArray(formData.DateRanges_JSON) ? formData.DateRanges_JSON : []);
+                                  const range = ranges.length > 1
                                     ? ranges.find(r => r && r.in && r.out && generateDates(r.in, r.out).includes(date))
                                     : null;
                                   const nights = range ? generateDates(range.in, range.out) : [date];
@@ -8143,7 +8158,12 @@ ${emailContent}`;
                               </div>
                               <div className="space-y-0.5">
                                 <span className="text-[9px] print:text-[7px] font-black text-slate-400 uppercase tracking-widest block">{g.segments.length === 1 ? 'Estancia' : `Estancias (${g.segments.length})`}</span>
-                                {g.segments.map((seg, i) => (
+                                {g.segments.length > 2 ? (() => {
+                                  // Con muchas estancias no se repite la lista: el detalle está en "Distribución por estancias".
+                                  const ins = g.segments.map(seg => toInputDate(seg.in)).filter(Boolean).sort();
+                                  const outs = g.segments.map(seg => toInputDate(seg.out)).filter(Boolean).sort();
+                                  return <p className="text-xs print:text-[10px] font-bold text-slate-800 leading-tight">Del {formatDate(ins[0])} al {formatDate(outs[outs.length - 1])}<span className="block text-[10px] print:text-[8px] font-semibold text-slate-400">Detalle en la distribución por estancias</span></p>;
+                                })() : g.segments.map((seg, i) => (
                                   <p key={seg.id || i} className="text-xs print:text-[10px] font-bold text-slate-800 leading-tight">{formatDate(seg.in)} – {formatDate(seg.out)}</p>
                                 ))}
                               </div>
@@ -8234,32 +8254,42 @@ ${emailContent}`;
                                 <th className="py-2.5 px-3 print:py-1.5 print:px-2">Salida</th>
                                 <th className="py-2.5 px-3 print:py-1.5 print:px-2 text-center">Noches</th>
                                 <th className="py-2.5 px-3 print:py-1.5 print:px-2">Distribución</th>
-                                {g.segments.some(s => s.notes) && <th className="py-2.5 px-3 print:py-1.5 print:px-2">Notas</th>}
+                                {g.segments.some(s => clientSegmentNote(s)) && <th className="py-2.5 px-3 print:py-1.5 print:px-2">Notas</th>}
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
                               {g.segments.map((seg) => {
-                                const nightsCount = seg.in && seg.out ? generateDates(seg.in, seg.out).length : 0;
+                                const segNights = seg.in && seg.out ? generateDates(seg.in, seg.out) : [];
+                                const nightsCount = segNights.length;
+                                const offNights = segNights.filter(d => isNightUnavailable(g, d));
+                                const allOff = nightsCount > 0 && offNights.length === nightsCount;
                                 return (
-                                  <tr key={seg.id} className="hover:bg-slate-50/50">
+                                  <tr key={seg.id} className={allOff ? 'bg-rose-50' : 'hover:bg-slate-50/50'} style={allOff ? { backgroundColor: '#fff1f2', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' } : undefined}>
                                     <td className="py-2.5 px-3 print:py-1.5 print:px-2 text-center font-black text-slate-500">{seg.id}</td>
                                     <td className="py-2.5 px-3 print:py-1.5 print:px-2 font-bold text-slate-700">{seg.pax} pax</td>
                                     <td className="py-2.5 px-3 print:py-1.5 print:px-2 text-slate-700 font-medium">{formatDate(seg.in)}</td>
                                     <td className="py-2.5 px-3 print:py-1.5 print:px-2 text-slate-700 font-medium">{formatDate(seg.out)}</td>
                                     <td className="py-2.5 px-3 print:py-1.5 print:px-2 text-center font-bold text-slate-700">{nightsCount}</td>
                                     <td className="py-2.5 px-3 print:py-1.5 print:px-2 text-slate-700">
-                                      {(() => {
+                                      {allOff ? (
+                                        <span className="font-black uppercase tracking-wider text-rose-700 text-[10px] print:text-[8px]">Sin disponibilidad</span>
+                                      ) : (() => {
                                         const allocs = seg.roomAllocations && seg.roomAllocations.length > 0
                                           ? seg.roomAllocations
                                           : [{ pax: seg.pax || 1, rooms: seg.rooms || seg.pax || 1, roomType: seg.roomType || 'DOBLE DE USO INDIVIDUAL' }];
-                                        return allocs.map((a, i) => (
-                                          <div key={i} className="mb-0.5 last:mb-0 font-medium">
-                                            {a.rooms} {Number(a.rooms) === 1 ? 'hab.' : 'habs.'} {getRoomDisplayName(a.roomType).toLowerCase()}
-                                          </div>
-                                        ));
+                                        return <>
+                                          {allocs.map((a, i) => (
+                                            <div key={i} className="mb-0.5 last:mb-0 font-medium">
+                                              {a.rooms} {Number(a.rooms) === 1 ? 'hab.' : 'habs.'} {getRoomDisplayName(a.roomType).toLowerCase()}
+                                            </div>
+                                          ))}
+                                          {offNights.length > 0 && (
+                                            <div className="mt-0.5 font-black text-rose-700 text-[10px] print:text-[8px]">Sin disponibilidad la noche del {offNights.map(formatDate).join(', ')}</div>
+                                          )}
+                                        </>;
                                       })()}
                                     </td>
-                                    {g.segments.some(s => s.notes) && <td className="py-2.5 px-3 print:py-1.5 print:px-2 text-slate-500 italic text-[11px] print:text-[9px]">{seg.notes || ''}</td>}
+                                    {g.segments.some(s => clientSegmentNote(s)) && <td className="py-2.5 px-3 print:py-1.5 print:px-2 text-slate-500 italic text-[11px] print:text-[9px]">{clientSegmentNote(seg)}</td>}
                                   </tr>
                                 );
                               })}
@@ -8419,6 +8449,8 @@ ${emailContent}`;
                               <tbody className="divide-y divide-slate-100">
                                 {dates.flatMap((date, idx) => {
                                    if (isNightUnavailable(g, date)) {
+                                     // Con tabla de estancias, la falta de disponibilidad ya se indica allí.
+                                     if (g.isMultiSegment && Array.isArray(g.segments) && g.segments.length > 0) return [];
                                      return [(
                                        <tr key={`${date}-unavailable`} className="bg-rose-50" style={{backgroundColor: '#fff1f2', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact'}}>
                                          <td className="px-3 py-2 print:py-1 print:px-2 align-top font-bold text-slate-800">{formatDate(date)}</td>
