@@ -1003,7 +1003,7 @@
       const newList = [];
 
       dates.forEach(date => {
-        if (isNightUnavailable(group, date)) return;
+        if (group.dailyConfig?.[date]?.unavailable) return; // noche sin disponibilidad: no va a la rooming
         const config = group.dailyConfig?.[date] || {};
         
         Object.entries(group.roomCounts || {}).forEach(([type, globalCount]) => {
@@ -1398,7 +1398,7 @@
       let commissionBase = 0;
       const services = groupData.agencyCommissionServices || [];
       dates.forEach(date => {
-        if (isNightUnavailable(groupData, date)) return;
+        if (groupData.dailyConfig?.[date]?.unavailable) return; // noche sin disponibilidad: no se cobra
         const config = groupData.dailyConfig?.[date] || {};
         const allTypes = new Map();
         [...Object.keys(groupData.roomCounts || {}), ...Object.keys(config.counts || {})].forEach(t => {
@@ -1466,7 +1466,7 @@
       extras.forEach(extra => {
         const isDaily = extra.scope ? extra.scope === 'daily' : (!extra.date || extra.date === 'daily');
         const px = parseFloat(extra.price) || 0;
-        const availableNights = dates.filter(d => !isNightUnavailable(groupData, d)).length;
+        const availableNights = dates.filter(d => !groupData.dailyConfig?.[d]?.unavailable).length;
         const amount = isDaily ? (px * Math.max(1, availableNights)) : px;
         total += amount;
         if (extra.commissionService && services.includes(extra.commissionService)) commissionBase += amount;
@@ -5691,9 +5691,31 @@ ${emailContent}`;
                               ))
                             : currentRooms.filter(type => (formData.roomCounts || {})[type] > 0);
                           return (
-                            <div key={date} className={`group rounded-xl p-3 border transition-all grid grid-cols-1 md:grid-cols-[140px_180px_minmax(0,1fr)_180px] gap-5 items-center ${formData.dailyConfig?.[date]?.unavailable ? 'bg-rose-50 border-rose-300' : 'bg-slate-50/50 border-slate-100 hover:border-indigo-200'}`}>
+                            <div key={date} className={`group rounded-xl p-3 border transition-all grid grid-cols-1 md:grid-cols-[140px_170px_minmax(0,1fr)_230px] gap-4 items-center ${formData.dailyConfig?.[date]?.unavailable ? 'bg-rose-50 border-rose-300' : 'bg-slate-50/50 border-slate-100 hover:border-indigo-200'}`}>
                               <div className="flex flex-col gap-2">
-                                <span className="bg-slate-800 text-white px-2 py-1 rounded text-[8px] font-black w-fit uppercase tracking-widest">{formatDate(date)}</span>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="bg-slate-800 text-white px-2 py-1 rounded text-[8px] font-black w-fit uppercase tracking-widest">{formatDate(date)}</span>
+                                  {(() => {
+                                    const off = !!formData.dailyConfig?.[date]?.unavailable;
+                                    const ranges = formData.isMultiSegment
+                                      ? (Array.isArray(formData.segments) ? formData.segments : [])
+                                      : (Array.isArray(formData.DateRanges_JSON) ? formData.DateRanges_JSON : []);
+                                    const range = ranges.length > 1
+                                      ? ranges.find(r => r && r.in && r.out && generateDates(r.in, r.out).includes(date))
+                                      : null;
+                                    const nights = range ? generateDates(range.in, range.out) : [date];
+                                    const scope = range && nights.length > 1 ? `toda la estancia ${formatDate(range.in)} – ${formatDate(range.out)}` : 'esta noche';
+                                    return (
+                                      <button type="button"
+                                        onClick={() => toggleNightsUnavailable(nights, !off)}
+                                        title={off ? `Quitar "Sin disponibilidad" de ${scope}` : `Marcar ${scope} sin disponibilidad`}
+                                        aria-pressed={off}
+                                        className={`rounded px-1.5 py-1 text-[7.5px] font-black uppercase tracking-wider border transition-all ${off ? 'bg-rose-600 border-rose-600 text-white hover:bg-rose-700' : 'bg-white border-slate-200 text-slate-400 hover:text-rose-600 hover:border-rose-200'}`}>
+                                        <i className="fas fa-ban mr-0.5"></i>{off ? 'Sin disp.' : 'Disp.'}
+                                      </button>
+                                    );
+                                  })()}
+                                </div>
                                 <span className="text-[7px] text-slate-400 font-bold" title={`PVP de habitación doble, solo alojamiento, sin manutención: ${dayComp.hotelDayPrice} €`}>
                                   <span className="text-slate-500">{formData.Hotel_Asignado?.toLowerCase().includes('cumbria') ? 'Cumbria' : 'Guadiana'} · {date.slice(0, 4)}</span><br />
                                   PVP hab. (HA):{' '}
@@ -5921,27 +5943,9 @@ ${emailContent}`;
                                 })}
                               </div>
 
-                              <div className="min-w-0 flex flex-col gap-2">
-                                {(() => {
-                                  const off = !!formData.dailyConfig?.[date]?.unavailable;
-                                  const ranges = formData.isMultiSegment
-                                    ? (Array.isArray(formData.segments) ? formData.segments : [])
-                                    : (Array.isArray(formData.DateRanges_JSON) ? formData.DateRanges_JSON : []);
-                                  const range = ranges.length > 1
-                                    ? ranges.find(r => r && r.in && r.out && generateDates(r.in, r.out).includes(date))
-                                    : null;
-                                  const nights = range ? generateDates(range.in, range.out) : [date];
-                                  return (
-                                    <button type="button"
-                                      onClick={() => toggleNightsUnavailable(nights, !off)}
-                                      title={range ? `Marca toda la salida ${formatDate(range.in)} – ${formatDate(range.out)}` : 'Marca solo esta noche'}
-                                      className={`w-full rounded-md border px-2 py-1.5 text-[9px] font-black uppercase tracking-wider transition-all ${off ? 'bg-rose-600 border-rose-600 text-white hover:bg-rose-700' : 'bg-white border-rose-200 text-rose-600 hover:bg-rose-50'}`}>
-                                      <i className={`fas ${off ? 'fa-ban' : 'fa-circle-xmark'} mr-1`}></i>
-                                      {off ? 'Sin disponibilidad · quitar' : (range && nights.length > 1 ? 'Sin disponibilidad (salida)' : 'Sin disponibilidad')}
-                                    </button>
-                                  );
-                                })()}
-                                <label className="text-[9px] font-black text-indigo-500 uppercase px-1">Tarifa del día</label>
+                              <div className="min-w-0 grid grid-cols-2 gap-x-2 gap-y-1 items-start">
+                                <label className="text-[8px] font-black text-indigo-500 uppercase px-0.5">Tarifa del día</label>
+                                <label className="text-[8px] font-black text-indigo-500 uppercase px-0.5">Régimen</label>
                                 <select
                                   aria-label={`Tarifa para toda la fila del ${formatDate(date)}`}
                                   title="Aplica a toda la fila y mantiene esta elección al cambiar de régimen"
@@ -5958,7 +5962,22 @@ ${emailContent}`;
                                   <option value="official">Tarifa de grupos</option>
                                   <option value="recommended">Recomendada</option>
                                 </select>
-                                {(() => {
+                                <select
+                                  value={(() => {
+                                    const b = formData.dailyConfig?.[date]?.board;
+                                    if (!b) return 'HD (Alojamiento y Desayuno)';
+                                    if (b.startsWith('SA') || b.startsWith('HA')) return 'HA (Solo Alojamiento)';
+                                    if (b.startsWith('AD') || b.startsWith('HD')) return 'HD (Alojamiento y Desayuno)';
+                                    if (b.startsWith('MP')) return 'MP (Media Pensión)';
+                                    if (b.startsWith('PC')) return 'PC (Pensión Completa)';
+                                    return b;
+                                  })()}
+                                  onChange={e => handleDailyConfigChange(date, 'board', e.target.value)}
+                                  className="w-full bg-indigo-50/30 border border-indigo-100 text-indigo-700 rounded-md px-2 py-1 text-[9px] font-black uppercase tracking-widest outline-none focus:ring-1 focus:ring-indigo-500/10 transition-all cursor-pointer"
+                                >
+                                  {BOARD_TYPES.map(board => <option key={board} value={board}>{board.split(' ')[0]}</option>)}
+                                </select>
+                                <div className="col-span-2">{(() => {
                                   let allOff = selectedTypes.length > 0;
                                   let allRec = selectedTypes.length > 0;
                                   selectedTypes.forEach(t => {
@@ -5974,27 +5993,11 @@ ${emailContent}`;
                                   if (allOff) {
                                     return <span className="bg-emerald-100 text-emerald-800 border border-emerald-300 px-1 py-0.2 rounded text-[7px] font-black uppercase tracking-tight">[OK] Grupos</span>;
                                   } else if (allRec) {
-                                    return <span className="bg-indigo-100 text-indigo-800 border border-indigo-300 px-1 py-0.2 rounded text-[7px] font-black uppercase tracking-tight flex items-center gap-0.5"><i className="fas fa-bolt text-amber-500 text-[6px]"></i> Rec. CapaSuite</span>;
+                                    return <span className="bg-indigo-100 text-indigo-800 border border-indigo-300 px-1 py-0.2 rounded text-[7px] font-black uppercase tracking-tight inline-flex items-center gap-0.5"><i className="fas fa-bolt text-amber-500 text-[6px]"></i> Rec. CapaSuite</span>;
                                   } else {
                                     return <span className="bg-amber-100 text-amber-800 border border-amber-300 px-1 py-0.2 rounded text-[7px] font-black uppercase tracking-tight">Tarifa Mixta</span>;
                                   }
-                                })()}
-                                <label className="text-[7px] font-black text-indigo-500 uppercase px-1">Régimen</label>
-                                <select
-                                  value={(() => {
-                                    const b = formData.dailyConfig?.[date]?.board;
-                                    if (!b) return 'HD (Alojamiento y Desayuno)';
-                                    if (b.startsWith('SA') || b.startsWith('HA')) return 'HA (Solo Alojamiento)';
-                                    if (b.startsWith('AD') || b.startsWith('HD')) return 'HD (Alojamiento y Desayuno)';
-                                    if (b.startsWith('MP')) return 'MP (Media Pensión)';
-                                    if (b.startsWith('PC')) return 'PC (Pensión Completa)';
-                                    return b;
-                                  })()}
-                                  onChange={e => handleDailyConfigChange(date, 'board', e.target.value)}
-                                  className="w-full bg-indigo-50/30 border border-indigo-100 text-indigo-700 rounded-md px-2 py-1.5 text-[9px] font-black uppercase tracking-widest outline-none focus:ring-1 focus:ring-indigo-500/10 transition-all cursor-pointer"
-                                >
-                                  {BOARD_TYPES.map(board => <option key={board} value={board}>{board.split(' ')[0]}</option>)}
-                                </select>
+                                })()}</div>
                                 {(() => {
                                   if (!quoteAgreement || quoteAgreement.status !== 'active' || !window.NexusIncentives || Number(String(date).slice(0, 4)) !== quoteAgreement.year) return null;
                                   const board = formData.dailyConfig?.[date]?.board || formData['Régimen'] || 'HD';
@@ -6002,7 +6005,7 @@ ${emailContent}`;
                                   const boardInAgreement = (quoteAgreement.tariffs || []).map(window.NexusIncentives.tariffDetails).some(t => t.board === regime);
                                   const missing = selectedTypes.filter(t => !window.NexusIncentives.quoteTariff(quoteAgreement, date, t, board, PAX_PER_ROOM[t] || 2));
                                   if (boardInAgreement && !missing.length) return null;
-                                  return <p role="alert" className="rounded-md border border-amber-300 bg-amber-50 px-1.5 py-1 text-[9px] font-bold leading-tight text-amber-800">
+                                  return <p role="alert" className="col-span-2 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-1 text-[9px] font-bold leading-tight text-amber-800">
                                     <i className="fas fa-exclamation-triangle mr-1"></i>{!boardInAgreement ? 'Régimen ' + String(board).split(' ')[0] + ' fuera del acuerdo' : 'Sin tarifa de acuerdo: ' + missing.join(', ')}
                                   </p>;
                                 })()}
