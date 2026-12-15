@@ -43,6 +43,9 @@ async function findPendingLinks(db, hotel, app, referenceId) {
     const paid = t => [t.bankStatus, t.status].some(v => ['COBRADO', 'PAGADO'].includes(String(v || '').toUpperCase()));
     return [...byOrder.entries()]
         .filter(([, docs]) => !docs.some(paid))
+        // Solo cuentan los pedidos que llegaron a tener enlace: un intento fallido (sin enlace) o marcado
+        // como FALLIDO no es un enlace que el cliente pueda pagar.
+        .filter(([, docs]) => docs.some(x => x.paymentUrl) && !docs.some(x => String(x.status || x.bankStatus || '').toUpperCase() === 'FALLIDO'))
         .map(([orderId, docs]) => {
             const t = docs.find(x => x.expiresAt) || docs[0];
             return { orderId, amount: Number(t.amountRequested ?? t.amountEuros ?? 0), expiresAt: t.expiresAt || null };
@@ -51,6 +54,20 @@ async function findPendingLinks(db, hotel, app, referenceId) {
         .slice(0, 10);
 }
 
+
+// Marca como FALLIDO un pedido reservado que no llegó a tener enlace (para que no salga como pendiente).
+async function markOrderFailed(db, hotel, app, orderId, reason) {
+    if (!orderId) return;
+    try {
+        const upd = { status: 'FALLIDO', bankStatus: 'FALLIDO', deliveryStatus: 'not_sent', failReason: String(reason || '').slice(0, 300), failedAt: new Date().toISOString() };
+        const batch = db.batch();
+        batch.set(db.collection("paygold_transactions").doc(`${hotel}_${app}_${orderId}`), upd, { merge: true });
+        batch.set(db.collection("paygold_orders").doc(orderId), { status: 'FALLIDO', failReason: upd.failReason }, { merge: true });
+        await batch.commit();
+    } catch (e) {
+        logger.warn("[PayGold Hub] No se pudo marcar el pedido como fallido", { orderId, code: e.code || "internal" });
+    }
+}
 
 // Copia en la reserva de MesaChef la lista de enlaces enviados (incluye los anteriores de esa referencia).
 // 1 consulta + 1 lectura + 1 escritura, solo al generar un enlace. Si falla, el enlace ya está creado igualmente.
@@ -118,6 +135,7 @@ const createPayGold = onRequest(
             return res.status(405).json({ error: "Método no permitido. Usa POST." });
         }
 
+        let reservedOrderId = '';
         try {
             const {
                 app = "grupos",
@@ -199,6 +217,7 @@ const createPayGold = onRequest(
                 // Nº de reserva visible para el pedido Redsys (Spa: RS-XXXX). Solo afecta al formato.
                 orderRef: String(orderRef || "").replace(/[^A-Za-z0-9\- ]/g, "").slice(0, 40)
             });
+            reservedOrderId = finalOrderId;
             const notificationUrl = require("./redsys-core/core/hotels-config").HOTELS[hotel].webhookUrl;
 
             logger.info(`[PayGold Hub] Generando enlace para App: ${app}, Hotel: ${hotel}, Pedido: ${finalOrderId}, Importe: ${amountEuros}€, Ref: ${finalRefId || 'N/A'}`);
@@ -221,6 +240,7 @@ const createPayGold = onRequest(
 
             if (!result.success) {
                 logger.warn(`[PayGold Hub] Error Redsys: ${result.errorCode} - ${result.error}`);
+                await markOrderFailed(db, hotel, app, finalOrderId, `Redsys ${result.errorCode || ''}: ${result.error || ''}`);
                 return res.status(400).json({
                     success: false,
                     errorCode: result.errorCode,
@@ -314,14 +334,19 @@ const createPayGold = onRequest(
 
         } catch (error) {
             const code = error.code || "internal";
-            logger.error("[PayGold Hub] Error generando enlace", {code, message: String(error.message || "").slice(0, 300)});
+            const detail = String(error.message || "").replace(/\s+/g, " ").slice(0, 200);
+            logger.error("[PayGold Hub] Error generando enlace", {code, orderId: reservedOrderId, message: String(error.message || "").slice(0, 300)});
+            if (reservedOrderId) {
+                const b = req.body || {};
+                await markOrderFailed(db, b.hotel || "cumbria", b.app || "grupos", reservedOrderId, detail);
+            }
             const denied = code === 7 || /PERMISSION_DENIED/i.test(String(error.message || ""));
             return res.status(500).json({
                 success: false,
                 code: denied ? "CROSS_PROJECT_PERMISSION" : String(code),
                 error: denied
                     ? "Error interno generando enlace PayGold (sin permiso para leer la reserva en la base de datos de la app)."
-                    : `Error interno generando enlace PayGold (código ${code}).`
+                    : `Error interno generando enlace PayGold (código ${code})${detail ? ': ' + detail : ''}.`
             });
         }
     }

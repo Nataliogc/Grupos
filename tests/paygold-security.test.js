@@ -243,9 +243,12 @@ test('Aviso de enlaces pendientes: solo cuenta los no cobrados, no caducados y d
   const docs = [
     { orderId: '81407NEXUS01', hotel: 'cumbria', app: 'grupos', bankStatus: 'COBRADO', amountRequested: 534.39, expiresAt: '2099-01-01T00:00:00Z' },
     { orderId: '81407NEXUS01', hotel: 'cumbria', app: 'grupos', status: 'PENDIENTE', amountEuros: 534.39 },
-    { orderId: '81407NEXUS02', hotel: 'cumbria', app: 'grupos', bankStatus: 'PENDIENTE', amountRequested: 1246.91, expiresAt: '2099-01-01T00:00:00Z' },
-    { orderId: '81407NEXUS03', hotel: 'cumbria', app: 'grupos', bankStatus: 'DENEGADO', amountRequested: 20, expiresAt: '2099-01-01T00:00:00Z' },
-    { orderId: '81407NEXUS04', hotel: 'cumbria', app: 'grupos', bankStatus: 'PENDIENTE', amountRequested: 10, expiresAt: '2020-01-01T00:00:00Z' },
+    { orderId: '81407NEXUS02', hotel: 'cumbria', app: 'grupos', bankStatus: 'PENDIENTE', amountRequested: 1246.91, expiresAt: '2099-01-01T00:00:00Z', paymentUrl: 'https://sis.redsys.es/x' },
+    { orderId: '81407NEXUS03', hotel: 'cumbria', app: 'grupos', bankStatus: 'DENEGADO', amountRequested: 20, expiresAt: '2099-01-01T00:00:00Z', paymentUrl: 'https://sis.redsys.es/y' },
+    { orderId: '81407NEXUS04', hotel: 'cumbria', app: 'grupos', bankStatus: 'PENDIENTE', amountRequested: 10, expiresAt: '2020-01-01T00:00:00Z', paymentUrl: 'https://sis.redsys.es/z' },
+    // Intentos que no llegaron a tener enlace (fallo al generar) o marcados FALLIDO: no cuentan
+    { orderId: '81407NEXUS05', hotel: 'cumbria', app: 'grupos', bankStatus: 'PENDIENTE', amountRequested: 1132.5 },
+    { orderId: '81407NEXUS06', hotel: 'cumbria', app: 'grupos', bankStatus: 'FALLIDO', amountRequested: 1132.5, paymentUrl: 'https://sis.redsys.es/w' },
     { orderId: 'OTRO', hotel: 'guadiana', app: 'grupos', bankStatus: 'PENDIENTE', amountRequested: 5 }
   ];
   const db = { collection: () => ({ where: () => ({ get: async () => ({ docs: docs.map(d => ({ data: () => d })) }) }) }) };
