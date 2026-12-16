@@ -209,6 +209,13 @@ var getGroupFinancialInfo = function getGroupFinancialInfo(g) {
     allMilestonesCobrado: allMilestonesCobrado
   };
 };
+var isClosedStatusRow = function isClosedStatusRow(g) {
+  if (!g) return false;
+  var st = ((g.Com_Estado_Interno || "") + " " + (g.Estado || "")).toUpperCase();
+  return ["CANCEL", "ANUL", "BAJA", "DESESTIMADO", "CADUC"].some(function (v) {
+    return st.includes(v);
+  }) || g.excludeFromStatistics === true;
+};
 var isDashboardBudget = function isDashboardBudget(g) {
   return g.isBudget === true || [g.Reserva, g.Com_Id, g.uid, g.id].some(function (id) {
     return /^PRES-/i.test(String(id || "").trim());
@@ -498,6 +505,12 @@ var Dashboard = function Dashboard(_ref) {
       } else {
         var existing = groupMap.get(resId);
         existing.records.push(row);
+        // Si cualquier registro de la misma reserva está cancelado/anulado, el grupo entero lo está
+        if (isClosedStatusRow(row) && !isClosedStatusRow(existing)) {
+          existing.Com_Estado_Interno = row.Com_Estado_Interno || row.Estado || existing.Com_Estado_Interno;
+          if (row.Estado) existing.Estado = row.Estado;
+          if (row.excludeFromStatistics === true) existing.excludeFromStatistics = true;
+        }
         if (row.Hotel_Asignado) existing.Hotel_Asignado = row.Hotel_Asignado;
         if (row.Hotel) existing.Hotel = row.Hotel;
         if (row.Logistica_Rooming) existing.Logistica_Rooming = true;
@@ -553,7 +566,27 @@ var Dashboard = function Dashboard(_ref) {
         if (row.Es_Credito === true || row.Com_Es_Credito === true) existing.Es_Credito = true;
       }
     });
-    return Array.from(groupMap.values());
+    // Presupuestos ya convertidos en grupo: el aviso lo da el grupo (si está cancelado, ninguno)
+    var linkedQuoteIds = new Set();
+    var closedQuoteIds = new Set();
+    data.forEach(function (row) {
+      if (!row) return;
+      var res = String(row.Reserva || "").trim();
+      [row.Presupuesto_Origen, row.sourceQuoteId].forEach(function (q) {
+        var qid = normalizeId(q);
+        if (!qid) return;
+        if (isClosedStatusRow(row)) closedQuoteIds.add(qid);
+        if (res && normalizeId(res) !== qid) linkedQuoteIds.add(qid);
+      });
+    });
+    return Array.from(groupMap.values()).filter(function (g) {
+      var gid = normalizeId(g.Reserva || g.id);
+      if (!/^PRES-/i.test(gid)) return true;
+      if (closedQuoteIds.has(gid)) return false;
+      if (linkedQuoteIds.has(gid)) return false;
+      if (g.convertedToReservation || g.targetReservationId) return false;
+      return true;
+    });
   }, [data]);
 
   // Filtrado por hotel seleccionado
@@ -3663,7 +3696,7 @@ var Dashboard = function Dashboard(_ref) {
     className: "text-center py-12"
   }, /*#__PURE__*/React.createElement("p", {
     className: "text-[9px] font-black text-slate-300 uppercase tracking-[0.5em]"
-  }, "Nexus Gold Edition V2.5.304 \u2022 System Normal \u2022 Refreshed at", " ", new Date().toLocaleTimeString())));
+  }, "Nexus Gold Edition V2.5.307 \u2022 System Normal \u2022 Refreshed at", " ", new Date().toLocaleTimeString())));
 };
 var GroupsManager = function GroupsManager(_ref8) {
   var data = _ref8.data,
