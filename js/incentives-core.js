@@ -263,15 +263,25 @@
   }
 
   // Cancelación estructurada: a partir de N días o menos antes de la llegada, % de penalización
+  function prepaymentPolicy(terms) {
+    const options = terms?.contractOptions;
+    return options?.prepaymentPolicy ?? (options?.refundUntilPenalty ? 'untilPenalty' : '');
+  }
+
   function cancellationText(terms, lang = 'es') {
     const tiers = [...(terms?.cancellationTiers || [])].sort((x, y) => y.days - x.days);
     if (!tiers.length) return '';
     const en = lang === 'en';
     const days = n => n + (en ? (n === 1 ? ' day' : ' days') : (n === 1 ? ' día' : ' días'));
     const threshold = Number(tiers[0].days);
-    const lines = [en
-      ? (threshold ? '• More than ' + days(threshold) + ' before arrival' : '• Before the day of arrival') + ': free cancellation.'
-      : (threshold ? '• Con más de ' + days(threshold) + ' de antelación' : '• Antes del día de llegada') + ': cancelación gratuita.'];
+    const policy = prepaymentPolicy(terms);
+    const free = policy === 'never'
+      ? (en ? 'no additional cancellation fee. Any prepayments are retained' : 'sin gastos adicionales de cancelación. No se devuelven los anticipos')
+      : (en ? 'free cancellation' : 'cancelación gratuita');
+    const period = en
+      ? (threshold ? 'More than ' + days(threshold) + ' before arrival' : 'Before the day of arrival')
+      : (threshold ? 'Con más de ' + days(threshold) + ' de antelación' : 'Antes del día de llegada');
+    const lines = ['• ' + period + ': ' + free + '.'];
     tiers.forEach((tier, i) => {
       const high = Number(tier.days);
       const low = i + 1 < tiers.length ? Number(tiers[i + 1].days) + 1 : 0;
@@ -281,7 +291,7 @@
       else if (low === high) period = en ? days(high) + ' before arrival' : 'Con ' + days(high) + ' de antelación';
       else period = en ? low + ' to ' + days(high) + ' before arrival' : 'Entre ' + low + ' y ' + days(high) + ' antes de la llegada';
       const percent = Number(tier.percent).toLocaleString(en ? 'en-GB' : 'es-ES');
-      const charge = Number(tier.percent) === 0 ? (en ? 'free cancellation' : 'cancelación gratuita')
+      const charge = Number(tier.percent) === 0 ? free
         : en ? percent + '% of the cost of the cancelled services'
           : 'se cobrará el ' + percent + ' % del importe de los servicios cancelados';
       lines.push('• ' + period + ': ' + charge + '.');
@@ -289,7 +299,15 @@
     lines.push(en ? '• All cancellations, whether full or partial, must be submitted in writing.'
       : '• Las cancelaciones, tanto totales como parciales, deberán comunicarse por escrito.');
     const options = terms.contractOptions || {};
-    if (options.refundUntilPenalty && tiers.length === 1 && Number(tiers[0].percent) === 100) {
+    if (policy === 'never') {
+      lines.push(en
+        ? '• All prepayments are non-refundable from the date of payment and count towards any cancellation fee.'
+        : '• Los anticipos no son reembolsables desde el momento del pago y se descuentan de la penalización que corresponda.');
+    } else if (policy === 'always') {
+      lines.push(en
+        ? '• All prepayments are refundable. Any applicable cancellation fees are charged separately.'
+        : '• Los anticipos son siempre reembolsables. Las penalizaciones aplicables se cobran por separado.');
+    } else if (policy === 'untilPenalty') {
       lines.push(en
         ? '• Prepayments are refunded during the free cancellation period and are non-refundable thereafter.'
         : '• Los anticipos se devuelven durante el período de cancelación gratuita. Después, no son reembolsables.');
@@ -386,7 +404,7 @@
     }).sort((a, b) => a.entrada.localeCompare(b.entrada));
   }
 
-  const api = { stayClauses, agencyNumber, matchesAgencySearch, hasRebate, gratuityText, paymentMethods, paymentText, cancellationText, productionFromGroups, columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups, matchesAgreement, normalizeName, roomTypes, boards, normalizeBoard, tariffDetails, tariffCode, tariffDescription, agreementText, parseSeriesDates, quoteTariff };
+  const api = { prepaymentPolicy, stayClauses, agencyNumber, matchesAgencySearch, hasRebate, gratuityText, paymentMethods, paymentText, cancellationText, productionFromGroups, columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups, matchesAgreement, normalizeName, roomTypes, boards, normalizeBoard, tariffDetails, tariffCode, tariffDescription, agreementText, parseSeriesDates, quoteTariff };
   if (typeof module !== 'undefined') module.exports = api;
   else root.NexusIncentives = api;
 })(globalThis);

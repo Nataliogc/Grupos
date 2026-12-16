@@ -24,3 +24,14 @@ test('El código PMS complementa la referencia interna', () => {
   assert.ok(core.matchesAgencySearch('Test', core.agencyNumber('Test'), '21181'));
   assert.ok(!core.matchesAgencySearch('Test', 'PMS 21181', '00042'));
 });
+
+test('Los anticipos se configuran por acuerdo y se respeta la opción anterior', () => {
+  const text = (policy, lang) => core.cancellationText({ ...terms, contractOptions: { prepaymentPolicy: policy } }, lang);
+  assert.match(text('never'), /más de 7 días.*sin gastos adicionales.*7 días o menos.*100 %.*no son reembolsables desde el momento del pago/s);
+  assert.doesNotMatch(text('never', 'en'), /free cancellation|are refunded/);
+  assert.match(text('never', 'en'), /non-refundable from the date of payment/);
+  assert.match(text('always'), /siempre reembolsables/);
+  assert.match(text('untilPenalty'), /se devuelven durante/);
+  assert.equal(text('untilPenalty'), core.cancellationText({ ...terms, contractOptions: { refundUntilPenalty: true } }));
+  assert.doesNotMatch(text(''), /anticipos/i);
+});

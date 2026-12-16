@@ -176,7 +176,6 @@
   const optionLabels = {
     vatIncluded: 'IVA incluido', nonCommissionable: 'Tarifas no comisionables',
     buffet: 'Desayuno buffet en las tarifas AD', twin: 'Doble estándar con dos camas individuales (twin)',
-    refundUntilPenalty: 'Anticipos reembolsables solo durante la cancelación gratuita',
     noShow: 'No presentación: 100 % de la estancia',
     earlyDeparture: 'Salida anticipada: 100 % de las noches pendientes'
   };
@@ -184,7 +183,7 @@
   function agreementOptions(a) {
     const saved = a.contractOptions || {};
     const legacy = a.cancellationTiers?.some(t => t.fullStayCharges) || false;
-    const options = { pmsCode: saved.pmsCode || '' };
+    const options = { pmsCode: saved.pmsCode || '', prepaymentPolicy: core.prepaymentPolicy(a) };
     for (const key of Object.keys(optionLabels)) {
       options[key] = saved[key] ?? (['noShow', 'earlyDeparture'].includes(key) && legacy);
     }
@@ -233,6 +232,11 @@
       '<section class="incentives-editor"><h3>Condiciones específicas de este acuerdo</h3>' +
       '<label>Código de agencia PMS<input class="' + field + '" name="pmsCode" inputmode="numeric" pattern="[0-9]{1,20}" maxlength="20" value="' +
       escape(a.contractOptions?.pmsCode) + '" placeholder="Opcional"></label><div class="incentives-condition-grid">' +
+      select('Devolución de anticipos', 'prepaymentPolicy', {
+        '': 'Sin especificar', always: 'Siempre reembolsables',
+        untilPenalty: 'Reembolsables hasta el inicio de la penalización',
+        never: 'No reembolsables desde el momento del pago'
+      }, core.prepaymentPolicy(a)) +
       Object.entries(optionLabels).map(([key, label]) => '<label><input type="checkbox" name="' + key + '"' +
         (agreementOptions(a)[key] ? ' checked' : '') + '> ' + label + '</label>').join('') +
       '</div><small>Solo se incluirán las condiciones marcadas.</small></section>' +
@@ -923,14 +927,17 @@
         (i && (t.days === cancellationTiers[i - 1].days || t.percent < cancellationTiers[i - 1].percent)))) {
       throw new Error('En cancelación, usa días distintos y una penalización que aumente al acercarse la llegada.');
     }
-    const contractOptions = { pmsCode: (data.pmsCode || '').trim() };
+    const contractOptions = { pmsCode: (data.pmsCode || '').trim(), prepaymentPolicy: data.prepaymentPolicy || '' };
     for (const key of Object.keys(optionLabels)) contractOptions[key] = values.has(key);
     if ((contractOptions.noShow || contractOptions.earlyDeparture) && !cancellationTiers.length) {
       throw new Error('Añade un tramo de cancelación para incluir la no presentación o la salida anticipada.');
     }
-    if (contractOptions.refundUntilPenalty && (cancellationTiers.length !== 1 || cancellationTiers[0].percent !== 100 ||
-        data.paymentMethod === 'credito' || !paymentPlan.some(row => row.days > 0))) {
-      throw new Error('La devolución del anticipo requiere un prepago y un único tramo de cancelación del 100 %.');
+    if (contractOptions.prepaymentPolicy && (!cancellationTiers.length || data.paymentMethod === 'credito' ||
+        !paymentPlan.some(row => row.days > 0))) {
+      throw new Error('Para definir la devolución de anticipos, indica un prepago y las condiciones de cancelación.');
+    }
+    if (contractOptions.prepaymentPolicy === 'untilPenalty' && !cancellationTiers.some(t => t.percent > 0)) {
+      throw new Error('Indica cuándo empieza la penalización por cancelación.');
     }
     if (new Set(tariffs.map(t => t.code)).size !== tariffs.length ||
         new Set(tariffs.map(t => core.tariffCode(t.roomType, t.guests, t.board))).size !== tariffs.length ||

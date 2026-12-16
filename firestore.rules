@@ -85,12 +85,13 @@ service cloud.firestore {
       }
       function validContractOptions(options) {
         return options is map && options.keys().hasOnly(['pmsCode', 'vatIncluded', 'nonCommissionable',
-          'buffet', 'twin', 'refundUntilPenalty', 'noShow', 'earlyDeparture'])
+          'buffet', 'twin', 'prepaymentPolicy', 'refundUntilPenalty', 'noShow', 'earlyDeparture'])
           && options.get('pmsCode', '') is string && options.get('pmsCode', '').matches('[0-9]{0,20}')
           && options.get('vatIncluded', false) is bool
           && options.get('nonCommissionable', false) is bool
           && options.get('buffet', false) is bool
           && options.get('twin', false) is bool
+          && options.get('prepaymentPolicy', '') in ['', 'always', 'untilPenalty', 'never']
           && options.get('refundUntilPenalty', false) is bool
           && options.get('earlyDeparture', false) is bool
           && options.get('noShow', false) is bool;
