@@ -222,13 +222,17 @@
         return [tariff.roomType, tariff.guests, tariff.board, tariff.priceCents ? tariff.priceCents / 100 : '',
           tariff.code, tariff.roomType ? '' : tariff.label];
       }) : [['estandar', 2, 'HD', '']], canEdit) +
-      (core.hasRebate(a) ? rowEditor('tiers', a.tiers.map(t => [t.nights, t.rate]), canEdit)
-        : '<section class="incentives-editor"><h3>Tramos de rápel</h3><p class="incentives-help">Acuerdo sin rápel.</p></section>') + '</div>' +
+      '<div><label><input id="include-rebate" type="checkbox"' + (core.hasRebate(a) ? ' checked' : '') +
+      '> Incluir rápel por volumen</label><fieldset id="rebate-fields"' + (core.hasRebate(a) ? '' : ' disabled hidden') + '>' +
+      rowEditor('tiers', (core.hasRebate(a) ? a.tiers : core.tiers).map(t => [t.nights, t.rate]), canEdit) + '</fieldset></div></div>' +
       '<div class="incentives-editors">' +
       '<div>' + select('Medio de pago', 'paymentMethod', { '': 'Sin especificar', ...core.paymentMethods }, a.paymentMethod || '') +
         rowEditor('paymentPlan', (a.paymentPlan || []).map(p => [p.percent, p.days]), canEdit) + '</div>' +
       '<div>' + rowEditor('cancellationTiers', (a.cancellationTiers || []).map(t => [t.days, t.percent]), canEdit) +
-      '</div></div>' +
+      '<label class="block">Hora de inicio de cada tramo (hora local del hotel)' +
+      '<input type="time" class="' + field + '" name="penaltyTime" value="' +
+      escape(a.cancellationTiers?.[0]?.startTime || '') + '"></label>' +
+      '<small>Déjala vacía para indicar únicamente los días.</small></div></div>' +
       '<section class="incentives-editor"><h3>Condiciones específicas de este acuerdo</h3>' +
       '<label>Código de agencia PMS<input class="' + field + '" name="pmsCode" inputmode="numeric" pattern="[0-9]{1,20}" maxlength="20" value="' +
       escape(a.contractOptions?.pmsCode) + '" placeholder="Opcional"></label><div class="incentives-condition-grid">' +
@@ -393,7 +397,7 @@
     else if (method || plan.length) terms.push('Payment', 'Payment' + (method ? ' by ' + method : '') +
       (plan.length ? ': ' + plan.join(', ') : '') + '.');
     const cancellation = core.cancellationText(a, 'en');
-    if (cancellation) terms.push('Cancellation', cancellation);
+    if (cancellation) terms.push('Cancellation policy', cancellation);
     if (rebate) terms.push('Settlement', 'After year-end, the accounts team will verify eligible revenue. The rebate will be settled ' +
       (a.method === 'saldo' ? 'as credit towards future bookings.' : 'as a monetary payment.') +
       ' Renewal will be reviewed based on annual results.');
@@ -555,7 +559,8 @@
   }
 
   function documentDraft(a) {
-    const en = core.normalizeName(a.agency) === 'beijing universe flying season';
+    const preferred = localStorage.getItem('agreement-language:' + a.scope + ':' + a.id);
+    const en = preferred ? preferred === 'en' : core.normalizeName(a.agency) === 'beijing universe flying season';
     const name = window.firebase?.auth?.().currentUser?.displayName || member.displayName || '';
     return '<div class="incentives-document"><header><label>Idioma del contrato<select class="' + field +
       '" id="agreement-language"><option value="es">Español</option><option value="en"' + (en ? ' selected' : '') +
@@ -645,7 +650,10 @@
         '<br><small>' + agencyReference(a, en) + '</small></p>' + hotelDetails(a, en, false) + documentTables(a, en);
     }
     editor.oninput = () => drafts.set(editor.lang, editor.value);
-    language.onchange = refresh;
+    language.onchange = () => {
+      refresh();
+      localStorage.setItem('agreement-language:' + a.scope + ':' + a.id, language.value);
+    };
     refresh();
     get('print-agreement').onclick = () => {
       if (room && (!room.reportValidity() || !limit.reportValidity())) return;
@@ -685,7 +693,7 @@
     frame.className = 'incentives-print-frame';
     frame.srcdoc = '<!doctype html><html lang="' + (en ? 'en' : 'es') + '"><head><meta charset="utf-8"><title>' +
       escape(filename) + '</title><style>' +
-      '@page{size:A4;margin:14mm}body{font:10.5pt/1.32 Arial,sans-serif;color:#14243a;margin:0}header{border-bottom:2px solid #214d50;padding-bottom:8pt}h1{font-size:18pt;margin:0 0 4pt}h3{color:#214d50;font-size:11pt;margin:8pt 0 2pt;break-after:avoid}p{margin:0}table{width:100%;border-collapse:collapse;font-size:9.5pt}th,td{text-align:left;padding:5pt;border:1px solid #b9c9d4}th{background:#edf3f6}tr,section,header{break-inside:avoid}.signatures{display:flex;justify-content:space-between;margin-top:6pt}.signatures article{width:46%}.signatures p{border-top:1px solid #576774;padding-top:5pt}.terms p{white-space:pre-wrap}.logos,.marks{display:flex;align-items:center;gap:6pt}.logos{margin-top:5pt;font-size:8.5pt;line-height:1.35;text-align:center}.logos div{flex:1}.logos img{display:block;margin:0 auto 2pt;width:78pt;height:38pt;object-fit:contain}.marks{height:85pt}.marks img{max-width:48%;max-height:80pt}.marks img:only-child{max-width:100%}small{display:block;margin-top:6pt}' +
+      '@page{size:A4;margin:14mm}body{font:10.25pt/1.28 Arial,sans-serif;color:#14243a;margin:0}header{border-bottom:2px solid #214d50;padding-bottom:8pt}h1{font-size:18pt;margin:0 0 4pt}h3{color:#214d50;font-size:11pt;margin:7pt 0 2pt;break-after:avoid}p{margin:0}table{width:100%;border-collapse:collapse;font-size:9.5pt}th,td{text-align:left;padding:5pt;border:1px solid #b9c9d4}th{background:#edf3f6}tr,section,header{break-inside:avoid}.signatures{display:flex;justify-content:space-between;margin-top:6pt}.signatures article{width:46%}.signatures p{border-top:1px solid #576774;padding-top:5pt}.terms p{white-space:pre-wrap}.logos,.marks{display:flex;align-items:center;gap:6pt}.logos{margin-top:5pt;font-size:8.5pt;line-height:1.35;text-align:center}.logos div{flex:1}.logos img{display:block;margin:0 auto 2pt;width:78pt;height:38pt;object-fit:contain}.marks{height:85pt}.marks img{max-width:48%;max-height:80pt}.marks img:only-child{max-width:100%}small{display:block;margin-top:6pt}' +
       'header{display:flex;align-items:center;gap:14pt;border-top:3pt solid #214d50;border-bottom:1pt solid #afc5c6;padding:10pt 0}' +
       '.identity{flex:1;min-width:0;overflow-wrap:anywhere}.period{font-size:9pt;letter-spacing:1pt;color:#21615e;font-weight:bold}' +
       'h1{font-size:17pt;line-height:1.18;margin:5pt 0 8pt}.agency{font-size:12pt;font-weight:bold}.ref{color:#466074;font-size:9pt}' +
@@ -903,7 +911,7 @@
     const tiers = values.getAll('tierNights').map((value, i) => ({
       nights: Number(value), rate: Number(rates[i])
     })).sort((a, b) => a.nights - b.nights);
-    if (!tariffs.length || (!tiers.length && (!current?.id || core.hasRebate(current)))) throw new Error('Añade al menos una tarifa y un tramo.');
+    if (!tariffs.length) throw new Error('Añade al menos una tarifa.');
     const payDays = values.getAll('payDays');
     const paymentPlan = values.getAll('payPercent').map((value, i) => ({ percent: Number(value), days: Number(payDays[i]) }))
       .sort((x, y) => y.days - x.days);
@@ -926,6 +934,10 @@
     if (cancellationTiers.some((t, i) => !Number.isInteger(t.days) || t.days < 0 || !(t.percent >= 0 && t.percent <= 100) ||
         (i && (t.days === cancellationTiers[i - 1].days || t.percent < cancellationTiers[i - 1].percent)))) {
       throw new Error('En cancelación, usa días distintos y una penalización que aumente al acercarse la llegada.');
+    }
+    if (data.penaltyTime) {
+      if (!cancellationTiers.length) throw new Error('Añade un tramo de cancelación para fijar la hora de inicio.');
+      cancellationTiers.forEach(t => { t.startTime = data.penaltyTime; });
     }
     const contractOptions = { pmsCode: (data.pmsCode || '').trim(), prepaymentPolicy: data.prepaymentPolicy || '' };
     for (const key of Object.keys(optionLabels)) contractOptions[key] = values.has(key);
@@ -1013,6 +1025,10 @@
       window.location.assign('Presupuestos.html?' + params);
     };
     const form = get('conditions');
+    if (form) get('include-rebate').onchange = event => {
+      const fields = get('rebate-fields');
+      fields.hidden = fields.disabled = !event.target.checked;
+    };
     if (form) form.onclick = event => {
       const add = event.target.closest('[data-add]');
       const remove = event.target.closest('[data-remove]');
@@ -1062,7 +1078,7 @@
           }),
           tiers: existing.tiers.map(t => ({ nights: t.nights, rate: t.rate })),
           paymentMethod: existing.paymentMethod || '', paymentPlan: existing.paymentPlan || [], cancellationTiers: (existing.cancellationTiers || []).map(t =>
-            ({ days: t.days, percent: t.percent })),
+            ({ days: t.days, percent: t.percent, ...(t.startTime ? { startTime: t.startTime } : {}) })),
           releaseDays: existing.releaseDays ?? 60, roomingDays: existing.roomingDays ?? 7,
           weekendMinimum: existing.weekendMinimum || '', excludeSpecialDates: !!existing.excludeSpecialDates, contractOptions: agreementOptions(existing),
           gratuityUnit: existing.gratuityUnit || '', gratuityEvery: existing.gratuityEvery || 0, gratuityMax: existing.gratuityMax || 0, gratuityRoom: existing.gratuityRoom || ''

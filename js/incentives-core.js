@@ -281,12 +281,28 @@
     const period = en
       ? (threshold ? 'More than ' + days(threshold) + ' before arrival' : 'Before the day of arrival')
       : (threshold ? 'Con más de ' + days(threshold) + ' de antelación' : 'Antes del día de llegada');
-    const lines = ['• ' + period + ': ' + free + '.'];
+    const start = tiers[0].startTime;
+    const timed = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(start) && tiers.every(t => t.startTime === start);
+    const previous = timed && start !== '00:00'
+      ? new Date(Date.parse('2000-01-01T' + start + ':00Z') - 60000).toISOString().slice(11, 16) : '';
+    const until = en ? (previous ? 'through ' + previous : 'before 00:00')
+      : (previous ? 'hasta las ' + previous + ' inclusive' : 'antes de las 00:00');
+    const when = n => n ? days(n) + (en ? ' before arrival' : ' antes de la llegada')
+      : (en ? 'on the day of arrival' : 'el día de llegada');
+    const lines = [];
+    if (timed) {
+      const condition = policy === 'never' ? (en ? ' if no prepayment has been made' : ' si no se ha realizado ningún anticipo') : '';
+      lines.push(en ? '• Free cancellation ' + until + ' (hotel local time) ' + when(threshold) + condition + '.'
+        : '• Cancelación gratuita ' + until + ' (hora local del hotel), ' + when(threshold) + condition + '.');
+    } else lines.push('• ' + period + ': ' + free + '.');
     tiers.forEach((tier, i) => {
       const high = Number(tier.days);
       const low = i + 1 < tiers.length ? Number(tiers[i + 1].days) + 1 : 0;
       let period;
-      if (high === 0) period = en ? 'On the day of arrival' : 'El día de llegada';
+      if (timed) {
+        period = (en ? 'From ' + start + ' (hotel local time) ' : 'Desde las ' + start + ' (hora local del hotel), ') + when(high);
+        if (i + 1 < tiers.length) period += ' ' + until + ' ' + when(Number(tiers[i + 1].days));
+      } else if (high === 0) period = en ? 'On the day of arrival' : 'El día de llegada';
       else if (low === 0) period = en ? days(high) + ' or less before arrival' : 'Con ' + days(high) + ' o menos de antelación';
       else if (low === high) period = en ? days(high) + ' before arrival' : 'Con ' + days(high) + ' de antelación';
       else period = en ? low + ' to ' + days(high) + ' before arrival' : 'Entre ' + low + ' y ' + days(high) + ' antes de la llegada';
