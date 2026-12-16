@@ -4933,6 +4933,7 @@
       );
 
       const authorizingIds = useRef(new Set()); // Para evitar que onSnapshot restaure diffs en proceso de guardado
+      const deepLinkAttemptRef = useRef(null); // V2.5.309: un solo intento de abrir filtros por deep-link
       const deepLinkProcessedRef = useRef(null); // Guarda el ID del deep-link ya procesado para evitar bucles de re-ejecución
       const [highlightSyncCharges, setHighlightSyncCharges] = useState(false);
 const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
@@ -8578,11 +8579,22 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
         const normId = normIdCheck;
 
         // 1. Buscar en la fuente cruda (data) para ver si existe
-        const matchInData = (data || []).find(r => 
-          normalizeId(r.Reserva).toLowerCase() === normId || 
+        const rowMatchesDeepLink = (r) => !!r && (
+          normalizeId(r.Reserva).toLowerCase() === normId ||
           normalizeId(r._docId || "").toLowerCase() === normId ||
-          normalizeId(r.uid || "").toLowerCase() === normId
+          normalizeId(r.uid || "").toLowerCase() === normId ||
+          normalizeId(r["Presupuesto_Origen"] || "").toLowerCase() === normId ||
+          normalizeId(r["sourceQuoteId"] || "").toLowerCase() === normId
         );
+        const finishDeepLink = () => {
+          deepLinkProcessedRef.current = normId;
+          safeStorage.removeItem("nexus_return_reserva");
+          if (rUrl) {
+            const newUrl = window.location.origin + window.location.pathname;
+            window.history.replaceState({}, document.title, newUrl);
+          }
+        };
+        const matchInData = (data || []).find(rowMatchesDeepLink);
 
         if (!matchInData) {
           // Si no existe en absoluto, limpiamos y salimos
@@ -8600,20 +8612,25 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
 
         // 2. Buscar en el listado procesado/filtrado (groupedData)
         const group = (groupedData || []).find((g) =>
-          g.id.toLowerCase() === normId ||
-          g.records.some(r => normalizeId(r.Reserva).toLowerCase() === normId || normalizeId(r._docId || "").toLowerCase() === normId)
+          String(g.id || "").toLowerCase() === normId ||
+          (g.records || []).some(rowMatchesDeepLink)
         );
 
         if (!group) {
           // Si existe en data pero no en groupedData, es que los filtros actuales lo bloquean.
-          // Abrimos filtros y filtramos específicamente por el ID para no colapsar la memoria y esperamos al siguiente render.
-          if (filterStatus !== "all" || filterTime !== "all" || searchTerm !== normId) {
-            setFilterStatus("all");
-            setFilterTime("all");
-            setSearchTerm(normId);
-            setKpiFilter(null);
+          // Abrimos filtros UNA sola vez y esperamos al siguiente render.
+          // V2.5.309: si ya lo intentamos, damos el enlace por procesado para no secuestrar la búsqueda
+          // (antes, al pulsar "Limpiar búsqueda" el efecto volvía a escribirla y congelaba la página).
+          if (deepLinkAttemptRef.current === normId) {
+            finishDeepLink();
+            return;
           }
-          return; 
+          deepLinkAttemptRef.current = normId;
+          setFilterStatus("all");
+          setFilterTime("all");
+          setSearchTerm(normId);
+          setKpiFilter(null);
+          return;
         }
 
         // 3. Si lo encontramos en groupedData, lo abrimos — marcamos como procesado ANTES de mutar estado
@@ -31961,19 +31978,24 @@ const base =
 
  
 const DebouncedSearchInput = ({ value: parentValue, onChange, placeholder, className }) => {
-    const [value, setValue] = React.useState(parentValue);
-    
+    // V2.5.309: solo se avisa al padre cuando el usuario escribe (no al sincronizar desde fuera),
+    // para evitar el "ping-pong" entre el valor local y el del padre que congelaba la página.
+    const [value, setValue] = React.useState(parentValue || "");
+    const typedRef = React.useRef(false);
+
     React.useEffect(() => {
-        setValue(parentValue);
+        typedRef.current = false;
+        setValue(parentValue || "");
     }, [parentValue]);
-    
+
     React.useEffect(() => {
-        if (value === parentValue) return;
+        if (!typedRef.current || value === parentValue) return;
         const handler = setTimeout(() => {
+            typedRef.current = false;
             onChange(value);
         }, 300);
         return () => clearTimeout(handler);
-    }, [value, onChange, parentValue]);
+    }, [value]);
 
     return (
         <input 
@@ -31981,7 +32003,7 @@ const DebouncedSearchInput = ({ value: parentValue, onChange, placeholder, class
             placeholder={placeholder} 
             className={className} 
             value={value} 
-            onChange={(e) => setValue(e.target.value)} 
+            onChange={(e) => { typedRef.current = true; setValue(e.target.value); }} 
         />
     );
 };
