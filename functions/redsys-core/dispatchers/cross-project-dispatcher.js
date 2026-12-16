@@ -114,8 +114,8 @@ async function dispatchPaymentNotification({
       }
     }
 
-    // Fallback: Si no hay red o hay mock local de fallback
-    const targetDb = getMesaChefFirestore({ mockDb: localDb });
+    // Escritura directa en la base de datos de MesaChef (nunca en la local de Grupos)
+    const targetDb = getMesaChefFirestore({ mockDb: (isLocal ? localDb : null) });
     return await applyMesaChefPayment({ db: targetDb, notification: payload, logger });
   }
 
@@ -167,7 +167,7 @@ async function dispatchPaymentNotification({
     }
 
     // Fallback directo a Firestore de Grupos
-    const targetDb = getGruposFirestore({ mockDb: localDb });
+    const targetDb = getGruposFirestore({ mockDb: (isLocal ? localDb : null) });
     return await applyGruposPayment({ db: targetDb, notification: payload, logger });
   }
 
