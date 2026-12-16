@@ -290,47 +290,148 @@
       (canEditFiscal ? '<button type="button" id="fiscal-edit-open" class="' + button + ' mt-3">Modificar datos fiscales</button>' : '');
   }
 
-  function documentTables(a) {
-    const rates = table(['Tipo de habitación', 'Personas', 'Régimen', 'Precio por habitación y noche'],
-      a.tariffs.map(item => {
+  function englishTerms(a) {
+    const rebate = core.hasRebate(a);
+    const terms = ['Term and scope', 'This agreement covers stays booked by ' + a.agency +
+      ' at ' + hotelNames(a, true) + ' from 1 January to 31 December ' + a.year + ' inclusive.' +
+      (a.tariffs.some(t => core.tariffDetails(t).roomType) ? ' Other room types and meal plans are quoted separately.' : '')];
+    if (a.gratuityUnit && Number(a.gratuityEvery) > 0) {
+      const people = a.gratuityUnit === 'personas';
+      terms.push('Complimentary stays', (people ? 'One guest stays free' : 'One room is complimentary') +
+        ' for every ' + a.gratuityEvery + (people ? ' paying guests' : ' paid rooms') + ' per night' +
+        (Number(a.gratuityMax) > 0 ? ', up to a maximum of ' + a.gratuityMax + ' per group' : '') +
+        '. Complimentary stays do not count towards eligible revenue.');
+    }
+    if (rebate) {
+      terms.push('Eligible room nights', 'Only room nights at the agreed rates that have been occupied, invoiced and paid for by ' +
+        a.cutoff.split('-').reverse().join('/') + ' (DD/MM/YYYY) qualify. Cancellations, no-shows, complimentary stays, extras and ancillary services are excluded.' +
+        (a.scope === 'ambos' ? ' Room nights at both hotels are combined to determine the rebate tier.' : ''),
+        'Annual rebate', 'The percentage for the tier reached applies to all eligible revenue ' +
+        (a.base === 'iva' ? 'including' : 'excluding') + ' VAT. No rebate is payable below the first threshold.',
+        'Booking conditions', 'The agency must be up to date with payments. Combining the rebate with other discounts or incentives requires express approval. Bookings are subject to availability. No room allotment is guaranteed.');
+    } else {
+      terms.push('Booking conditions', 'Rates are subject to availability and hotel confirmation. No room allotment is guaranteed. No volume rebate or incentive applies.');
+    }
+    const method = { tarjeta: 'card', transferencia: 'bank transfer' }[a.paymentMethod];
+    const days = n => Number(n) + (Number(n) === 1 ? ' day' : ' days');
+    const plan = (a.paymentPlan || []).filter(t => Number(t.percent) > 0).map(t =>
+      Number(t.percent) + '% ' + (Number(t.days) ? days(t.days) + ' before arrival' : 'on arrival'));
+    if (a.paymentMethod === 'credito') terms.push('Payment', 'Payment is due under the credit terms agreed in writing.');
+    else if (method || plan.length) terms.push('Payment', 'Payment' + (method ? ' by ' + method : '') +
+      (plan.length ? ': ' + plan.join(', ') : '') + '.');
+    const tiers = [...(a.cancellationTiers || [])].sort((x, y) => y.days - x.days);
+    if (tiers.length) terms.push('Cancellation', 'Cancellations must be submitted in writing. No charge applies more than ' +
+      days(tiers[0].days) + ' before arrival. Cancellation charges apply only to cancelled services, including for partial cancellations:\n' +
+      tiers.map((t, i) => (i ? Number(t.days) + ' to ' + days(Number(tiers[i - 1].days) - 1) : days(t.days) + ' or less') +
+        ' before arrival: ' + Number(t.percent) + '%').join('\n'));
+    if (rebate) terms.push('Settlement', 'After year-end, the accounts team will verify eligible revenue. The rebate will be settled ' +
+      (a.method === 'saldo' ? 'as credit towards future bookings.' : 'as a monetary payment.') +
+      ' Renewal will be reviewed based on annual results.');
+    return terms;
+  }
+
+  function hotelNames(a, en) {
+    return core.scopeHotels(a.scope).map(key => scopes[key]).join(en ? ' and ' : ' y ');
+  }
+
+  function documentTables(a, en) {
+    const rooms = en ? { estandar: 'Standard room', cuadruple: 'Quadruple room', suite: 'Suite', suite_superior: 'Superior suite' } : core.roomTypes;
+    const boards = en ? { HA: 'Room only', HD: 'Bed and breakfast', MP: 'Half board', PC: 'Full board' } : core.boards;
+    const euros = new Intl.NumberFormat(en ? 'en-GB' : 'es-ES', { style: 'currency', currency: 'EUR' });
+    const rates = table(en ? ['Room type', 'Guests', 'Meal plan', 'Rate per room per night'] :
+      ['Tipo de habitación', 'Personas', 'Régimen', 'Precio por habitación y noche'], a.tariffs.map(item => {
         const rate = core.tariffDetails(item);
         return rate.roomType
-          ? [escape(core.roomTypes[rate.roomType]), escape(rate.guests), escape(core.boards[rate.board]), core.formatMoney(rate.priceCents)]
+          ? [escape(rooms[rate.roomType]), escape(rate.guests), escape(boards[rate.board]), euros.format(rate.priceCents / 100)]
           : [escape(rate.label || rate.code), '—', '—', '—'];
       }));
-    const brackets = table(['Desde (habitaciones-noche)', 'Rápel anual'], a.tiers.map(tier =>
-      [escape(tier.nights), escape(tier.rate) + ' %']));
-    return '<h3>Tarifas acordadas</h3>' + rates + (a.tiers.length ? '<h3>Tramos de producción</h3>' + brackets : '<p>Acuerdo sin rápel por volumen.</p>');
+    const brackets = table(en ? ['Minimum room nights', 'Annual rebate'] : ['Desde (habitaciones-noche)', 'Rápel anual'],
+      a.tiers.map(tier => [escape(tier.nights), escape(tier.rate) + ' %']));
+    return (a.tariffs.length ? '<h3>' + (en ? 'Agreed rates' : 'Tarifas acordadas') + '</h3>' + rates : '') +
+      (a.tiers.length ? '<h3>' + (en ? 'Rebate tiers' : 'Tramos de producción') + '</h3>' + brackets : '');
+  }
+
+  function contractTitle(a, en) {
+    return core.hasRebate(a) ? (en ? 'Volume rebate agreement' : 'Acuerdo comercial de incentivos por volumen')
+      : (en ? 'Hotel rate agreement' : 'Acuerdo comercial de tarifas');
   }
 
   function documentDraft(a) {
-    const terms = core.agreementText(a);
-    const blocks = terms.filter((_, index) => index % 2 === 0)
-      .map((heading, i) => heading + '\n' + terms[2 * i + 1]).join('\n\n');
-    return '<div class="incentives-document"><header><div><h3>' + (core.hasRebate(a) ? 'Acuerdo comercial de incentivos ' : 'Acuerdo comercial de tarifas ') + escape(a.year) +
-      '</h3><p>' + escape(a.agency) + ' · ' + escape(scopes[a.scope]) + '</p></div>' +
-      '<button class="' + button + ' incentives-primary" id="print-agreement" type="button">Imprimir / Guardar PDF</button></header>' +
-      documentTables(a) + '<label class="incentives-document-text">Texto del acuerdo' +
-      '<textarea id="agreement-text" class="' + field + '" rows="16">' + escape(blocks) + '</textarea></label></div>';
+    const en = core.normalizeName(a.agency) === 'beijing universe flying season';
+    const name = window.firebase?.auth?.().currentUser?.displayName || member.displayName || '';
+    return '<div class="incentives-document"><header><label>Idioma del contrato<select class="' + field +
+      '" id="agreement-language"><option value="es">Español</option><option value="en"' + (en ? ' selected' : '') +
+      '>English</option></select></label><button class="' + button + ' incentives-primary" id="print-agreement" type="button">Imprimir / Guardar PDF</button></header>' +
+      '<div id="contract-summary"></div><label class="incentives-document-text">Texto del acuerdo' +
+      '<textarea id="agreement-text" class="' + field + '" rows="16"></textarea></label>' +
+      '<label>Comercial<input class="' + field + '" id="sales-name" value="' + escape(name) + '"></label>' +
+      '<header>' + ['Firma', 'Sello'].map((label, i) => '<label>' + label +
+        ' (PNG o JPG)<input type="file" id="mark-' + i + '" accept="image/png,image/jpeg"></label>').join('') +
+      '</header><small>Las imágenes son opcionales y solo se usan para este PDF. Sin ellas queda espacio para firmar a mano. Revisa los textos libres antes de imprimir.</small></div>';
   }
 
-  function printAgreement(a, text) {
+  function bindDocument(a) {
+    const language = get('agreement-language');
+    const editor = get('agreement-text');
+    const drafts = new Map();
+    function refresh() {
+      const en = language.value === 'en';
+      const terms = en ? englishTerms(a) : core.agreementText(a);
+      if (!en && terms.includes('Tarifas acordadas')) {
+        terms.splice(terms.indexOf('Tarifas acordadas'), 2);
+        terms[1] += ' Otros tipos de habitación o regímenes se cotizarán aparte.';
+      }
+      editor.lang = language.value;
+      editor.value = drafts.get(editor.lang) ?? terms.filter((_, i) => i % 2 === 0)
+        .map((heading, i) => heading + '\n' + terms[2 * i + 1]).join('\n\n');
+      get('contract-summary').innerHTML = '<h3>' + contractTitle(a, en) + ' ' + escape(a.year) +
+        '</h3><p>' + escape(a.agency + ' · ' + hotelNames(a, en)) + '</p>' + documentTables(a, en);
+    }
+    editor.oninput = () => drafts.set(editor.lang, editor.value);
+    language.onchange = refresh;
+    refresh();
+    get('print-agreement').onclick = () => printAgreement(a, editor.value, language.value === 'en');
+  }
+
+  function printAgreement(a, text, en) {
     const frame = document.createElement('iframe');
-    frame.title = 'Documento del acuerdo comercial';
+    const filename = [a.agency, ...core.scopeHotels(a.scope).map(key => scopes[key]), en ? 'Agreement' : 'Acuerdo', a.year]
+      .join(' - ').replace(/[\\/:*?"<>|\x00-\x1f]/g, '-');
+    const signer = get('sales-name').value.trim();
+    const marks = [0, 1].map(i => get('mark-' + i).files[0]).filter(Boolean).map(file => URL.createObjectURL(file));
+    const logos = core.scopeHotels(a.scope).map(key => '<img alt="' + escape(scopes[key]) +
+      '" src="Logos/' + escape(encodeURIComponent(scopes[key])) + '.jpg">').join('');
+    frame.title = filename;
     frame.className = 'incentives-print-frame';
-    frame.srcdoc = '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Acuerdo comercial ' +
-      escape(a.agency) + ' ' + escape(a.year) + '</title><style>' +
-      '@page{size:A4;margin:16mm}body{font:10.5pt/1.45 Arial,sans-serif;color:#14243a;margin:0}header{border-bottom:2px solid #214d50;padding-bottom:9pt;margin-bottom:12pt}h1{font-size:21pt;margin:0}h2{font-size:12pt;margin:0 0 4pt}h3{font-size:11pt;margin:12pt 0 5pt;break-after:avoid}p{margin:0 0 8pt}table{width:100%;border-collapse:collapse;font-size:9.5pt}th,td{text-align:left;padding:5pt 6pt;border:1px solid #b9c9d4}th{background:#edf3f6}tr,section{break-inside:avoid}thead{display:table-header-group}.signatures{display:flex;justify-content:space-between;gap:24pt;margin-top:25pt}.signatures p{width:45%;border-top:1px solid #576774;padding-top:5pt}.status{font-size:9pt;letter-spacing:.08em;text-transform:uppercase;font-weight:bold}.terms p{white-space:pre-wrap}' +
-      '</style></head><body><header><p class="status">' + (a.status === 'draft' ? 'Borrador comercial · ' : '') +
-      escape(a.year) + '</p><h1>' + (core.hasRebate(a) ? 'Acuerdo comercial de incentivos por volumen' : 'Acuerdo comercial de tarifas') + '</h1><p>' + escape(a.agency) + ' · ' +
-      escape(core.scopeHotels(a.scope).map(key => scopes[key]).join(' y ')) + '</p></header>' + documentTables(a) +
+    frame.srcdoc = '<!doctype html><html lang="' + (en ? 'en' : 'es') + '"><head><meta charset="utf-8"><title>' +
+      escape(filename) + '</title><style>' +
+      '@page{size:A4;margin:14mm}body{font:10.5pt/1.45 Arial,sans-serif;color:#14243a;margin:0}header{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #214d50;padding-bottom:8pt}h1{font-size:18pt;margin:0 0 4pt}h3{color:#214d50;font-size:11pt;margin:12pt 0 4pt;break-after:avoid}p{margin:0}table{width:100%;border-collapse:collapse;font-size:9.5pt}th,td{text-align:left;padding:5pt;border:1px solid #b9c9d4}th{background:#edf3f6}tr,section,header{break-inside:avoid}.signatures{display:flex;justify-content:space-between;margin-top:12pt}.signatures article{width:46%}.signatures p{border-top:1px solid #576774;padding-top:5pt}.terms p{white-space:pre-wrap}.logos,.marks{display:flex;align-items:center;gap:6pt}.logos img{width:78pt;height:52pt;object-fit:contain}.marks{height:68pt}.marks img{max-width:48%;max-height:52pt}small{display:block;margin-top:6pt}' +
+      '</style></head><body><header><div>' + (a.status === 'draft' ? (en ? 'DRAFT · ' : 'BORRADOR · ') : '') +
+      escape(a.year) + '<h1>' + contractTitle(a, en) + '</h1><p>' + escape(a.agency + ' · ' + hotelNames(a, en)) +
+      '</p></div><div class="logos">' + logos + '</div></header>' + documentTables(a, en) +
       '<div class="terms">' + text.split(/\n\s*\n/).map(block => {
         const [heading, ...lines] = block.trim().split('\n');
         return '<section><h3>' + escape(heading) + '</h3><p>' + escape(lines.join('\n')) + '</p></section>';
-      }).join('') + '</div><section class="signatures"><p>Por el establecimiento</p><p>Por la agencia</p></section></body></html>';
+      }).join('') + '</div><section class="signatures"><article><div class="marks">' +
+      marks.map(url => '<img src="' + escape(url) + '">').join('') + '</div><p>' +
+      (en ? 'Hotel representative' : 'Por el establecimiento') + (signer ? ' · ' + escape(signer) : '') +
+      '</p><small>' + (en ? 'Date' : 'Fecha') + ' __________________</small></article><article><div class="marks"></div><p>' +
+      (en ? 'Agency representative' : 'Por la agencia') + '</p><small>' + (en ? 'Name and date' : 'Nombre y fecha') +
+      ' __________________</small></article></section></body></html>';
     frame.onload = () => {
       const printWindow = frame.contentWindow;
-      printWindow.addEventListener('afterprint', () => frame.remove(), { once: true });
+      const previous = document.title;
+      function cleanup() {
+        document.title = previous;
+        marks.forEach(url => URL.revokeObjectURL(url));
+        frame.remove();
+      }
+      if ([...printWindow.document.images].some(img => !img.naturalWidth)) {
+        cleanup();
+        return notice('No se pudo cargar un logo, la firma o el sello. Revisa las imágenes.');
+      }
+      document.title = filename;
+      printWindow.addEventListener('afterprint', cleanup, { once: true });
       printWindow.focus();
       printWindow.print();
     };
@@ -553,7 +654,7 @@
   }
 
   function bindActions(a) {
-    if (get('print-agreement')) get('print-agreement').onclick = () => printAgreement(a, get('agreement-text').value);
+    if (get('print-agreement')) bindDocument(a);
     const registration = get('fiscal-registration');
     if (registration) registration.onsubmit = event => {
       event.preventDefault();
