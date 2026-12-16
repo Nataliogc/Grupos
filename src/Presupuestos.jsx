@@ -1534,14 +1534,22 @@
     };
     const operationalTermsFor = group => groupHasMeals(group) ? OPERATIONAL_TERMS : OPERATIONAL_TERMS.filter(([key]) => !MEAL_TERM_KEYS.includes(key));
 
-    const defaultOperationalTerms = () => Object.fromEntries(
-      OPERATIONAL_TERMS.map(([key, , days]) => [key, days])
-    );
+    const defaultOperationalTerms = agreement => {
+      const terms = Object.fromEntries(OPERATIONAL_TERMS.map(([key, , days]) => [key, days]));
+      if (agreement?.status === 'active') {
+        terms.release = agreement.releaseDays ?? terms.release;
+        terms.rooming = agreement.roomingDays ?? terms.rooming;
+        // Un pago único no es un depósito previo a la confirmación del cupo.
+        if (agreement.releaseDays != null) terms.agreedRelease = true;
+        terms.deposit = agreement.paymentMethod === 'credito' ? 0 : agreement.paymentPlan?.[0]?.days ?? terms.deposit;
+      }
+      return terms;
+    };
 
     // Coherencia: el release (confirmación del cupo definitivo) nunca puede ser posterior al depósito.
     const coherentTerms = terms => terms ? {
       ...terms,
-      release: Math.max(Number(terms.release) || 0, Number(terms.deposit) || 0)
+      release: terms.agreedRelease ? terms.release : Math.max(Number(terms.release) || 0, Number(terms.deposit) || 0)
     } : terms;
 
     // Depósito inicial y Pago restante salen de 4.1 Condiciones de pago (primer y último plazo):
@@ -1557,8 +1565,8 @@
     };
     const PLAN_LINKED_TERMS = ['deposit', 'balance'];
 
-    const operationalTermsForForm = groupData => coherentTerms(groupData.operationalTerms ||
-      (!groupData.uid ? defaultOperationalTerms() : null));
+    const operationalTermsForForm = (groupData, agreement) => coherentTerms(groupData.operationalTerms ||
+      (!groupData.uid ? defaultOperationalTerms(agreement) : null));
 
     const buildPaymentPlan = (percent, total, groupData) => {
       const advance = Math.max(0, Math.min(100, Number(percent) || 0));
@@ -1583,10 +1591,26 @@
         : row);
     };
 
-    const paymentPlanForForm = (groupData, total) => {
+    const paymentPlanForForm = (groupData, total, agreement) => {
       if (groupData.Es_Credito) return resolvePaymentDates(groupData.PaymentPlan_JSON, groupData);
-      if (!groupData.uid && !groupData.PaymentPlan_JSON) return buildPaymentPlan(30, total, groupData);
+      if (!groupData.uid && !groupData.PaymentPlan_JSON) {
+        if (agreement?.paymentMethod === 'credito') return [];
+        if (agreement?.paymentPlan?.length) return buildAgreementPaymentPlan({ total, data: groupData }, agreement.paymentPlan);
+        return buildPaymentPlan(30, total, groupData);
+      }
       return resolvePaymentDates(groupData.PaymentPlan_JSON, groupData);
+    };
+
+    const newStaySegment = (segments = []) => {
+      const previous = segments[segments.length - 1];
+      return {
+        id: String.fromCharCode(65 + segments.length), contractKey: crypto.randomUUID(),
+        travelerGroupId: 'G' + (segments.length + 1),
+        pax: previous?.pax ?? 1, rooms: previous?.rooms ?? 1,
+        roomType: previous?.roomType || 'DOBLE DE USO INDIVIDUAL',
+        ...(previous?.roomAllocations?.length ? { roomAllocations: previous.roomAllocations.map(room => ({ ...room })) } : {}),
+        in: '', out: '', notes: ''
+      };
     };
 
     const getContractStays = group => (group.isMultiSegment ? group.segments || [] : [])
@@ -1617,7 +1641,8 @@
     const getPaymentScopes = group => {
       const stays = getContractStays(group);
       if (getSeriesPaymentMode(group) !== "independent" || !stays.length) {
-        return [{ key: "", data: group, total: calculateTotal(group) }];
+        const first = group.isMultiSegment && (group.segments || []).map(segment => toInputDate(segment.in)).filter(Boolean).sort()[0];
+        return [{ key: "", data: first ? { ...group, Entrada: first } : group, total: calculateTotal(group) }];
       }
 
       const counts = stays.map(stay => buildDailyCountsFromSegments([
@@ -1658,7 +1683,7 @@
         used += amountCents;
         return {
           id: scope.key ? `${scope.key}:${id}:${i}` : id + i, ...(scope.key ? { stayId: scope.key } : {}),
-          label: i === 0 ? "Anticipo / depósito para confirmar la reserva" : last ? "Resto pendiente" : `Plazo ${i + 1}`,
+          label: agreementPlan.length === 1 ? "Pago único según acuerdo" : i === 0 ? "Anticipo / depósito para confirmar la reserva" : last ? "Resto pendiente" : `Plazo ${i + 1}`,
           percent: Number(term.percent), amount: (amountCents / 100).toFixed(2),
           date: getPaymentLimitDate(scope.data, Number(term.days)), status: "Pendiente",
           releaseDays: Number(term.days), observations: "Según acuerdo comercial", manual: false, dateMode: "automatic"
@@ -1666,11 +1691,13 @@
       });
     };
 
-    const paymentPlanForScope = (group, scope) => {
-      if (!scope.key) return paymentPlanForForm(group, scope.total);
+    const paymentPlanForScope = (group, scope, agreement) => {
+      if (!scope.key) return paymentPlanForForm(scope.data, scope.total, agreement);
       const saved = resolvePaymentDates(group.PaymentPlan_JSON, scope.data);
       const rows = saved.filter(row => row.stayId === scope.key);
       if (group.Es_Credito || rows.length || group.emptySeriesPaymentScopes?.includes(scope.key)) return rows;
+      if (!group.uid && agreement?.paymentMethod === 'credito') return [];
+      if (!group.uid && agreement?.paymentPlan?.length) return buildAgreementPaymentPlan(scope, agreement.paymentPlan);
       return buildScopedPaymentPlan(scope);
     };
 
@@ -1886,6 +1913,15 @@
         (applicableIncentives.length === 1 ? applicableIncentives[0] :
           incentiveLookup.records.length === 1 ? incentiveLookup.records[0] : null);
       const agreementNights = quoteAgreement ? quoteNights.filter(date => Number(date.slice(0, 4)) === quoteAgreement.year) : [];
+
+      const linkedAgreement = !formData.uid && quoteAgreement?.status === 'active' &&
+        quoteAgreement.id === incentiveId && quoteAgreement.scope === incentiveScope &&
+        window.NexusIncentives.normalizeName(quoteAgreement.agency) === window.NexusIncentives.normalizeName(incentiveAgency)
+        ? quoteAgreement : null;
+      useEffect(() => {
+        if (!linkedAgreement || linkedAgreement.paymentMethod !== 'credito') return;
+        setFormData(prev => prev.uid || prev.PaymentPlan_JSON || prev.Es_Credito ? prev : { ...prev, Es_Credito: true });
+      }, [linkedAgreement]);
 
       // Si la agencia tiene contrato, se rellenan los datos de contacto vacíos con los de su ficha de empresa.
       // Una sola lectura (máx. 2 documentos) por agencia y solo cuando hay contrato, para ahorrar Firebase.
@@ -2377,7 +2413,7 @@
               const hotel = { guadiana: 'Sercotel Guadiana', cumbria: 'Cumbria Spa&Hotel' }[hotelKey];
               if (agency && hotel && window.getNexusAuthorizedHotels?.().includes(hotelKey)) {
                 setFormData({ ...DEFAULT_FORM_DATA, "Empresa/Agencia": agency,
-                  Hotel_Asignado: hotel, isMultiSegment: true, segments: [],
+                  Hotel_Asignado: hotel, isMultiSegment: true, segments: [newStaySegment()],
                   incentiveAgreementId: urlParams.get('acuerdo') || '',
                   incentiveAgreementScope: urlParams.get('ambito') || '' });
                 setCurrentView('create');
@@ -3089,6 +3125,10 @@
 
       const handleSave = async (e) => {
         e.preventDefault();
+        if (!formData.uid && incentiveId && (!quoteAgreement || quoteAgreement.id !== incentiveId || quoteAgreement.scope !== incentiveScope)) {
+          alert('No se ha podido cargar el acuerdo vinculado. Comprueba la agencia y el hotel antes de guardar.');
+          return;
+        }
         if (!formData.isMultiSegment && !calcStayDays(formData.Entrada, formData.Salida)) {
           alert('Revisa las fechas: la salida debe ser posterior a la entrada (máximo 366 noches).');
           return;
@@ -3125,9 +3165,10 @@
         const normalizedFormData = normalizeGroupData(formData);
         // Forma de pago y cancelación del acuerdo de incentivos pasan al presupuesto
         if (quoteAgreement && quoteAgreement.status === 'active' &&
-            (quoteAgreement.paymentMethod || quoteAgreement.paymentPlan?.length || quoteAgreement.cancellationTiers?.length || quoteAgreement.gratuityUnit)) {
+            (quoteAgreement.paymentMethod || quoteAgreement.paymentPlan?.length || quoteAgreement.cancellationTiers?.length || quoteAgreement.gratuityUnit || quoteAgreement.releaseDays != null)) {
           normalizedFormData.agreementTerms = {
             agreementId: quoteAgreement.id, agency: quoteAgreement.agency, year: quoteAgreement.year,
+            releaseDays: quoteAgreement.releaseDays ?? 60, roomingDays: quoteAgreement.roomingDays ?? 7,
             paymentMethod: quoteAgreement.paymentMethod || '', paymentPlan: quoteAgreement.paymentPlan || [],
             cancellationTiers: quoteAgreement.cancellationTiers || [],
             gratuityUnit: quoteAgreement.gratuityUnit || '', gratuityEvery: quoteAgreement.gratuityEvery || 0, gratuityMax: quoteAgreement.gratuityMax || 0,
@@ -3146,13 +3187,13 @@
         }
         const finalTotal = cents(paymentScopes.reduce((sum, scope) => sum + scope.total, 0));
         const jointScope = paymentScopes.find(scope => !scope.key);
-        const operationalTerms = coherentTerms(linkTermsToPlan(operationalTermsForForm(normalizedFormData),
-          jointScope && !normalizedFormData.Es_Credito ? paymentPlanForScope(normalizedFormData, jointScope) : []));
+        const operationalTerms = coherentTerms(linkTermsToPlan(operationalTermsForForm(normalizedFormData, linkedAgreement),
+          jointScope && !normalizedFormData.Es_Credito ? paymentPlanForScope(normalizedFormData, jointScope, linkedAgreement) : []));
         if (operationalTerms) normalizedFormData.operationalTerms = operationalTerms;
         paymentScopes.filter(scope => scope.key).forEach(scope => {
-          const stayTerms = normalizedFormData.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms();
+          const stayTerms = normalizedFormData.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms(linkedAgreement);
           normalizedFormData.seriesOperationalTerms = { ...(normalizedFormData.seriesOperationalTerms || {}),
-            [scope.key]: coherentTerms(linkTermsToPlan(stayTerms, normalizedFormData.Es_Credito ? [] : paymentPlanForScope(normalizedFormData, scope))) };
+            [scope.key]: coherentTerms(linkTermsToPlan(stayTerms, normalizedFormData.Es_Credito ? [] : paymentPlanForScope(normalizedFormData, scope, linkedAgreement))) };
         });
         const originalPlan = oldRec?.PaymentPlan_JSON;
         if (getSeriesPaymentMode(normalizedFormData) === "independent" && paymentScopes[0].key) {
@@ -3160,14 +3201,14 @@
           normalizedFormData.seriesContractTotals = Object.fromEntries(paymentScopes.map(scope => [scope.key, scope.total]));
           if (!hasRecordedSeriesPayments(normalizedFormData)) {
             normalizedFormData.PaymentPlan_JSON = JSON.stringify(paymentScopes.flatMap(scope =>
-              normalizePaymentPlan(paymentPlanForScope(normalizedFormData, scope), scope.total, scope.data)
+              normalizePaymentPlan(paymentPlanForScope(normalizedFormData, scope, linkedAgreement), scope.total, scope.data)
             ));
           }
           normalizedFormData.seriesOperationalTerms = Object.fromEntries(paymentScopes.map(scope => [
-            scope.key, coherentTerms(normalizedFormData.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms())
+            scope.key, coherentTerms(normalizedFormData.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms(linkedAgreement))
           ]));
         } else {
-          const plan = paymentPlanForForm(normalizedFormData, finalTotal);
+          const plan = paymentPlanForForm(normalizedFormData, finalTotal, linkedAgreement);
           const unchangedLegacyPlan = oldRec && originalPlan === normalizedFormData.PaymentPlan_JSON &&
             plan.every(row => !row.dateMode);
           if (!unchangedLegacyPlan) {
@@ -4893,22 +4934,7 @@ ${emailContent}`;
                       <button
                         type="button"
                         onClick={() => {
-                          const nextLetter = String.fromCharCode(65 + (formData.segments?.length || 0));
-                          const nextIdx = (formData.segments?.length || 0) + 1;
-                          // Copia la distribución de habitaciones del segmento anterior
-                          const prevSeg = (formData.segments || [])[(formData.segments || []).length - 1];
-                          const newSeg = {
-                            id: nextLetter,
-                            contractKey: crypto.randomUUID(),
-                            travelerGroupId: `G${nextIdx}`,
-                            pax: prevSeg?.pax ?? 1,
-                            rooms: prevSeg?.rooms ?? 1,
-                            roomType: prevSeg?.roomType || 'DOBLE DE USO INDIVIDUAL',
-                            ...(prevSeg?.roomAllocations?.length ? { roomAllocations: prevSeg.roomAllocations.map(room => ({ ...room })) } : {}),
-                            in: '',
-                            out: '',
-                            notes: ''
-                          };
+                          const newSeg = newStaySegment(formData.segments);
                           setFormData({
                             ...formData,
                             segments: [...(formData.segments || []), newSeg]
@@ -5405,7 +5431,7 @@ ${emailContent}`;
 
                   {(quoteAgreement || incentiveLookup.records.length > 1 || incentiveLookup.error) && (
                     <section className="rounded-2xl border border-indigo-100 bg-indigo-50/60 px-4 py-3 text-sm text-slate-700">
-                      <h3 className="font-extrabold text-slate-900">Acuerdo de incentivos</h3>
+                      <h3 className="font-extrabold text-slate-900">Acuerdo comercial</h3>
                       {quoteAgreement ? <>
                         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                           <strong>{quoteAgreement.agency} · {quoteAgreement.year}</strong>
@@ -5434,12 +5460,13 @@ ${emailContent}`;
                               return <li key={segment.contractKey || i} className="rounded-lg bg-white px-2 py-1">{segment.travelerGroupId || 'Estancia ' + (i + 1)} · {text}</li>;
                             })}
                           </ul>}
+                        {linkedAgreement && <p className="mt-2 text-xs"><strong>Plazos antes de la entrada:</strong> release de habitaciones {linkedAgreement.releaseDays ?? 60} días · rooming list definitiva {linkedAgreement.roomingDays ?? 7} días.</p>}
                         {window.NexusIncentives && (window.NexusIncentives.paymentText(quoteAgreement) || window.NexusIncentives.cancellationText(quoteAgreement) || window.NexusIncentives.gratuityText(quoteAgreement)) && (
                           <div className="mt-2 grid gap-1 text-xs">
                             {window.NexusIncentives.paymentText(quoteAgreement) && <p><strong>Forma de pago:</strong> {window.NexusIncentives.paymentText(quoteAgreement)}</p>}
-                            {window.NexusIncentives.cancellationText(quoteAgreement) && <p><strong>Cancelación:</strong> {window.NexusIncentives.cancellationText(quoteAgreement)}</p>}
+                            {window.NexusIncentives.cancellationText(quoteAgreement) && <p className="whitespace-pre-line"><strong>Cancelación:</strong><br /> {window.NexusIncentives.cancellationText(quoteAgreement)}</p>}
                             {window.NexusIncentives.gratuityText(quoteAgreement) && <p><strong>Gratuidades:</strong> {window.NexusIncentives.gratuityText(quoteAgreement)}</p>}
-                            <p className="text-slate-500">Se incluyen en las cláusulas del presupuesto al guardar. Los plazos se cargan con el botón «Forma de pago del acuerdo» en Condiciones de pago.</p>
+                            <p className="text-slate-500">Se incluyen en las cláusulas del presupuesto al guardar. {linkedAgreement ? "Se aplican automáticamente los plazos del acuerdo a las nuevas estancias." : "Puedes aplicar los plazos con el botón «Forma de pago del acuerdo»."}</p>
                           </div>
                         )}
                         {quoteAgreement.status === 'draft' ? <p className="mt-2 text-xs text-amber-800">El acuerdo debe aprobarse antes de aplicar sus tarifas.</p> :
@@ -6693,7 +6720,7 @@ ${emailContent}`;
                         if (saved.length && !window.confirm("Se sustituirá el plan de pagos actual al guardar. ¿Continuar?")) return;
                         setFormData({ ...formData, seriesPaymentMode: mode,
                           PaymentPlan_JSON: mode === "joint" && !formData.Es_Credito
-                            ? JSON.stringify(buildPaymentPlan(30, calculateTotal(formData), formData))
+                            ? JSON.stringify(paymentPlanForForm({ ...formData, uid: null, PaymentPlan_JSON: null }, calculateTotal(formData), linkedAgreement))
                             : "[]", emptySeriesPaymentScopes: [] });
                       }}>
                       <option value="joint">Conjunta</option>
@@ -6703,7 +6730,7 @@ ${emailContent}`;
                 )}
                 {paymentScopes.map(scope => {
                   const { total, data } = scope;
-                  const savedPlan = paymentPlanForScope(formData, scope);
+                  const savedPlan = paymentPlanForScope(formData, scope, linkedAgreement);
                   const lockedPlan = Boolean(scope.key && hasRecordedSeriesPayments(formData));
                   const plan = lockedPlan ? savedPlan : normalizePaymentPlan(savedPlan, total, data);
                   const updatePlan = (nextPlan) => {
@@ -6907,11 +6934,11 @@ ${emailContent}`;
                         </div>
                       )}
                       {(() => {
-                        const baseTerms = scope.key ? formData.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms() : operationalTermsForForm(formData);
+                        const baseTerms = scope.key ? formData.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms(linkedAgreement) : operationalTermsForForm(formData, linkedAgreement);
                         const planLinked = !formData.Es_Credito && plan.length > 0;
                         const terms = coherentTerms(linkTermsToPlan(baseTerms, formData.Es_Credito ? [] : plan));
                         const setTerm = (key, value) => setFormData(prev => {
-                          const current = scope.key ? prev.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms() : operationalTermsForForm(prev) || defaultOperationalTerms();
+                          const current = scope.key ? prev.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms(linkedAgreement) : operationalTermsForForm(prev, linkedAgreement) || defaultOperationalTerms();
                           const days = Math.max(0, Math.trunc(Number(value) || 0));
                           const next = { ...current, [key]: days, ...(key === 'menus' ? { allergies: days } : {}) };
                           return scope.key ? { ...prev, seriesOperationalTerms: { ...prev.seriesOperationalTerms, [scope.key]: next } } : { ...prev, operationalTerms: next };
@@ -7633,21 +7660,30 @@ ${emailContent}`;
           if (!terms || (!terms.payment && !terms.cancellation && !terms.gratuity) || !Array.isArray(clauses)) return clauses;
           const source = 'según el acuerdo comercial ' + (terms.year || '') + ' con ' + (terms.agency || 'la agencia');
           let paymentDone = false, cancellationDone = false;
+          const fullStayCharges = stored.cancellationTiers?.some(t => t.fullStayCharges === true);
           const result = clauses.map(clause => {
             const title = String(clause.title || '');
+            if (fullStayCharges && /^Reducción de habitaciones, no shows y salidas anticipadas$/i.test(title)) {
+              return { ...clause, title: 'Reducción de habitaciones',
+                body: 'Las reducciones se solicitarán por escrito. Se aplicarán las condiciones de cancelación parcial del acuerdo a las habitaciones canceladas.' };
+            }
+            if (fullStayCharges && title === 'Confirmación definitiva') {
+              return { ...clause, body: clause.body.replace('Las condiciones de cancelación, no show y modificaciones se detallarán en la confirmación definitiva.',
+                'La reserva mantendrá las condiciones de cancelación, no presentación y salida anticipada del acuerdo comercial.') };
+            }
             if (terms.payment && /pago/i.test(title) && !paymentDone) {
               paymentDone = true;
               return { ...clause, title: 'Forma de pago', body: 'Según el acuerdo comercial ' + (terms.year || '') + ' con ' + (terms.agency || 'la agencia') + '. ' + terms.payment + ' Los importes y fechas límite son los indicados en el apartado Condiciones de pago.' };
             }
             if (terms.cancellation && /cancelaci/i.test(title) && !cancellationDone) {
               cancellationDone = true;
-              return { ...clause, title: 'Condiciones de cancelación', body: 'Según el acuerdo comercial ' + (terms.year || '') + ' con ' + (terms.agency || 'la agencia') + '. ' + terms.cancellation };
+              return { ...clause, title: 'Condiciones de cancelación', body: 'Según el acuerdo comercial ' + (terms.year || '') + ' con ' + (terms.agency || 'la agencia') + '.\n' + terms.cancellation };
             }
             return clause;
           });
           if (terms.gratuity) result.push({ title: 'Gratuidades', body: 'Según el acuerdo comercial ' + (terms.year || '') + ' con ' + (terms.agency || 'la agencia') + '. ' + terms.gratuity });
           if (terms.payment && !paymentDone) result.push({ title: 'Forma de pago', body: 'Según el ' + source.replace(/^según el /, '') + '. ' + terms.payment });
-          if (terms.cancellation && !cancellationDone) result.push({ title: 'Condiciones de cancelación', body: 'Según el ' + source.replace(/^según el /, '') + '. ' + terms.cancellation });
+          if (terms.cancellation && !cancellationDone) result.push({ title: 'Condiciones de cancelación', body: 'Según el ' + source.replace(/^según el /, '') + '.\n' + terms.cancellation });
           return result;
         };
         const effectiveClauses = applyAgreementTerms(getEffectiveClauses());

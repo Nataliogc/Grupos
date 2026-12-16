@@ -74,6 +74,15 @@ test('one saved OLY series generates four scoped deadlines and keeps joint mode 
     quote.seriesPaymentMode = 'independent';
     const scopes = getPaymentScopes(quote);
     assert.deepEqual(Array.from(scopes, scope => scope.total), [1639.60, 1830.00]);
+    const newSeries = { ...quote, uid: undefined };
+    const agreement = { status: 'active', paymentMethod: 'tarjeta', paymentPlan: [{ percent: 100, days: 7 }] };
+    const agreed = getPaymentScopes(newSeries).flatMap(scope => paymentPlanForScope(newSeries, scope, agreement));
+    assert.deepEqual(Array.from(agreed, row => [row.stayId, row.percent, row.date, row.amount]), [
+      ['A', 100, '2027-09-12', '1639.60'], ['B', 100, '2027-09-17', '1830.00']
+    ]);
+    const joint = { ...newSeries, Entrada: '', seriesPaymentMode: 'joint' };
+    const jointPlan = paymentPlanForScope(joint, getPaymentScopes(joint)[0], agreement);
+    assert.deepEqual(Array.from(jointPlan, row => [row.percent, row.date]), [[100, '2027-09-12']]);
     const plan = Array.from(scopes.flatMap(scope => buildScopedPaymentPlan(scope)));
     assert.equal(new Set(plan.map(row => row.id)).size, 4);
     quote.PaymentPlan_JSON = JSON.stringify(plan);
@@ -102,7 +111,10 @@ test("confirming OLY creates one PMS reservation for each stay and transfers its
         }
     };
     const parentId = "PRES-529322";
+    const agreementTerms = { cancellationTiers: [{ days: 7, percent: 100, fullStayCharges: true }],
+      gratuityRoom: 'individual', gratuityEvery: 20, gratuityUnit: 'personas', gratuityMax: 0 };
     groups[parentId] = {
+      agreementTerms,
       Reserva: parentId, "Importe(*)": "3469.60", isMultiSegment: true,
       seriesPaymentMode: "independent",
       seriesContractTotals: { first: 1639.60, second: 1830.00 },
@@ -128,10 +140,32 @@ test("confirming OLY creates one PMS reservation for each stay and transfers its
     const result = await confirmBudget({ budgetId: parentId, requestedStatus: "CONFIRMADO", db });
     const first = groups["PMS-OLY-1"];
     const second = groups["PMS-OLY-2"];
+    assert.deepEqual(first.agreementTerms, agreementTerms);
+    assert.deepEqual(second.agreementTerms, agreementTerms);
     assert.equal(result.childIds.join(","), "PMS-OLY-1,PMS-OLY-2");
     assert.equal(JSON.parse(first.PaymentPlan_JSON).map(row => row.id).join(","), "A-1,A-2");
     assert.equal(JSON.parse(second.PaymentPlan_JSON).map(row => row.id).join(","), "B-1,B-2");
     assert.equal(first.Com_Vencimiento_Rel, "2027-08-20");
     assert.equal(second.Com_Vencimiento_Rel, "2027-08-25");
     assert.equal(groups[parentId].childReservationIds.length, 2);
+});
+
+test('Alta desde el acuerdo: primer segmento visible y plazos propios sin pisar pagos manuales', () => {
+    const { newStaySegment, defaultOperationalTerms, coherentTerms, linkTermsToPlan } = vm.runInNewContext(
+      helpers + '\n({ newStaySegment, defaultOperationalTerms, coherentTerms, linkTermsToPlan })',
+      { crypto: require('node:crypto'), toInputDate: value => value }
+    );
+    const first = newStaySegment();
+    assert.deepEqual([first.id, first.travelerGroupId, first.in, first.out], ['A', 'G1', '', '']);
+    assert.notEqual(newStaySegment([first]).contractKey, first.contractKey);
+    assert.match(source, /isMultiSegment: true, segments: \[newStaySegment\(\)\]/);
+    const agreement = { status: 'active', releaseDays: 12, roomingDays: 0, paymentPlan: [{ percent: 100, days: 7 }] };
+    const group = { Entrada: '2027-03-20' };
+    const plan = paymentPlanForForm(group, 600, agreement);
+    const terms = coherentTerms(linkTermsToPlan(defaultOperationalTerms(agreement), plan));
+    assert.deepEqual([terms.release, terms.rooming, terms.deposit, terms.balance], [12, 0, 7, 7]);
+    assert.deepEqual([plan.length, plan[0].date, plan[0].amount], [1, '2027-03-13', '600.00']);
+    assert.equal(paymentPlanForForm({ ...group, PaymentPlan_JSON: '[]' }, 600, agreement).length, 0);
+    assert.equal(paymentPlanForForm({ ...group, uid: 'old' }, 600, agreement).length, 0);
+    assert.equal(paymentPlanForForm(group, 600, { paymentMethod: 'credito' }).length, 0);
 });

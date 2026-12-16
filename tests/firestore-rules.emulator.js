@@ -495,6 +495,11 @@ test('Incentivos: restringe el acceso por hotel, la aprobación y la liquidació
     { ...draft, scope: 'ambos' }, commercial.idToken)).status, 403);
   assert.equal((await fsPatch(path, { status: 'active', updatedBy: commercial.uid }, commercial.idToken)).status, 403);
   assert.equal((await fsPatch(path, { status: 'active', updatedBy: direction.uid }, direction.idToken)).status, 200);
+  const deadlines = { releaseDays: 15, roomingDays: 0, updatedBy: direction.uid };
+  assert.equal((await fsPatch(path, deadlines, direction.idToken)).status, 200);
+  assert.equal((await fsPatch(path, { ...deadlines, roomingDays: -1 }, direction.idToken)).status, 403);
+  assert.equal((await fsPatch(path, { ...deadlines, releaseDays: 366 }, direction.idToken)).status, 403);
+  assert.equal((await fsPatch(path, { ...deadlines, releaseDays: 20, updatedBy: commercial.uid }, commercial.idToken)).status, 403);
   const gratuity = { gratuityRoom: 'individual', gratuityMax: 0, gratuityEvery: 20,
     gratuityUnit: 'personas', updatedBy: direction.uid };
   assert.equal((await fsPatch(path, { ...gratuity, gratuityRoom: 'otra' }, direction.idToken)).status, 403);
@@ -511,4 +516,16 @@ test('Incentivos: restringe el acceso por hotel, la aprobación y la liquidació
   assert.equal((await fsPatch(path, { ...apply, remainingCents: 9999 }, direction.idToken)).status, 403);
   assert.equal((await fsPatch(path, apply, direction.idToken)).status, 200);
   assert.equal((await fsPatch(path, apply, direction.idToken)).status, 403);
+});
+
+test('Firmas: solo lectura individual para perfiles comerciales del hotel', async () => {
+  const path = 'agreement_signatures/cumbria';
+  await adminDb.doc(path).set({ png: 'test' });
+  assert.equal((await fsGet(path, users.commercialCumbria.idToken)).status, 200);
+  assert.equal((await fsGet(path, users.directionAll.idToken)).status, 200);
+  assert.equal((await fsGet('agreement_signatures/guadiana', users.commercialCumbria.idToken)).status, 403);
+  assert.equal((await fsGet('agreement_signatures/guadiana', users.receptionGuadiana.idToken)).status, 403);
+  assert.equal((await fsGet(path, users.inactive.idToken)).status, 403);
+  assert.equal((await fsPatch(path, { png: 'changed' }, users.directionAll.idToken)).status, 403);
+  assert.equal((await fsDelete(path, users.admin.idToken)).status, 403);
 });

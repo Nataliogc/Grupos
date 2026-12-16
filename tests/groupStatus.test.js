@@ -20,7 +20,8 @@ test('desestimar y confirmar devuelve los datos persistidos para refrescar la fi
 });
 
 test('fase comercial a Tentativa asigna reserva; Confirmado conserva el localizador',async()=>{
-  const records=new Map([['PRES-1',{Reserva:'PRES-1',isBudget:true,Com_Estado_Interno:'PENDIENTE',Estado:'Presupuesto'}]]);
+  const agreementTerms = { cancellationTiers: [{days:7,percent:100,fullStayCharges:true}] };
+  const records=new Map([['PRES-1',{agreementTerms,Reserva:'PRES-1',isBudget:true,Com_Estado_Interno:'PENDIENTE',Estado:'Presupuesto'}]]);
   const ref=id=>({id,get:async()=>({id,exists:records.has(id),data:()=>records.get(id)}),update:async v=>records.set(id,{...records.get(id),...v})});
   const db={collection:()=>({doc:ref}),batch:()=>{const writes=[];return {set:(r,v)=>writes.push(()=>records.set(r.id,v)),update:(r,v)=>writes.push(()=>records.set(r.id,{...records.get(r.id),...v})),commit:async()=>writes.forEach(f=>f())}}};
   await assert.rejects(confirmBudget({budgetId:'PRES-1',requestedStatus:'TENTATIVA',db}),/asignar un número/);
@@ -30,6 +31,7 @@ test('fase comercial a Tentativa asigna reserva; Confirmado conserva el localiza
   assert.equal(records.get('12345').isBudget,false);
   await confirmBudget({budgetId:'12345',requestedStatus:'CONFIRMADO',db});
   assert.equal(records.get('12345').Com_Estado_Interno,'CONFIRMADO');
+  assert.deepEqual(records.get('12345').agreementTerms, agreementTerms);
   assert.equal(records.size,2);
   await assert.rejects(confirmBudget({budgetId:'12345',requestedStatus:'DESESTIMADO',db}),/fase actual/);
   await confirmBudget({budgetId:'12345',requestedStatus:'CANCELADO',db});

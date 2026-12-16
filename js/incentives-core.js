@@ -234,13 +234,38 @@
   }
 
   // Cancelación estructurada: a partir de N días o menos antes de la llegada, % de penalización
-  function cancellationText(terms) {
-    const tiers = [...(terms?.cancellationTiers || [])].sort((x, y) => Number(y.days) - Number(x.days));
+  function cancellationText(terms, lang = 'es') {
+    const tiers = [...(terms?.cancellationTiers || [])].sort((x, y) => y.days - x.days);
     if (!tiers.length) return '';
-    const first = tiers[0];
-    const parts = ['con más de ' + Number(first.days) + ' días de antelación, sin gastos'].concat(
-      tiers.map(t => 'con ' + Number(t.days) + ' días o menos, ' + Number(t.percent) + ' % del importe de los servicios cancelados'));
-    return 'Toda cancelación se comunicará por escrito: ' + parts.join('; ') + '. Si la cancelación es parcial, los servicios que se mantienen quedan fuera del cálculo.';
+    const en = lang === 'en';
+    const days = n => n + (en ? (n === 1 ? ' day' : ' days') : (n === 1 ? ' día' : ' días'));
+    const firstFree = Number(tiers[0].days) + 1;
+    const lines = [en
+      ? '• ' + days(firstFree) + ' or more before arrival: free cancellation.'
+      : '• Con ' + days(firstFree) + ' o más de antelación: cancelación gratuita.'];
+    tiers.forEach((tier, i) => {
+      const high = Number(tier.days);
+      const low = i + 1 < tiers.length ? Number(tiers[i + 1].days) + 1 : 0;
+      let period;
+      if (high === 0) period = en ? 'On the day of arrival' : 'El día de llegada';
+      else if (low === 0) period = en ? days(high) + ' or less before arrival' : 'Con ' + days(high) + ' o menos de antelación';
+      else if (low === high) period = en ? days(high) + ' before arrival' : 'Con ' + days(high) + ' de antelación';
+      else period = en ? low + ' to ' + days(high) + ' before arrival' : 'Entre ' + low + ' y ' + days(high) + ' antes de la llegada';
+      const percent = Number(tier.percent).toLocaleString(en ? 'en-GB' : 'es-ES');
+      const charge = Number(tier.percent) === 0 ? (en ? 'free cancellation' : 'cancelación gratuita')
+        : en ? percent + '% of the cost of the cancelled services'
+          : 'se cobrará el ' + percent + ' % del importe de los servicios cancelados';
+      lines.push('• ' + period + ': ' + charge + '.');
+    });
+    lines.push(en ? '• All cancellations, whether full or partial, must be submitted in writing.'
+      : '• Las cancelaciones, tanto totales como parciales, deberán comunicarse por escrito.');
+    if (tiers.some(t => t.fullStayCharges === true)) {
+      lines.push(en ? '• No-show: 100% of the booked stay will be charged for each room not taken up.'
+        : '• No presentación: se cobrará el 100 % de la estancia reservada por cada habitación no ocupada.');
+      lines.push(en ? '• Early departure: 100% of the remaining nights will be charged for each affected room.'
+        : '• Salida anticipada: se cobrará el 100 % de las noches pendientes de cada habitación afectada.');
+    }
+    return lines.join('\n');
   }
 
   function parseSeriesDates(text, convertDate) {

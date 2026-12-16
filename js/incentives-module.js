@@ -204,7 +204,14 @@
       '<div class="incentives-editors">' +
       '<div>' + select('Medio de pago', 'paymentMethod', { '': 'Sin especificar', ...core.paymentMethods }, a.paymentMethod || '') +
         rowEditor('paymentPlan', (a.paymentPlan || []).map(p => [p.percent, p.days]), canEdit) + '</div>' +
-      rowEditor('cancellationTiers', (a.cancellationTiers || []).map(t => [t.days, t.percent]), canEdit) + '</div>' +
+      '<div>' + rowEditor('cancellationTiers', (a.cancellationTiers || []).map(t => [t.days, t.percent]), canEdit) +
+      '<label class="block"><input type="checkbox" name="fullStayCharges"' +
+      (a.cancellationTiers?.some(t => t.fullStayCharges === true) ? ' checked' : '') +
+      '> No presentación: 100 % de la estancia. Salida anticipada: 100 % de las noches pendientes.</label></div></div>' +
+      '<section class="incentives-editor"><h3>Plazos operativos por estancia</h3><div class="incentives-condition-grid">' +
+      formField('Release de habitaciones (días antes)', 'releaseDays', a.releaseDays ?? 60, 'type="number" min="0" max="365" step="1"') +
+      formField('Rooming list definitiva (días antes)', 'roomingDays', a.roomingDays ?? 7, 'type="number" min="0" max="365" step="1"') +
+      '</div><p class="incentives-help">Se calculan desde la entrada de cada estancia. El 0 indica el día de llegada.</p></section>' +
       '<section class="incentives-editor"><h3>Gratuidades</h3><div class="incentives-condition-grid">' +
       select('Se calculan por', 'gratuityUnit', { '': 'Sin gratuidades', habitaciones: 'Habitaciones de pago', personas: 'Personas de pago' }, a.gratuityUnit || '') +
       '<label class="block">Una gratuidad por cada<input class="' + field + '" name="gratuityEvery" type="number" min="0" max="1000" step="1" value="' +
@@ -213,7 +220,7 @@
         escape(a.gratuityMax || 0) + '"></label>' +
       select('Habitación de la gratuidad', 'gratuityRoom', { '': 'Sin especificar', doble: 'Doble', individual: 'Individual' }, a.gratuityRoom || '') +
       '</div></section>' +
-      '<p class="text-sm text-slate-600">La forma de pago y la cancelación se trasladan a los presupuestos de esta agencia.</p>' +
+      '<p class="text-sm text-slate-600">Los presupuestos vinculados y sus reservas conservan las condiciones de pago, cancelación y gratuidades del acuerdo.</p>' +
       '<p class="text-sm text-slate-600">El porcentaje alcanzado se aplica a toda la producción elegible.</p>' +
       (canEdit ? '<button class="' + button + ' incentives-primary">' + (isDraft ? 'Guardar borrador' : 'Guardar cambios del acuerdo') + '</button>' : '') + '</fieldset></form>' +
       (a.id && a.status === 'draft' && ['admin', 'direction'].includes(member.roleKey)
@@ -345,11 +352,8 @@
     if (a.paymentMethod === 'credito') terms.push('Payment', 'Payment is due under the credit terms agreed in writing.');
     else if (method || plan.length) terms.push('Payment', 'Payment' + (method ? ' by ' + method : '') +
       (plan.length ? ': ' + plan.join(', ') : '') + '.');
-    const tiers = [...(a.cancellationTiers || [])].sort((x, y) => y.days - x.days);
-    if (tiers.length) terms.push('Cancellation', 'Cancellations must be submitted in writing. No charge applies more than ' +
-      days(tiers[0].days) + ' before arrival. Cancellation charges apply only to cancelled services, including for partial cancellations:\n' +
-      tiers.map((t, i) => (i ? Number(t.days) + ' to ' + days(Number(tiers[i - 1].days) - 1) : days(t.days) + ' or less') +
-        ' before arrival: ' + Number(t.percent) + '%').join('\n'));
+    const cancellation = core.cancellationText(a, 'en');
+    if (cancellation) terms.push('Cancellation', cancellation);
     if (rebate) terms.push('Settlement', 'After year-end, the accounts team will verify eligible revenue. The rebate will be settled ' +
       (a.method === 'saldo' ? 'as credit towards future bookings.' : 'as a monetary payment.') +
       ' Renewal will be reviewed based on annual results.');
@@ -401,13 +405,30 @@
     });
   }
 
+  // Evitar la caché persistente de Firestore en equipos compartidos.
+  async function hotelSignature(key) {
+    const user = window.firebase.auth().currentUser;
+    if (!user || user.uid !== member.uid || !member.hotels.includes(key)) throw new Error('Acceso denegado');
+    const project = window.firebase.app().options.projectId;
+    const url = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(project) +
+      '/databases/(default)/documents/agreement_signatures/' + encodeURIComponent(key);
+    const response = await fetch(url, {
+      headers: { Authorization: 'Bearer ' + await user.getIdToken() },
+      cache: 'no-store', signal: AbortSignal.timeout(15000)
+    });
+    if (!response.ok) throw new Error('Firma no disponible');
+    const image = (await response.json()).fields?.png?.bytesValue;
+    if (!image || window.firebase.auth().currentUser?.uid !== user.uid) throw new Error('Firma no disponible');
+    return 'data:image/png;base64,' + image;
+  }
+
   function signatureControls(key) {
     return '<div><label><input id="' + key + '-signature" type="checkbox" checked> Incluir firma y sello de ' +
       escape(scopes[key]) + '</label><div id="' + key + '-status" role="status">Comprobando firma…</div>' +
       '<img hidden id="' + key + '-preview" style="height:82px;width:auto" alt="Firma y sello de ' + escape(scopes[key]) + '">' +
-      '<details id="' + key + '-options"><summary>Configurar firma de ' + escape(scopes[key]) + '</summary>' +
+      '<details id="' + key + '-options"><summary>Usar una firma local de ' + escape(scopes[key]) + '</summary>' +
       '<label>Firma con sello (PNG o JPG) <input type="file" id="' + key + '-file" accept="image/png,image/jpeg"></label>' +
-      '<button type="button" class="' + button + '" id="' + key + '-save">Guardar en este navegador</button> ' +
+      '<button type="button" class="' + button + '" id="' + key + '-save">Guardar como respaldo local</button> ' +
       '<button type="button" class="' + button + '" id="' + key + '-forget">Olvidar firma guardada</button></details></div>';
   }
 
@@ -419,7 +440,7 @@
     const check = get(key + '-signature');
     const save = get(key + '-save');
     const forget = get(key + '-forget');
-    const fallback = 'Logos/firma-' + key + '.png';
+    let automatic;
     let revision = 0;
     let selected;
     function show(file) {
@@ -429,7 +450,8 @@
       preview.hidden = true;
       preview.removeAttribute('src');
       if (!file) {
-        preview.src = fallback;
+        if (automatic) preview.src = automatic;
+        else preview.onerror();
         return;
       }
       const reader = new FileReader();
@@ -444,7 +466,7 @@
     preview.onload = () => {
       preview.hidden = !check.checked;
       save.disabled = !selected;
-      status.textContent = check.checked ? 'Firma disponible.' : '';
+      status.textContent = selected ? 'Se usará la firma local.' : 'Firma y sello del hotel cargados.';
     };
     preview.onerror = () => {
       preview.hidden = true;
@@ -474,8 +496,15 @@
         show(null);
       } catch { status.textContent = 'No se pudo borrar la firma guardada.'; }
     };
-    signatureStore(key).catch(() => null).then(file => {
+    const loading = hotelSignature(key).then(src => {
+      automatic = src;
+      if (!input.files.length) show(null);
+    }).catch(async () => {
+      const file = await signatureStore(key).catch(() => null);
       if (!input.files.length) show(file);
+    });
+    return loading.then(async () => {
+      if (preview.hasAttribute('src')) await preview.decode().catch(() => {});
     });
   }
 
@@ -504,7 +533,16 @@
   function bindDocument(a) {
     const language = get('agreement-language');
     const editor = get('agreement-text');
-    if (editable.includes(member.roleKey)) core.scopeHotels(a.scope).forEach(bindSignature);
+    const printButton = get('print-agreement');
+    if (editable.includes(member.roleKey)) {
+      printButton.disabled = true;
+      const label = printButton.textContent;
+      printButton.textContent = 'Cargando firmas…';
+      Promise.all(core.scopeHotels(a.scope).map(bindSignature)).finally(() => {
+        printButton.disabled = false;
+        printButton.textContent = label;
+      });
+    }
     const drafts = new Map();
     const room = get('pdf-room');
     const limit = get('pdf-max');
@@ -542,6 +580,13 @@
     function refresh() {
       const en = language.value === 'en';
       const terms = en ? englishTerms(documentTerms) : core.agreementText(documentTerms);
+      if (a.releaseDays != null && a.roomingDays != null) {
+        const deadline = n => !n ? (en ? 'on arrival' : 'el día de llegada') :
+          n + (en ? (n === 1 ? ' day' : ' days') + ' before arrival' : (n === 1 ? ' día' : ' días') + ' antes de la llegada');
+        terms.push(en ? 'Operational deadlines' : 'Plazos operativos',
+          (en ? 'Room release: ' : 'Release de habitaciones: ') + deadline(a.releaseDays) +
+          (en ? '. Final rooming list: ' : '. Rooming list definitiva: ') + deadline(a.roomingDays) + '.');
+      }
       if (!en && terms.includes('Tarifas acordadas')) {
         terms.splice(terms.indexOf('Tarifas acordadas'), 2);
         terms[1] += ' Otros tipos de habitación o regímenes se cotizarán aparte.';
@@ -758,9 +803,9 @@
       await load();
       if (result?.conditions) {
         const saved = agreements.find(item => item.id === current.id && item.scope === current.scope);
-        if (!saved || ['gratuityRoom', 'gratuityMax', 'gratuityUnit', 'gratuityEvery'].some(key =>
+        if (!saved || ['gratuityRoom', 'gratuityMax', 'gratuityUnit', 'gratuityEvery', 'releaseDays', 'roomingDays'].some(key =>
           (saved[key] ?? (typeof result.conditions[key] === 'number' ? 0 : '')) !== result.conditions[key])) {
-          throw new Error('No se han podido verificar las gratuidades guardadas. Revisa las condiciones antes de imprimir.');
+          throw new Error('No se han podido verificar las condiciones guardadas. Revisa las condiciones antes de imprimir.');
         }
         current = saved;
       }
@@ -836,15 +881,28 @@
         (i && (t.days === cancellationTiers[i - 1].days || t.percent < cancellationTiers[i - 1].percent)))) {
       throw new Error('En cancelación, usa días distintos y una penalización que aumente al acercarse la llegada.');
     }
+    // El tramo más próximo a la llegada conserva también las condiciones de estancia.
+    if (data.fullStayCharges) {
+      if (!cancellationTiers.length) throw new Error('Añade un tramo de cancelación antes de incluir no presentación y salida anticipada.');
+      cancellationTiers[cancellationTiers.length - 1].fullStayCharges = true;
+    }
     if (new Set(tariffs.map(t => t.code)).size !== tariffs.length ||
         new Set(tariffs.map(t => core.tariffCode(t.roomType, t.guests, t.board))).size !== tariffs.length ||
         tiers.some((tier, i) => i && (tier.nights === tiers[i - 1].nights || tier.rate <= tiers[i - 1].rate))) {
       throw new Error('Los códigos y umbrales deben ser únicos y los porcentajes deben aumentar.');
     }
     if (!data.agency.trim() || data.cutoff < year + '-12-31') throw new Error('Indica la agencia y una fecha límite igual o posterior al cierre del ejercicio.');
+    const releaseDays = Number(data.releaseDays);
+    const roomingDays = Number(data.roomingDays);
+    if (![releaseDays, roomingDays].every(n => Number.isInteger(n) && n >= 0 && n <= 365)) {
+      throw new Error('Los plazos operativos deben estar entre 0 y 365 días.');
+    }
+    if (data.paymentMethod !== 'credito' && paymentPlan.length > 1 && releaseDays < paymentPlan[0].days) {
+      throw new Error('El release debe ser anterior o igual al primer depósito (' + paymentPlan[0].days + ' días antes).');
+    }
     return { agency: data.agency.trim(), year, scope: data.scope, base: data.base, method: data.method,
       cutoff: data.cutoff, tariffs, tiers,
-      paymentMethod: data.paymentMethod || '', paymentPlan, cancellationTiers, ...gratuities };
+      paymentMethod: data.paymentMethod || '', paymentPlan, cancellationTiers, releaseDays, roomingDays, ...gratuities };
   }
 
   async function moveDraft(a, fields) {
@@ -949,7 +1007,9 @@
             return { ...tariff, label: core.tariffDescription(tariff) };
           }),
           tiers: existing.tiers.map(t => ({ nights: t.nights, rate: t.rate })),
-          paymentMethod: existing.paymentMethod || '', paymentPlan: existing.paymentPlan || [], cancellationTiers: existing.cancellationTiers || [],
+          paymentMethod: existing.paymentMethod || '', paymentPlan: existing.paymentPlan || [], cancellationTiers: (existing.cancellationTiers || []).map(t =>
+            ({ days: t.days, percent: t.percent, ...(t.fullStayCharges ? { fullStayCharges: true } : {}) })),
+          releaseDays: existing.releaseDays ?? 60, roomingDays: existing.roomingDays ?? 7,
           gratuityUnit: existing.gratuityUnit || '', gratuityEvery: existing.gratuityEvery || 0, gratuityMax: existing.gratuityMax || 0, gratuityRoom: existing.gratuityRoom || ''
         })) throw new Error('Guarda el borrador antes de aprobarlo.');
         return { status: 'active' };
