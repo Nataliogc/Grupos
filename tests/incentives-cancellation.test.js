@@ -4,8 +4,8 @@ const { cancellationText } = require('../js/incentives-core');
 
 test('El día 7 tiene gastos y el día 8 es gratuito en ambos idiomas', () => {
   const agreement = { cancellationTiers: [{ days: 7, percent: 100 }] };
-  assert.match(cancellationText(agreement), /8 días o más.*gratuita.*7 días o menos.*100 %.*servicios cancelados.*totales como parciales.*por escrito/s);
-  assert.match(cancellationText(agreement, 'en'), /8 days or more.*free cancellation.*7 days or less.*100%.*cancelled services.*full or partial.*in writing/s);
+  assert.match(cancellationText(agreement), /más de 7 días.*gratuita.*7 días o menos.*100 %.*servicios cancelados.*totales como parciales.*por escrito/s);
+  assert.match(cancellationText(agreement, 'en'), /More than 7 days.*free cancellation.*7 days or less.*100%.*cancelled services.*full or partial.*in writing/s);
 });
 
 test('Los tramos no se solapan y se diferencia el día de llegada', () => {
@@ -31,4 +31,20 @@ test('Cada condición lleva una viñeta en español e inglés', () => {
     assert.equal(lines.length, 5);
     for (const line of lines) assert.match(line, /^• /);
   }
+});
+
+test('Las restricciones de estancia y fechas excluidas se incluyen solo si se han pactado', () => {
+  const core = require('../js/incentives-core');
+  const a = { agency: 'Test', year: 2027, scope: 'guadiana', tariffs: [], tiers: [],
+    weekendMinimum: 'night', excludeSpecialDates: true, cancellationTiers: [{days:7,percent:100}] };
+  assert.deepEqual(core.stayClauses({}), []);
+  for (const tiers of [[], [{ nights: 50, rate: 1 }]]) {
+    const text = core.agreementText({...a, tiers, cutoff:'2027-12-31'}).join(' ');
+    assert.match(text, /noche del viernes o del sábado.*dos noches/);
+    assert.match(text, /festivos, puentes.*eventos especiales en Ciudad Real/);
+    assert.doesNotMatch(text, /[89] días/);
+  }
+  const en = core.stayClauses(a, 'en');
+  assert.match(en[0].body, /two nights.*Friday or Saturday night/);
+  assert.match(en[1].body, /public holidays.*long holiday weekends.*special events in Ciudad Real/);
 });

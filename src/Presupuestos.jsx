@@ -3165,9 +3165,10 @@
         const normalizedFormData = normalizeGroupData(formData);
         // Forma de pago y cancelación del acuerdo de incentivos pasan al presupuesto
         if (quoteAgreement && quoteAgreement.status === 'active' &&
-            (quoteAgreement.paymentMethod || quoteAgreement.paymentPlan?.length || quoteAgreement.cancellationTiers?.length || quoteAgreement.gratuityUnit || quoteAgreement.releaseDays != null)) {
+            (quoteAgreement.paymentMethod || quoteAgreement.paymentPlan?.length || quoteAgreement.cancellationTiers?.length || quoteAgreement.gratuityUnit || quoteAgreement.releaseDays != null || quoteAgreement.weekendMinimum || quoteAgreement.excludeSpecialDates)) {
           normalizedFormData.agreementTerms = {
             agreementId: quoteAgreement.id, agency: quoteAgreement.agency, year: quoteAgreement.year,
+            weekendMinimum: quoteAgreement.weekendMinimum || '', excludeSpecialDates: !!quoteAgreement.excludeSpecialDates,
             releaseDays: quoteAgreement.releaseDays ?? 60, roomingDays: quoteAgreement.roomingDays ?? 7,
             paymentMethod: quoteAgreement.paymentMethod || '', paymentPlan: quoteAgreement.paymentPlan || [],
             cancellationTiers: quoteAgreement.cancellationTiers || [],
@@ -5460,6 +5461,8 @@ ${emailContent}`;
                               return <li key={segment.contractKey || i} className="rounded-lg bg-white px-2 py-1">{segment.travelerGroupId || 'Estancia ' + (i + 1)} · {text}</li>;
                             })}
                           </ul>}
+                        {window.NexusIncentives.stayClauses(quoteAgreement).map(c =>
+                          <p key={c.title} className="mt-1 text-xs"><strong>{c.title}:</strong> {c.body}</p>)}
                         {linkedAgreement && <p className="mt-2 text-xs"><strong>Plazos antes de la entrada:</strong> release de habitaciones {linkedAgreement.releaseDays ?? 60} días · rooming list definitiva {linkedAgreement.roomingDays ?? 7} días.</p>}
                         {window.NexusIncentives && (window.NexusIncentives.paymentText(quoteAgreement) || window.NexusIncentives.cancellationText(quoteAgreement) || window.NexusIncentives.gratuityText(quoteAgreement)) && (
                           <div className="mt-2 grid gap-1 text-xs">
@@ -7657,7 +7660,8 @@ ${emailContent}`;
           const terms = stored && window.NexusIncentives ? { ...stored,
             payment: window.NexusIncentives.paymentText(stored), cancellation: window.NexusIncentives.cancellationText(stored),
             gratuity: window.NexusIncentives.gratuityText(stored) } : null;
-          if (!terms || (!terms.payment && !terms.cancellation && !terms.gratuity) || !Array.isArray(clauses)) return clauses;
+          const restrictions = terms ? window.NexusIncentives.stayClauses(terms) : [];
+          if (!terms || (!terms.payment && !terms.cancellation && !terms.gratuity && !restrictions.length) || !Array.isArray(clauses)) return clauses;
           const source = 'según el acuerdo comercial ' + (terms.year || '') + ' con ' + (terms.agency || 'la agencia');
           let paymentDone = false, cancellationDone = false;
           const fullStayCharges = stored.cancellationTiers?.some(t => t.fullStayCharges === true);
@@ -7681,6 +7685,11 @@ ${emailContent}`;
             }
             return clause;
           });
+          for (const clause of restrictions) {
+            const index = result.findIndex(c => c.title === clause.title);
+            if (index >= 0) result[index] = clause;
+            else result.push(clause);
+          }
           if (terms.gratuity) result.push({ title: 'Gratuidades', body: 'Según el acuerdo comercial ' + (terms.year || '') + ' con ' + (terms.agency || 'la agencia') + '. ' + terms.gratuity });
           if (terms.payment && !paymentDone) result.push({ title: 'Forma de pago', body: 'Según el ' + source.replace(/^según el /, '') + '. ' + terms.payment });
           if (terms.cancellation && !cancellationDone) result.push({ title: 'Condiciones de cancelación', body: 'Según el ' + source.replace(/^según el /, '') + '.\n' + terms.cancellation });

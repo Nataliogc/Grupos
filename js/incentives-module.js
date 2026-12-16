@@ -208,6 +208,13 @@
       '<label class="block"><input type="checkbox" name="fullStayCharges"' +
       (a.cancellationTiers?.some(t => t.fullStayCharges === true) ? ' checked' : '') +
       '> No presentación: 100 % de la estancia. Salida anticipada: 100 % de las noches pendientes.</label></div></div>' +
+      '<section class="incentives-editor"><h3>Estancia mínima y fechas excluidas</h3>' +
+      select('Estancia mínima de fin de semana', 'weekendMinimum', {
+        '': 'Sin mínimo', night: 'Dos noches si la estancia incluye la noche del viernes o del sábado',
+        arrival: 'Dos noches si la llegada es en viernes o sábado', both: 'Viernes y sábado deben reservarse juntos'
+      }, a.weekendMinimum || '') +
+      '<label class="block"><input type="checkbox" name="excludeSpecialDates"' + (a.excludeSpecialDates ? ' checked' : '') +
+      '> Excluir de las tarifas los festivos, puentes y eventos especiales en Ciudad Real</label></section>' +
       '<section class="incentives-editor"><h3>Plazos operativos por estancia</h3><div class="incentives-condition-grid">' +
       formField('Release de habitaciones (días antes)', 'releaseDays', a.releaseDays ?? 60, 'type="number" min="0" max="365" step="1"') +
       formField('Rooming list definitiva (días antes)', 'roomingDays', a.roomingDays ?? 7, 'type="number" min="0" max="365" step="1"') +
@@ -345,6 +352,7 @@
     } else {
       terms.push('Booking conditions', 'Rates are subject to availability and hotel confirmation. No room allotment is guaranteed.');
     }
+    for (const clause of core.stayClauses(a, 'en')) terms.push(clause.title, clause.body);
     const method = { tarjeta: 'card', transferencia: 'bank transfer' }[a.paymentMethod];
     const days = n => Number(n) + (Number(n) === 1 ? ' day' : ' days');
     const plan = (a.paymentPlan || []).filter(t => Number(t.percent) > 0).map(t =>
@@ -639,7 +647,7 @@
     frame.className = 'incentives-print-frame';
     frame.srcdoc = '<!doctype html><html lang="' + (en ? 'en' : 'es') + '"><head><meta charset="utf-8"><title>' +
       escape(filename) + '</title><style>' +
-      '@page{size:A4;margin:14mm}body{font:10.5pt/1.45 Arial,sans-serif;color:#14243a;margin:0}header{border-bottom:2px solid #214d50;padding-bottom:8pt}h1{font-size:18pt;margin:0 0 4pt}h3{color:#214d50;font-size:11pt;margin:12pt 0 4pt;break-after:avoid}p{margin:0}table{width:100%;border-collapse:collapse;font-size:9.5pt}th,td{text-align:left;padding:5pt;border:1px solid #b9c9d4}th{background:#edf3f6}tr,section,header{break-inside:avoid}.signatures{display:flex;justify-content:space-between;margin-top:12pt}.signatures article{width:46%}.signatures p{border-top:1px solid #576774;padding-top:5pt}.terms p{white-space:pre-wrap}.logos,.marks{display:flex;align-items:center;gap:6pt}.logos{margin-top:5pt;font-size:8.5pt;line-height:1.35;text-align:center}.logos div{flex:1}.logos img{display:block;margin:0 auto 2pt;width:78pt;height:38pt;object-fit:contain}.marks{height:85pt}.marks img{max-width:48%;max-height:80pt}.marks img:only-child{max-width:100%}small{display:block;margin-top:6pt}' +
+      '@page{size:A4;margin:14mm}body{font:10.5pt/1.32 Arial,sans-serif;color:#14243a;margin:0}header{border-bottom:2px solid #214d50;padding-bottom:8pt}h1{font-size:18pt;margin:0 0 4pt}h3{color:#214d50;font-size:11pt;margin:8pt 0 2pt;break-after:avoid}p{margin:0}table{width:100%;border-collapse:collapse;font-size:9.5pt}th,td{text-align:left;padding:5pt;border:1px solid #b9c9d4}th{background:#edf3f6}tr,section,header{break-inside:avoid}.signatures{display:flex;justify-content:space-between;margin-top:6pt}.signatures article{width:46%}.signatures p{border-top:1px solid #576774;padding-top:5pt}.terms p{white-space:pre-wrap}.logos,.marks{display:flex;align-items:center;gap:6pt}.logos{margin-top:5pt;font-size:8.5pt;line-height:1.35;text-align:center}.logos div{flex:1}.logos img{display:block;margin:0 auto 2pt;width:78pt;height:38pt;object-fit:contain}.marks{height:85pt}.marks img{max-width:48%;max-height:80pt}.marks img:only-child{max-width:100%}small{display:block;margin-top:6pt}' +
       'header{display:flex;align-items:center;gap:14pt;border-top:3pt solid #214d50;border-bottom:1pt solid #afc5c6;padding:10pt 0}' +
       '.identity{flex:1;min-width:0;overflow-wrap:anywhere}.period{font-size:9pt;letter-spacing:1pt;color:#21615e;font-weight:bold}' +
       'h1{font-size:17pt;line-height:1.18;margin:5pt 0 8pt}.agency{font-size:12pt;font-weight:bold}.ref{color:#466074;font-size:9pt}' +
@@ -803,7 +811,7 @@
       await load();
       if (result?.conditions) {
         const saved = agreements.find(item => item.id === current.id && item.scope === current.scope);
-        if (!saved || ['gratuityRoom', 'gratuityMax', 'gratuityUnit', 'gratuityEvery', 'releaseDays', 'roomingDays'].some(key =>
+        if (!saved || ['gratuityRoom', 'gratuityMax', 'gratuityUnit', 'gratuityEvery', 'releaseDays', 'roomingDays', 'weekendMinimum', 'excludeSpecialDates'].some(key =>
           (saved[key] ?? (typeof result.conditions[key] === 'number' ? 0 : '')) !== result.conditions[key])) {
           throw new Error('No se han podido verificar las condiciones guardadas. Revisa las condiciones antes de imprimir.');
         }
@@ -902,7 +910,8 @@
     }
     return { agency: data.agency.trim(), year, scope: data.scope, base: data.base, method: data.method,
       cutoff: data.cutoff, tariffs, tiers,
-      paymentMethod: data.paymentMethod || '', paymentPlan, cancellationTiers, releaseDays, roomingDays, ...gratuities };
+      paymentMethod: data.paymentMethod || '', paymentPlan, cancellationTiers, releaseDays, roomingDays,
+      weekendMinimum: data.weekendMinimum || '', excludeSpecialDates: values.has('excludeSpecialDates'), ...gratuities };
   }
 
   async function moveDraft(a, fields) {
@@ -1010,6 +1019,7 @@
           paymentMethod: existing.paymentMethod || '', paymentPlan: existing.paymentPlan || [], cancellationTiers: (existing.cancellationTiers || []).map(t =>
             ({ days: t.days, percent: t.percent, ...(t.fullStayCharges ? { fullStayCharges: true } : {}) })),
           releaseDays: existing.releaseDays ?? 60, roomingDays: existing.roomingDays ?? 7,
+          weekendMinimum: existing.weekendMinimum || '', excludeSpecialDates: !!existing.excludeSpecialDates,
           gratuityUnit: existing.gratuityUnit || '', gratuityEvery: existing.gratuityEvery || 0, gratuityMax: existing.gratuityMax || 0, gratuityRoom: existing.gratuityRoom || ''
         })) throw new Error('Guarda el borrador antes de aprobarlo.');
         return { status: 'active' };

@@ -149,6 +149,28 @@
   // Acuerdo sin tramos = acuerdo de tarifas sin rápel por volumen
   const hasRebate = a => (a?.tiers || []).length > 0;
 
+  function stayClauses(a, lang = 'es') {
+    const en = lang === 'en';
+    const clauses = [];
+    const minimum = {
+      night: en ? 'A minimum stay of two nights is required for any stay that includes a Friday or Saturday night.'
+        : 'Toda estancia que incluya la noche del viernes o del sábado deberá ser de al menos dos noches.',
+      arrival: en ? 'A minimum stay of two nights is required for Friday or Saturday arrivals.'
+        : 'Las llegadas en viernes o sábado requieren una estancia mínima de dos noches.',
+      both: en ? 'Friday and Saturday nights must be booked together.'
+        : 'Las noches del viernes y del sábado deberán reservarse juntas.'
+    };
+    if (Object.hasOwn(minimum, a.weekendMinimum)) {
+      clauses.push({ title: en ? 'Minimum stay' : 'Estancia mínima', body: minimum[a.weekendMinimum] });
+    }
+    if (a.excludeSpecialDates) {
+      clauses.push({ title: en ? 'Excluded dates' : 'Fechas excluidas',
+        body: en ? 'The agreed rates do not apply on public holidays, during long holiday weekends or on dates of special events in Ciudad Real.'
+          : 'Las tarifas acordadas no se aplican en festivos, puentes ni durante eventos especiales en Ciudad Real.' });
+    }
+    return clauses;
+  }
+
   function agreementText(a) {
     const hotelsText = scopeHotels(a.scope).map(key => hotels[key]).join(' y ');
     if (!hasRebate(a)) return [
@@ -158,6 +180,7 @@
       ...(gratuityText(a) ? ['Gratuidades', gratuityText(a)] : []),
       'Condiciones de aplicación',
       'Tarifas sujetas a disponibilidad y a confirmación del hotel. El acuerdo no garantiza cupos.',
+      ...stayClauses(a).flatMap(c => [c.title, c.body]),
       ...(paymentText(a) ? ['Forma de pago', paymentText(a)] : []),
       ...(cancellationText(a) ? ['Condiciones de cancelación', cancellationText(a)] : [])
     ];
@@ -175,6 +198,7 @@
         (a.base === 'iva' ? 'con IVA incluido' : 'sin IVA') + '. Por debajo del primer umbral no se genera incentivo.',
       'Condiciones de aplicación',
       'La agencia deberá estar al corriente de sus obligaciones de pago. El incentivo es incompatible con otros descuentos o incentivos adicionales salvo autorización expresa. El acuerdo está sujeto a disponibilidad y no garantiza cupos.',
+      ...stayClauses(a).flatMap(c => [c.title, c.body]),
       ...(paymentText(a) ? ['Forma de pago', paymentText(a)] : []),
       ...(cancellationText(a) ? ['Condiciones de cancelación', cancellationText(a)] : []),
       'Liquidación',
@@ -239,10 +263,10 @@
     if (!tiers.length) return '';
     const en = lang === 'en';
     const days = n => n + (en ? (n === 1 ? ' day' : ' days') : (n === 1 ? ' día' : ' días'));
-    const firstFree = Number(tiers[0].days) + 1;
+    const threshold = Number(tiers[0].days);
     const lines = [en
-      ? '• ' + days(firstFree) + ' or more before arrival: free cancellation.'
-      : '• Con ' + days(firstFree) + ' o más de antelación: cancelación gratuita.'];
+      ? (threshold ? '• More than ' + days(threshold) + ' before arrival' : '• Before the day of arrival') + ': free cancellation.'
+      : (threshold ? '• Con más de ' + days(threshold) + ' de antelación' : '• Antes del día de llegada') + ': cancelación gratuita.'];
     tiers.forEach((tier, i) => {
       const high = Number(tier.days);
       const low = i + 1 < tiers.length ? Number(tiers[i + 1].days) + 1 : 0;
@@ -348,7 +372,7 @@
     }).sort((a, b) => a.entrada.localeCompare(b.entrada));
   }
 
-  const api = { agencyNumber, matchesAgencySearch, hasRebate, gratuityText, paymentMethods, paymentText, cancellationText, productionFromGroups, columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups, matchesAgreement, normalizeName, roomTypes, boards, normalizeBoard, tariffDetails, tariffCode, tariffDescription, agreementText, parseSeriesDates, quoteTariff };
+  const api = { stayClauses, agencyNumber, matchesAgencySearch, hasRebate, gratuityText, paymentMethods, paymentText, cancellationText, productionFromGroups, columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups, matchesAgreement, normalizeName, roomTypes, boards, normalizeBoard, tariffDetails, tariffCode, tariffDescription, agreementText, parseSeriesDates, quoteTariff };
   if (typeof module !== 'undefined') module.exports = api;
   else root.NexusIncentives = api;
 })(globalThis);
