@@ -1552,6 +1552,17 @@
       release: terms.agreedRelease ? terms.release : Math.max(Number(terms.release) || 0, Number(terms.deposit) || 0)
     } : terms;
 
+    // El release no puede quedar en una fecha ya pasada (llegada a menos días que el release):
+    // en ese caso coincide con el depósito, como dicen las cláusulas.
+    const releaseNotPast = (terms, groupData) => {
+      if (!terms) return terms;
+      const date = getPaymentLimitDate(groupData || {}, terms.release);
+      const today = new Date().toISOString().slice(0, 10);
+      if (!date || date >= today) return terms;
+      const deposit = Math.max(0, Math.trunc(Number(terms.deposit) || 0));
+      return { ...terms, release: Math.min(Math.max(0, Number(terms.release) || 0), deposit) };
+    };
+
     // Depósito inicial y Pago restante salen de 4.1 Condiciones de pago (primer y último plazo):
     // así los plazos operativos y el plan de pagos nunca se contradicen.
     const linkTermsToPlan = (terms, plan) => {
@@ -3189,13 +3200,13 @@
         }
         const finalTotal = cents(paymentScopes.reduce((sum, scope) => sum + scope.total, 0));
         const jointScope = paymentScopes.find(scope => !scope.key);
-        const operationalTerms = coherentTerms(linkTermsToPlan(operationalTermsForForm(normalizedFormData, linkedAgreement),
-          jointScope && !normalizedFormData.Es_Credito ? paymentPlanForScope(normalizedFormData, jointScope, linkedAgreement) : []));
+        const operationalTerms = releaseNotPast(coherentTerms(linkTermsToPlan(operationalTermsForForm(normalizedFormData, linkedAgreement),
+          jointScope && !normalizedFormData.Es_Credito ? paymentPlanForScope(normalizedFormData, jointScope, linkedAgreement) : [])), normalizedFormData);
         if (operationalTerms) normalizedFormData.operationalTerms = operationalTerms;
         paymentScopes.filter(scope => scope.key).forEach(scope => {
           const stayTerms = normalizedFormData.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms(linkedAgreement);
           normalizedFormData.seriesOperationalTerms = { ...(normalizedFormData.seriesOperationalTerms || {}),
-            [scope.key]: coherentTerms(linkTermsToPlan(stayTerms, normalizedFormData.Es_Credito ? [] : paymentPlanForScope(normalizedFormData, scope, linkedAgreement))) };
+            [scope.key]: releaseNotPast(coherentTerms(linkTermsToPlan(stayTerms, normalizedFormData.Es_Credito ? [] : paymentPlanForScope(normalizedFormData, scope, linkedAgreement))), scope.data) };
         });
         const originalPlan = oldRec?.PaymentPlan_JSON;
         if (getSeriesPaymentMode(normalizedFormData) === "independent" && paymentScopes[0].key) {
@@ -6714,6 +6725,12 @@ ${emailContent}`;
                   <div className="nx-card-icon bg-indigo-50 text-indigo-500"><i className="fas fa-credit-card text-[10px]"></i></div>
                   <h3 className="nx-card-title">4.1 Condiciones de pago y plazos</h3>
                   {paymentScopes.some(scope => scope.key) && <span className="ml-auto text-[10px] font-semibold text-slate-400">Cada estancia con sus pagos y sus plazos</span>}
+                  <label className={`${paymentScopes.some(scope => scope.key) ? "ml-3" : "ml-auto"} flex items-center gap-1.5 text-[10px] font-bold text-slate-600 cursor-pointer select-none`}
+                    title="Si se desmarca, el documento de presupuesto no muestra las condiciones de pago ni el release; la vista de confirmación los muestra siempre">
+                    <input type="checkbox" className="accent-indigo-600" checked={!formData.hidePaymentInQuote}
+                      onChange={event => setFormData(prev => ({ ...prev, hidePaymentInQuote: !event.target.checked }))} />
+                    Mostrar en el presupuesto
+                  </label>
                 </div>
                 {getContractStays(formData).length > 1 && (
                   <label className="flex items-center gap-3 text-xs font-bold">
@@ -6943,7 +6960,7 @@ ${emailContent}`;
                       {(() => {
                         const baseTerms = scope.key ? formData.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms(linkedAgreement) : operationalTermsForForm(formData, linkedAgreement);
                         const planLinked = !formData.Es_Credito && plan.length > 0;
-                        const terms = coherentTerms(linkTermsToPlan(baseTerms, formData.Es_Credito ? [] : plan));
+                        const terms = releaseNotPast(coherentTerms(linkTermsToPlan(baseTerms, formData.Es_Credito ? [] : plan)), data);
                         const setTerm = (key, value) => setFormData(prev => {
                           const current = scope.key ? prev.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms(linkedAgreement) : operationalTermsForForm(prev, linkedAgreement) || defaultOperationalTerms();
                           const days = Math.max(0, Math.trunc(Number(value) || 0));
@@ -6964,8 +6981,27 @@ ${emailContent}`;
                                   <label key={key} className="flex flex-col gap-1.5 rounded-lg border border-amber-200 bg-white px-3 py-2">
                                     <span className="text-[11px] font-bold text-slate-700">{label}</span>
                                     <span className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                                      <input type="number" min="0" step="1" value={terms[key] ?? ""} aria-label={`${label}: días antes${scope.label ? " (" + scope.label + ")" : ""}`}
-                                        onChange={event => setTerm(key, event.target.value)}
+                                      <input type="number" min="0" step="1" key={`${key}-${terms[key] ?? ""}`} defaultValue={terms[key] ?? ""} aria-label={`${label}: días antes${scope.label ? " (" + scope.label + ")" : ""}`}
+                                        onKeyDown={event => { if (event.key === "Enter") event.target.blur(); }}
+                                        onBlur={event => {
+                                          if (String(event.target.value) === String(terms[key] ?? "")) return;
+                                          const typed = Math.max(0, Math.trunc(Number(event.target.value) || 0));
+                                          setTerm(key, typed);
+                                          // Aviso emergente si el plazo tecleado se contradice con otro o queda en el pasado
+                                          const effective = releaseNotPast(coherentTerms({ ...terms, [key]: typed }), data);
+                                          const today = new Date().toISOString().slice(0, 10);
+                                          const typedDate = getPaymentLimitDate(data, typed);
+                                          const notes = [];
+                                          if (key === "release" && effective.release !== typed) {
+                                            const fixedDate = getPaymentLimitDate(data, effective.release);
+                                            notes.push(typedDate && typedDate < today
+                                              ? `El release de ${typed} días caería el ${formatDate(typedDate)}, una fecha ya pasada. Se deja igual que el depósito: ${effective.release} días (${formatDate(fixedDate)}).`
+                                              : `El release no puede ser posterior al depósito (${terms.deposit} días). Se ajusta a ${effective.release} días (${formatDate(fixedDate)}).`);
+                                          } else if (typedDate && typedDate < today) {
+                                            notes.push(`${label}: ${typed} días antes de la llegada es el ${formatDate(typedDate)}, una fecha ya pasada. Revisa este plazo.`);
+                                          }
+                                          if (notes.length) setTimeout(() => window.alert("⚠️ " + notes.join("\n\n")), 0);
+                                        }}
                                         className="w-12 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-slate-800" />
                                       días antes
                                       <span className="ml-auto tabular-nums">{date ? <time dateTime={date} className="font-bold text-indigo-800">{formatDate(date)}</time> : <span className="text-slate-400">Sin entrada</span>}</span>
@@ -6974,7 +7010,12 @@ ${emailContent}`;
                                 );
                               })}
                             </div>
-                            {planLinked && <p className="mt-1 text-[10px] text-slate-500">El depósito y el pago restante son los «Días antes» de los plazos de pago de arriba.</p>}
+                            {(() => {
+                              const raw = coherentTerms(linkTermsToPlan(baseTerms, formData.Es_Credito ? [] : plan));
+                              if (!raw || Number(raw.release) === Number(terms.release)) return null;
+                              return <p className="mt-1 rounded-md bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-800"><i className="fas fa-triangle-exclamation mr-1"></i>La llegada está a menos de {raw.release} días: el release de {raw.release} días quedaría en una fecha pasada, así que coincide con el depósito ({terms.release} días).</p>;
+                            })()}
+                            {planLinked && <p className="mt-1 text-[10px] text-slate-500">El depósito y el pago restante son los «Días antes» de los plazos de pago de arriba. El release no puede ser posterior al depósito ni quedar en una fecha pasada.</p>}
                           </div>
                         );
                       })()}
@@ -7631,10 +7672,12 @@ ${emailContent}`;
           rows: resolvePaymentDates(g.PaymentPlan_JSON, scope.data).filter(row =>
             scope.key ? row.stayId === scope.key : true
           ),
-          terms: coherentTerms(linkTermsToPlan(scope.key ? g.seriesOperationalTerms?.[scope.key] : g.operationalTerms,
-            g.Es_Credito ? [] : resolvePaymentDates(g.PaymentPlan_JSON, scope.data).filter(row => scope.key ? row.stayId === scope.key : true)))
+          terms: releaseNotPast(coherentTerms(linkTermsToPlan(scope.key ? g.seriesOperationalTerms?.[scope.key] : g.operationalTerms,
+            g.Es_Credito ? [] : resolvePaymentDates(g.PaymentPlan_JSON, scope.data).filter(row => scope.key ? row.stayId === scope.key : true))), scope.data)
         }));
         const independentConditions = documentPaymentScopes.some(scope => scope.key);
+        // Opción del presupuesto: sin condiciones de pago ni release (la confirmación las muestra siempre).
+        const hidePaymentsInDoc = docMode === 'presupuesto' && !!g.hidePaymentInQuote;
 
         const isCustomBudget = !!g.hasCustomClauses;
         const isCustomConf = !!g.hasCustomClausesConf;
@@ -7769,7 +7812,7 @@ ${emailContent}`;
         };
 
         // Función auxiliar para reemplazo de variables
-        const parseClauseVariables = (text, title = "") => {
+        const parseClauseVariablesBase = (text, title = "") => {
           if (!text) return "";
           if (g.contractClauseVersion) return window.NexusContractClauses.resolveReferences(text, {
             hasPayments: documentPaymentScopes.some(scope => scope.rows.length > 0),
@@ -7845,6 +7888,20 @@ ${emailContent}`;
           parsed = parsed.replace(/{RELEASE_15}/g, getRelDate(15));
           parsed = parsed.replace(/{RELEASE_7}/g, getRelDate(7));
           return parsed;
+        };
+        // Sin condiciones de pago en el presupuesto: las cláusulas no remiten a un apartado que no aparece.
+        const parseClauseVariables = (text, title = "") => {
+          const base = parseClauseVariablesBase(text, title);
+          if (!hidePaymentsInDoc || !base) return base;
+          const cleanTitle = String(title || "").trim();
+          if (/^dep[oó]sito, pagos y release$/i.test(cleanTitle) || /^forma de pago$/i.test(cleanTitle)) {
+            return "Las condiciones de pago, depósito y release se indicarán en la confirmación de la reserva. Cuando se haya fijado un release, el cliente deberá comunicar por escrito el cupo que desea mantener en la fecha indicada. Las habitaciones liberadas expresamente dentro de ese plazo se podrán volver a comercializar sin gastos de cancelación.";
+          }
+          return base
+            .replace(/(?:los )?indicad[oa]s en el apartado Condiciones de pago(?: del (?:presente )?documento)?/gi, "que se indiquen en la confirmación de la reserva")
+            .replace(/v[ée]ase el apartado Condiciones de pago/gi, "se indicarán en la confirmación de la reserva")
+            .replace(/en el plazo indicado para cada estancia/gi, "en el plazo que se indique en la confirmación")
+            .replace(/en las fechas indicadas en Release y plazos operativos/gi, "en las fechas que se indiquen en la confirmación");
         };
 
         const activeRoomsMap = Object.entries(g.roomCounts || {}).reduce((acc, [type, count]) => {
@@ -8694,12 +8751,12 @@ ${emailContent}`;
                         </div>
                       )}
 
-                      {independentConditions && (
+                      {independentConditions && !hidePaymentsInDoc && (
                         <p className="text-xs font-bold text-slate-700">
                           Las condiciones de contratación se aplican de forma independiente a cada estancia de la serie.
                         </p>
                       )}
-                      {documentPaymentScopes.filter(scope => scope.rows.length || scope.terms || scope.key).map(scope => (
+                      {!hidePaymentsInDoc && documentPaymentScopes.filter(scope => scope.rows.length || scope.terms || scope.key).map(scope => (
                         <section key={scope.key || "joint"} className={scope.label ? "quote-stay-block break-inside-avoid rounded-2xl print:rounded-lg border border-slate-300 overflow-hidden" : "space-y-2 break-inside-avoid"}>
                           {scope.label && (
                             <h4 className="quote-stay-head flex items-center justify-between gap-3 px-4 py-2 text-xs font-black text-slate-800 bg-slate-100 border-b border-slate-300" style={{ borderLeft: `4px solid ${brandHex}` }}>
