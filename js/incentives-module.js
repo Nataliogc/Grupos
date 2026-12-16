@@ -14,6 +14,21 @@
   const closers = ['admin', 'direction', 'administration'];
   const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(new Date());
   let member;
+  const hotelFiscal = {
+    guadiana: { company: 'SWEETMOON DESARROLLOS S.L.', nif: 'B87067302', address: 'C/ Guadiana, 36', cp: '13002', city: 'Ciudad Real' },
+    cumbria: { company: 'MOON FREE PORT, S.L.', nif: 'B87895058', address: 'Carretera de Toledo, 26', cp: '13005', city: 'Ciudad Real' }
+  };
+
+  function hotelDetails(a, en, withLogo) {
+    return core.scopeHotels(a.scope).map(key => {
+      const hotel = hotelFiscal[key];
+      const logo = withLogo ? '<img alt="' + escape(scopes[key]) + '" src="Logos/' +
+        escape(encodeURIComponent(scopes[key])) + '.jpg">' : '<strong>' + escape(scopes[key]) + '</strong><br>';
+      return '<div>' + logo + '<strong>' + escape(hotel.company) + '</strong><br>' +
+        (en ? 'Tax ID (NIF) ' : 'NIF ') + escape(hotel.nif) + '<br>' +
+        escape(hotel.address + ' · ' + hotel.cp + ' ' + hotel.city) + '</div>';
+    }).join('');
+  }
   let scopesAllowed = [];
   let agreements = [];
   let current = null;
@@ -29,6 +44,18 @@
   }
 
   async function load() {
+    try {
+      const settings = (await window.db.collection('settings').doc('main').get()).data();
+      if (settings?.cumbria) settings.cumbria = window.cumbriaAddress(settings.cumbria);
+      for (const [key, hotel] of Object.entries(hotelFiscal)) {
+        for (const field of Object.keys(hotel)) {
+          const value = String(settings?.[key]?.[field] ?? '').trim();
+          if (value) hotel[field] = value;
+        }
+      }
+    } catch (error) {
+      console.warn('Se usarán los datos fiscales predeterminados de Nexus.', error);
+    }
     const snapshots = await Promise.all(scopesAllowed.map(scope => collection(scope).get({ source: 'server' })));
     agreements = snapshots.flatMap(snapshot => snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })))
       .sort((a, b) => b.year - a.year || a.agency.localeCompare(b.agency, 'es'));
@@ -65,11 +92,12 @@
 
   function renderList() {
     const years = [...new Set(agreements.map(a => a.year))];
+    const previousSearch = list.querySelector('input')?.value || '';
     const previousYear = list.querySelector('select')?.value || '';
     list.innerHTML = '<div class="incentives-list-heading"><h2>Acuerdos</h2><span id="results-count"></span></div>' +
       '<div class="incentives-filters"><label>Ejercicio<select class="' + field +
       '"><option value="">Todos</option>' + years.map(year => '<option>' + year + '</option>').join('') +
-      '</select></label><label>Agencia<input class="' + field + '" type="search" placeholder="Buscar agencia"></label>' +
+      '</select></label><label>Agencia<input class="' + field + '" type="search" placeholder="Buscar por nombre o ID"></label>' +
       '<label>Hotel<select id="scope-filter" class="' + field + '"><option value="">Todos</option>' +
       scopesAllowed.map(key => '<option value="' + key + '">' + scopes[key] + '</option>').join('') +
       '</select></label><label>Estado<select id="status-filter" class="' + field +
@@ -79,17 +107,18 @@
     const scopeFilter = get('scope-filter');
     const statusFilter = get('status-filter');
     const agencyFilter = list.querySelector('input');
+    agencyFilter.value = previousSearch;
     if (years.includes(Number(previousYear))) yearFilter.value = previousYear;
     const show = () => {
       const shown = agreements.filter(a => (!yearFilter.value || a.year === Number(yearFilter.value)) &&
-        a.agency.toLowerCase().includes(agencyFilter.value.trim().toLowerCase()) &&
+        core.matchesAgencySearch(a.agency, agencyFilter.value) &&
         (!scopeFilter.value || a.scope === scopeFilter.value) &&
         (!statusFilter.value || a.status === statusFilter.value));
       get('results-count').textContent = shown.length + (shown.length === 1 ? ' acuerdo' : ' acuerdos');
-      get('results').innerHTML = table(['Agencia', 'Ejercicio', 'Hotel', 'Estado', 'Noches elegibles', 'Tramo', 'Próximo tramo', 'Rápel'],
+      get('results').innerHTML = table(['ID agencia', 'Agencia', 'Ejercicio', 'Hotel', 'Estado', 'Noches elegibles', 'Tramo', 'Próximo tramo', 'Rápel'],
         shown.map((a, index) => {
           const totals = totalsFor(a);
-          return ['<button type="button" class="incentives-agency" data-open="' + index + '">' + escape(a.agency) + '</button>',
+          return [core.agencyNumber(a.agency), '<button type="button" class="incentives-agency" data-open="' + index + '">' + escape(a.agency) + '</button>',
             escape(a.year), escape(scopes[a.scope]), badge(a.status), escape(totals.nights), core.hasRebate(a) ? escape(totals.rate) + ' %' : '—', nextTranche(totals, a),
             '<strong class="incentives-amount">' + core.formatMoney(totals.incentive) + '</strong>'];
         }));
@@ -181,7 +210,9 @@
       '<label class="block">Una gratuidad por cada<input class="' + field + '" name="gratuityEvery" type="number" min="0" max="1000" step="1" value="' +
         escape(a.gratuityEvery || '') + '"></label>' +
       '<label class="block">Máximo por grupo (0 = sin límite)<input class="' + field + '" name="gratuityMax" type="number" min="0" max="100" step="1" value="' +
-        escape(a.gratuityMax || 0) + '"></label></div></section>' +
+        escape(a.gratuityMax || 0) + '"></label>' +
+      select('Habitación de la gratuidad', 'gratuityRoom', { '': 'Sin especificar', doble: 'Doble', individual: 'Individual' }, a.gratuityRoom || '') +
+      '</div></section>' +
       '<p class="text-sm text-slate-600">La forma de pago y la cancelación se trasladan a los presupuestos de esta agencia.</p>' +
       '<p class="text-sm text-slate-600">El porcentaje alcanzado se aplica a toda la producción elegible.</p>' +
       (canEdit ? '<button class="' + button + ' incentives-primary">' + (isDraft ? 'Guardar borrador' : 'Guardar cambios del acuerdo') + '</button>' : '') + '</fieldset></form>' +
@@ -297,7 +328,9 @@
       (a.tariffs.some(t => core.tariffDetails(t).roomType) ? ' Other room types and meal plans are quoted separately.' : '')];
     if (a.gratuityUnit && Number(a.gratuityEvery) > 0) {
       const people = a.gratuityUnit === 'personas';
-      terms.push('Complimentary stays', (people ? 'One guest stays free' : 'One room is complimentary') +
+      const room = a.gratuityRoom === 'doble' ? 'double ' : a.gratuityRoom === 'individual' ? 'single ' : '';
+      terms.push('Complimentary stays', (people ? 'One guest stays free' + (room ? ' in a ' + room + 'room' : '')
+        : 'One ' + room + 'room is complimentary') +
         ' for every ' + a.gratuityEvery + (people ? ' paying guests' : ' paid rooms') + ' per night' +
         (Number(a.gratuityMax) > 0 ? ', up to a maximum of ' + a.gratuityMax + ' per group' : '') +
         '. Complimentary stays do not count towards eligible revenue.');
@@ -310,7 +343,7 @@
         (a.base === 'iva' ? 'including' : 'excluding') + ' VAT. No rebate is payable below the first threshold.',
         'Booking conditions', 'The agency must be up to date with payments. Combining the rebate with other discounts or incentives requires express approval. Bookings are subject to availability. No room allotment is guaranteed.');
     } else {
-      terms.push('Booking conditions', 'Rates are subject to availability and hotel confirmation. No room allotment is guaranteed. No volume rebate or incentive applies.');
+      terms.push('Booking conditions', 'Rates are subject to availability and hotel confirmation. No room allotment is guaranteed.');
     }
     const method = { tarjeta: 'card', transferencia: 'bank transfer' }[a.paymentMethod];
     const days = n => Number(n) + (Number(n) === 1 ? ' day' : ' days');
@@ -365,9 +398,12 @@
       '<div id="contract-summary"></div><label class="incentives-document-text">Texto del acuerdo' +
       '<textarea id="agreement-text" class="' + field + '" rows="16"></textarea></label>' +
       '<label>Comercial<input class="' + field + '" id="sales-name" value="' + escape(name) + '"></label>' +
+      (editable.includes(member.roleKey) ? core.scopeHotels(a.scope).map(key =>
+        '<label><input id="' + key + '-signature" type="checkbox" checked> Incluir firma y sello de ' +
+        escape(scopes[key]) + '</label>').join('') : '') +
       '<header>' + ['Firma', 'Sello'].map((label, i) => '<label>' + label +
         ' (PNG o JPG)<input type="file" id="mark-' + i + '" accept="image/png,image/jpeg"></label>').join('') +
-      '</header><small>Las imágenes son opcionales y solo se usan para este PDF. Sin ellas queda espacio para firmar a mano. Revisa los textos libres antes de imprimir.</small></div>';
+      '</header><small>Las imágenes que adjuntes sustituyen a la firma y el sello automáticos solo en este PDF. Revisa los textos libres antes de imprimir.</small></div>';
   }
 
   function bindDocument(a) {
@@ -385,7 +421,8 @@
       editor.value = drafts.get(editor.lang) ?? terms.filter((_, i) => i % 2 === 0)
         .map((heading, i) => heading + '\n' + terms[2 * i + 1]).join('\n\n');
       get('contract-summary').innerHTML = '<h3>' + contractTitle(a, en) + ' ' + escape(a.year) +
-        '</h3><p>' + escape(a.agency + ' · ' + hotelNames(a, en)) + '</p>' + documentTables(a, en);
+        '</h3><p>' + escape(a.agency + ' · ' + hotelNames(a, en)) +
+        '<small>' + (en ? 'Agency ID ' : 'ID agencia ') + core.agencyNumber(a.agency) + '</small></p>' + hotelDetails(a, en, false) + documentTables(a, en);
     }
     editor.oninput = () => drafts.set(editor.lang, editor.value);
     language.onchange = refresh;
@@ -395,27 +432,35 @@
 
   function printAgreement(a, text, en) {
     const frame = document.createElement('iframe');
+    const printDate = new Intl.DateTimeFormat(en ? 'en-GB' : 'es-ES', {
+      timeZone: 'Europe/Madrid', day: 'numeric', month: 'long', year: 'numeric'
+    }).format(new Date());
     const filename = [a.agency, ...core.scopeHotels(a.scope).map(key => scopes[key]), en ? 'Agreement' : 'Acuerdo', a.year]
       .join(' - ').replace(/[\\/:*?"<>|\x00-\x1f]/g, '-');
     const signer = get('sales-name').value.trim();
     const marks = [0, 1].map(i => get('mark-' + i).files[0]).filter(Boolean).map(file => URL.createObjectURL(file));
-    const logos = core.scopeHotels(a.scope).map(key => '<img alt="' + escape(scopes[key]) +
-      '" src="Logos/' + escape(encodeURIComponent(scopes[key])) + '.jpg">').join('');
+    if (!marks.length && editable.includes(member.roleKey)) {
+      for (const key of core.scopeHotels(a.scope)) {
+        if (get(key + '-signature')?.checked) marks.push('Logos/firma-' + key + '.png');
+      }
+    }
+    const logos = hotelDetails(a, en, true);
     frame.title = filename;
     frame.className = 'incentives-print-frame';
     frame.srcdoc = '<!doctype html><html lang="' + (en ? 'en' : 'es') + '"><head><meta charset="utf-8"><title>' +
       escape(filename) + '</title><style>' +
-      '@page{size:A4;margin:14mm}body{font:10.5pt/1.45 Arial,sans-serif;color:#14243a;margin:0}header{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #214d50;padding-bottom:8pt}h1{font-size:18pt;margin:0 0 4pt}h3{color:#214d50;font-size:11pt;margin:12pt 0 4pt;break-after:avoid}p{margin:0}table{width:100%;border-collapse:collapse;font-size:9.5pt}th,td{text-align:left;padding:5pt;border:1px solid #b9c9d4}th{background:#edf3f6}tr,section,header{break-inside:avoid}.signatures{display:flex;justify-content:space-between;margin-top:12pt}.signatures article{width:46%}.signatures p{border-top:1px solid #576774;padding-top:5pt}.terms p{white-space:pre-wrap}.logos,.marks{display:flex;align-items:center;gap:6pt}.logos img{width:78pt;height:52pt;object-fit:contain}.marks{height:68pt}.marks img{max-width:48%;max-height:52pt}small{display:block;margin-top:6pt}' +
+      '@page{size:A4;margin:14mm}body{font:10.5pt/1.45 Arial,sans-serif;color:#14243a;margin:0}header{border-bottom:2px solid #214d50;padding-bottom:8pt}h1{font-size:18pt;margin:0 0 4pt}h3{color:#214d50;font-size:11pt;margin:12pt 0 4pt;break-after:avoid}p{margin:0}table{width:100%;border-collapse:collapse;font-size:9.5pt}th,td{text-align:left;padding:5pt;border:1px solid #b9c9d4}th{background:#edf3f6}tr,section,header{break-inside:avoid}.signatures{display:flex;justify-content:space-between;margin-top:12pt}.signatures article{width:46%}.signatures p{border-top:1px solid #576774;padding-top:5pt}.terms p{white-space:pre-wrap}.logos,.marks{display:flex;align-items:center;gap:6pt}.logos{margin-top:5pt;font-size:8.5pt;line-height:1.35;text-align:center}.logos div{flex:1}.logos img{display:block;margin:0 auto 2pt;width:78pt;height:38pt;object-fit:contain}.marks{height:85pt}.marks img{max-width:48%;max-height:80pt}.marks img:only-child{max-width:100%}small{display:block;margin-top:6pt}' +
       '</style></head><body><header><div>' + (a.status === 'draft' ? (en ? 'DRAFT · ' : 'BORRADOR · ') : '') +
       escape(a.year) + '<h1>' + contractTitle(a, en) + '</h1><p>' + escape(a.agency + ' · ' + hotelNames(a, en)) +
+        '<small>' + (en ? 'Agency ID ' : 'ID agencia ') + core.agencyNumber(a.agency) + '</small>' +
       '</p></div><div class="logos">' + logos + '</div></header>' + documentTables(a, en) +
       '<div class="terms">' + text.split(/\n\s*\n/).map(block => {
         const [heading, ...lines] = block.trim().split('\n');
         return '<section><h3>' + escape(heading) + '</h3><p>' + escape(lines.join('\n')) + '</p></section>';
       }).join('') + '</div><section class="signatures"><article><div class="marks">' +
       marks.map(url => '<img src="' + escape(url) + '">').join('') + '</div><p>' +
-      (en ? 'Hotel representative' : 'Por el establecimiento') + (signer ? ' · ' + escape(signer) : '') +
-      '</p><small>' + (en ? 'Date' : 'Fecha') + ' __________________</small></article><article><div class="marks"></div><p>' +
+      (en ? 'Sales representative' : 'Comercial') + (signer ? ' · ' + escape(signer) : '') +
+      '</p><small>' + (en ? 'Date: ' : 'Fecha: ') + escape(printDate) + '</small></article><article><div class="marks"></div><p>' +
       (en ? 'Agency representative' : 'Por la agencia') + '</p><small>' + (en ? 'Name and date' : 'Nombre y fecha') +
       ' __________________</small></article></section></body></html>';
     frame.onload = () => {
@@ -423,12 +468,12 @@
       const previous = document.title;
       function cleanup() {
         document.title = previous;
-        marks.forEach(url => URL.revokeObjectURL(url));
+        marks.filter(url => url.startsWith('blob:')).forEach(url => URL.revokeObjectURL(url));
         frame.remove();
       }
       if ([...printWindow.document.images].some(img => !img.naturalWidth)) {
         cleanup();
-        return notice('No se pudo cargar un logo, la firma o el sello. Revisa las imágenes.');
+        return notice('No se pudo cargar un logo, la firma o el sello. Si falta una firma, adjúntala o desmarca la opción automática.');
       }
       document.title = filename;
       printWindow.addEventListener('afterprint', cleanup, { once: true });
@@ -538,7 +583,7 @@
     const a = current;
     const tabs = { 'Datos fiscales': fiscalData, Condiciones: conditions, 'Redactar acuerdo': documentDraft, 'Reservas Nexus': nexusReservations, Producción: production, Seguimiento: summary, Liquidación: settlement };
     detail.hidden = false;
-    const metadata = a.id ? '<p>' + escape(scopes[a.scope]) + ' · Ejercicio ' + escape(a.year) + '</p>' : '';
+    const metadata = a.id ? '<p>ID agencia ' + core.agencyNumber(a.agency) + ' · ' + escape(scopes[a.scope]) + ' · Ejercicio ' + escape(a.year) + '</p>' : '';
     detail.innerHTML = '<header class="incentives-detail-heading"><div><h2>' + escape(a.agency || 'Nuevo acuerdo') +
       '</h2>' + metadata + '</div>' + (a.id ? badge(a.status) : '') + '</header>' +
       (a.id ? '<nav aria-label="Secciones del acuerdo" class="incentives-tabs">' + Object.keys(tabs).map(label =>
@@ -614,7 +659,7 @@
       throw new Error('Los plazos de la forma de pago deben sumar 100 %.');
     }
     const gratuities = { gratuityUnit: data.gratuityUnit || '', gratuityEvery: Math.trunc(Number(data.gratuityEvery) || 0),
-      gratuityMax: Math.trunc(Number(data.gratuityMax) || 0) };
+      gratuityMax: Math.trunc(Number(data.gratuityMax) || 0), gratuityRoom: data.gratuityUnit ? data.gratuityRoom || '' : '' };
     if (gratuities.gratuityUnit && (gratuities.gratuityEvery < 1 || gratuities.gratuityMax < 0)) {
       throw new Error('Indica cada cuántas habitaciones o personas se concede una gratuidad.');
     }
@@ -735,7 +780,7 @@
           }),
           tiers: existing.tiers.map(t => ({ nights: t.nights, rate: t.rate })),
           paymentMethod: existing.paymentMethod || '', paymentPlan: existing.paymentPlan || [], cancellationTiers: existing.cancellationTiers || [],
-          gratuityUnit: existing.gratuityUnit || '', gratuityEvery: existing.gratuityEvery || 0, gratuityMax: existing.gratuityMax || 0
+          gratuityUnit: existing.gratuityUnit || '', gratuityEvery: existing.gratuityEvery || 0, gratuityMax: existing.gratuityMax || 0, gratuityRoom: existing.gratuityRoom || ''
         })) throw new Error('Guarda el borrador antes de aprobarlo.');
         return { status: 'active' };
       }));

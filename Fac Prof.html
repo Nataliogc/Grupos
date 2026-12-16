@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+    <script src="js/cumbria-address.js?v=2.5.294"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title id="page-title">Generador de Facturas</title>
@@ -1097,8 +1098,8 @@
                 brand: "Cumbria Spa",
                 company: "MOON FREE PORT, S.L.",
                 nif: "B87895058",
-                address: "Ctra. Fuencaliente, s/n",
-                cp: "13004",
+                address: "Carretera de Toledo, 26",
+                cp: "13005",
                 city: "Ciudad Real",
                 tel: "926 25 10 25",
                 fax: "926 25 10 26",
@@ -1140,7 +1141,7 @@
                 }
                 if (cloudData) {
                     if (cloudData.guadiana) Object.assign(HOTELS.guadiana, cloudData.guadiana);
-                    if (cloudData.cumbria) Object.assign(HOTELS.cumbria, cloudData.cumbria);
+                    if (cloudData.cumbria) Object.assign(HOTELS.cumbria, window.cumbriaAddress(cloudData.cumbria));
                     // Nombre comercial (Configuración > Nombre comercial); por defecto el oficial de cada hotel
                     applyTradeNames();
                     // log

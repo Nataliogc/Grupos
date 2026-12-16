@@ -3130,7 +3130,8 @@
             agreementId: quoteAgreement.id, agency: quoteAgreement.agency, year: quoteAgreement.year,
             paymentMethod: quoteAgreement.paymentMethod || '', paymentPlan: quoteAgreement.paymentPlan || [],
             cancellationTiers: quoteAgreement.cancellationTiers || [],
-            gratuityUnit: quoteAgreement.gratuityUnit || '', gratuityEvery: quoteAgreement.gratuityEvery || 0, gratuityMax: quoteAgreement.gratuityMax || 0
+            gratuityUnit: quoteAgreement.gratuityUnit || '', gratuityEvery: quoteAgreement.gratuityEvery || 0, gratuityMax: quoteAgreement.gratuityMax || 0,
+            gratuityRoom: quoteAgreement.gratuityRoom || ''
           };
         }
         if (!normalizedFormData.Com_Comercial || String(normalizedFormData.Com_Comercial).trim() === '') {

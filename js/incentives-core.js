@@ -69,6 +69,23 @@
       .toLowerCase().trim().replace(/\s+/g, ' ');
   }
 
+  // Referencia de búsqueda local. La vinculación de reservas sigue usando el nombre.
+  function agencyNumber(name) {
+    const key = normalizeName(name);
+    let hash = 2166136261;
+    for (let i = 0; i < key.length; i++) {
+      hash = Math.imul(hash ^ key.charCodeAt(i), 16777619);
+    }
+    return String(hash >>> 0).padStart(10, '0');
+  }
+
+  function matchesAgencySearch(name, query) {
+    const term = normalizeName(query);
+    if (normalizeName(name).includes(term)) return true;
+    const digits = term.replace(/^(?:id agencia|agency id|id|#)\s*/, '').replace(/[ -]/g, '');
+    return /^\d+$/.test(digits) && agencyNumber(name).includes(digits);
+  }
+
   function matchesAgreement(candidate, group, agencyName) {
     const agency = normalizeName(agencyName);
     const hotel = normalizeName(group.Hotel_Asignado || group.Hotel);
@@ -139,8 +156,6 @@
       'El acuerdo se aplica a ' + a.agency + ' para estancias del 1 de enero al 31 de diciembre de ' + a.year + ' en ' + hotelsText + '.',
       ...(tariffsText(a) ? ['Tarifas acordadas', tariffsText(a)] : []),
       ...(gratuityText(a) ? ['Gratuidades', gratuityText(a)] : []),
-      'Incentivo por volumen',
-      'Este acuerdo no incluye rápel ni incentivo por volumen de producción.',
       'Condiciones de aplicación',
       'Tarifas sujetas a disponibilidad y a confirmación del hotel. El acuerdo no garantiza cupos.',
       ...(paymentText(a) ? ['Forma de pago', paymentText(a)] : []),
@@ -173,7 +188,10 @@
     const every = Number(terms?.gratuityEvery) || 0;
     if (!terms?.gratuityUnit || every <= 0) return '';
     const unit = terms.gratuityUnit === 'personas' ? 'personas de pago' : 'habitaciones de pago';
-    const free = terms.gratuityUnit === 'personas' ? 'una plaza gratuita' : 'una habitación gratuita';
+    const room = ['doble', 'individual'].includes(terms.gratuityRoom) ? ' ' + terms.gratuityRoom : '';
+    const free = terms.gratuityUnit === 'personas'
+      ? 'una plaza gratuita' + (room ? ' en habitación' + room : '')
+      : 'una habitación' + room + ' gratuita';
     const max = Number(terms.gratuityMax) || 0;
     return 'Se concede ' + free + ' por cada ' + every + ' ' + unit + ' y noche' +
       (max ? ', con un máximo de ' + max + ' por grupo' : '') + '. Las gratuidades no computan como producción.';
@@ -294,7 +312,7 @@
     }).sort((a, b) => a.entrada.localeCompare(b.entrada));
   }
 
-  const api = { hasRebate, gratuityText, paymentMethods, paymentText, cancellationText, productionFromGroups, columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups, matchesAgreement, normalizeName, roomTypes, boards, normalizeBoard, tariffDetails, tariffCode, tariffDescription, agreementText, parseSeriesDates, quoteTariff };
+  const api = { agencyNumber, matchesAgencySearch, hasRebate, gratuityText, paymentMethods, paymentText, cancellationText, productionFromGroups, columns, hotels, tiers, states, formatMoney, scopeHotels, rowKey, parseRows, classify, summarize, linkedGroups, matchesAgreement, normalizeName, roomTypes, boards, normalizeBoard, tariffDetails, tariffCode, tariffDescription, agreementText, parseSeriesDates, quoteTariff };
   if (typeof module !== 'undefined') module.exports = api;
   else root.NexusIncentives = api;
 })(globalThis);

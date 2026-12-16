@@ -34,3 +34,7 @@ test_*.js
 !test_capasuite_pricing.js
 test_*.csv
 patch_*.py
+
+# Firmas locales para acuerdos
+/Logos/firma-cumbria.png
+/Logos/firma-guadiana.png

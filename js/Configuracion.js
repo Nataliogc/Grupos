@@ -150,8 +150,8 @@ var App = function App() {
         nif: "B87895058",
         legal: "Inscrito en el tomo 699 de libro 0 folio 2 hoja CR-32491 inscripción 2ª",
         irus: "",
-        address: "Ctra. Fuencaliente, s/n",
-        cp: "13004",
+        address: "Carretera de Toledo, 26",
+        cp: "13005",
         city: "Ciudad Real",
         tel: "926 25 10 25",
         email: "recepcion@hotelcumbria.es",
@@ -270,6 +270,7 @@ var App = function App() {
     db.collection("settings").doc("main").get().then(function (doc) {
       if (doc.exists) {
         var data = doc.data();
+        if (data.cumbria) data.cumbria = window.cumbriaAddress(data.cumbria);
         setConfig(function (prev) {
           // MIGRATION: Migrate clauses from guadiana to common if missing
           var migratedCommon = _objectSpread(_objectSpread({}, prev.common), data.common || {});
