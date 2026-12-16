@@ -97,7 +97,7 @@
     list.innerHTML = '<div class="incentives-list-heading"><h2>Acuerdos</h2><span id="results-count"></span></div>' +
       '<div class="incentives-filters"><label>Ejercicio<select class="' + field +
       '"><option value="">Todos</option>' + years.map(year => '<option>' + year + '</option>').join('') +
-      '</select></label><label>Agencia<input class="' + field + '" type="search" placeholder="Buscar por nombre o ID"></label>' +
+      '</select></label><label>Agencia<input class="' + field + '" type="search" placeholder="Buscar por nombre, PMS o ID"></label>' +
       '<label>Hotel<select id="scope-filter" class="' + field + '"><option value="">Todos</option>' +
       scopesAllowed.map(key => '<option value="' + key + '">' + scopes[key] + '</option>').join('') +
       '</select></label><label>Estado<select id="status-filter" class="' + field +
@@ -111,14 +111,14 @@
     if (years.includes(Number(previousYear))) yearFilter.value = previousYear;
     const show = () => {
       const shown = agreements.filter(a => (!yearFilter.value || a.year === Number(yearFilter.value)) &&
-        core.matchesAgencySearch(a.agency, agencyFilter.value) &&
+        core.matchesAgencySearch(a.agency, agencyFilter.value, a.contractOptions?.pmsCode) &&
         (!scopeFilter.value || a.scope === scopeFilter.value) &&
         (!statusFilter.value || a.status === statusFilter.value));
       get('results-count').textContent = shown.length + (shown.length === 1 ? ' acuerdo' : ' acuerdos');
-      get('results').innerHTML = table(['ID agencia', 'Agencia', 'Ejercicio', 'Hotel', 'Estado', 'Noches elegibles', 'Tramo', 'Próximo tramo', 'Rápel'],
+      get('results').innerHTML = table(['Código PMS / ID', 'Agencia', 'Ejercicio', 'Hotel', 'Estado', 'Noches elegibles', 'Tramo', 'Próximo tramo', 'Rápel'],
         shown.map((a, index) => {
           const totals = totalsFor(a);
-          return [core.agencyNumber(a.agency), '<button type="button" class="incentives-agency" data-open="' + index + '">' + escape(a.agency) + '</button>',
+          return [escape(a.contractOptions?.pmsCode || core.agencyNumber(a.agency)), '<button type="button" class="incentives-agency" data-open="' + index + '">' + escape(a.agency) + '</button>',
             escape(a.year), escape(scopes[a.scope]), badge(a.status), escape(totals.nights), core.hasRebate(a) ? escape(totals.rate) + ' %' : '—', nextTranche(totals, a),
             '<strong class="incentives-amount">' + core.formatMoney(totals.incentive) + '</strong>'];
         }));
@@ -173,6 +173,30 @@
       '</section>';
   }
 
+  const optionLabels = {
+    vatIncluded: 'IVA incluido', nonCommissionable: 'Tarifas no comisionables',
+    buffet: 'Desayuno buffet en las tarifas AD', twin: 'Doble estándar con dos camas individuales (twin)',
+    refundUntilPenalty: 'Anticipos reembolsables solo durante la cancelación gratuita',
+    noShow: 'No presentación: 100 % de la estancia',
+    earlyDeparture: 'Salida anticipada: 100 % de las noches pendientes'
+  };
+
+  function agreementOptions(a) {
+    const saved = a.contractOptions || {};
+    const legacy = a.cancellationTiers?.some(t => t.fullStayCharges) || false;
+    const options = { pmsCode: saved.pmsCode || '' };
+    for (const key of Object.keys(optionLabels)) {
+      options[key] = saved[key] ?? (['noShow', 'earlyDeparture'].includes(key) && legacy);
+    }
+    return options;
+  }
+
+  function agencyReference(a, en) {
+    const pms = a.contractOptions?.pmsCode;
+    return pms ? (en ? 'PMS agency code ' : 'Código de agencia PMS ') + escape(pms)
+      : (en ? 'Internal ID ' : 'ID interno ') + core.agencyNumber(a.agency);
+  }
+
   function conditions(a) {
     const formField = (label, name, value, attrs = '') =>
       '<label class="block">' + label + '<input class="' + field + '" name="' + name + '" value="' +
@@ -205,9 +229,13 @@
       '<div>' + select('Medio de pago', 'paymentMethod', { '': 'Sin especificar', ...core.paymentMethods }, a.paymentMethod || '') +
         rowEditor('paymentPlan', (a.paymentPlan || []).map(p => [p.percent, p.days]), canEdit) + '</div>' +
       '<div>' + rowEditor('cancellationTiers', (a.cancellationTiers || []).map(t => [t.days, t.percent]), canEdit) +
-      '<label class="block"><input type="checkbox" name="fullStayCharges"' +
-      (a.cancellationTiers?.some(t => t.fullStayCharges === true) ? ' checked' : '') +
-      '> No presentación: 100 % de la estancia. Salida anticipada: 100 % de las noches pendientes.</label></div></div>' +
+      '</div></div>' +
+      '<section class="incentives-editor"><h3>Condiciones específicas de este acuerdo</h3>' +
+      '<label>Código de agencia PMS<input class="' + field + '" name="pmsCode" inputmode="numeric" pattern="[0-9]{1,20}" maxlength="20" value="' +
+      escape(a.contractOptions?.pmsCode) + '" placeholder="Opcional"></label><div class="incentives-condition-grid">' +
+      Object.entries(optionLabels).map(([key, label]) => '<label><input type="checkbox" name="' + key + '"' +
+        (agreementOptions(a)[key] ? ' checked' : '') + '> ' + label + '</label>').join('') +
+      '</div><small>Solo se incluirán las condiciones marcadas.</small></section>' +
       '<section class="incentives-editor"><h3>Estancia mínima y fechas excluidas</h3>' +
       select('Estancia mínima de fin de semana', 'weekendMinimum', {
         '': 'Sin mínimo', night: 'Dos noches si la estancia incluye la noche del viernes o del sábado',
@@ -379,8 +407,14 @@
     const rates = table(en ? ['Room type', 'Guests', 'Meal plan', 'Rate per room per night'] :
       ['Tipo de habitación', 'Personas', 'Régimen', 'Precio por habitación y noche'], a.tariffs.map(item => {
         const rate = core.tariffDetails(item);
+        const standard = rate.roomType === 'estandar';
+        const twin = standard && rate.guests === 2 && a.contractOptions?.twin;
+        const room = twin ? (en ? 'Twin room (two single beds)' : 'Doble twin (dos camas individuales)')
+          : standard && rate.guests === 1 ? (en ? 'Single occupancy' : 'Uso individual') : rooms[rate.roomType];
+        const board = rate.board === 'HD' && a.contractOptions?.buffet
+          ? (en ? 'Bed and buffet breakfast' : 'Alojamiento y desayuno buffet') : boards[rate.board];
         return rate.roomType
-          ? [escape(rooms[rate.roomType]), escape(rate.guests), escape(boards[rate.board]), euros.format(rate.priceCents / 100)]
+          ? [escape(room), escape(rate.guests), escape(board), euros.format(rate.priceCents / 100)]
           : [escape(rate.label || rate.code), '—', '—', '—'];
       }));
     const brackets = table(en ? ['Minimum room nights', 'Annual rebate'] : ['Desde (habitaciones-noche)', 'Rápel anual'],
@@ -604,7 +638,7 @@
         .map((heading, i) => heading + '\n' + terms[2 * i + 1]).join('\n\n');
       get('contract-summary').innerHTML = '<h3>' + contractTitle(a, en) + ' ' + escape(a.year) +
         '</h3><p>' + escape(a.agency + ' · ' + hotelNames(a, en)) +
-        '<br><small>' + (en ? 'Agency ID ' : 'ID agencia ') + core.agencyNumber(a.agency) + '</small></p>' + hotelDetails(a, en, false) + documentTables(a, en);
+        '<br><small>' + agencyReference(a, en) + '</small></p>' + hotelDetails(a, en, false) + documentTables(a, en);
     }
     editor.oninput = () => drafts.set(editor.lang, editor.value);
     language.onchange = refresh;
@@ -657,7 +691,7 @@
       '</style></head><body><header class="' + (a.scope === 'ambos' ? 'joint' : '') + '"><div class="identity"><div class="period">' +
       (a.status === 'draft' ? (en ? 'DRAFT · ' : 'BORRADOR · ') : '') + (en ? 'SEASON ' : 'TEMPORADA ') +
       escape(a.year) + '</div><h1>' + contractTitle(a, en) + '</h1><p class="agency">' + escape(a.agency) +
-      '</p><span class="ref">' + (en ? 'Agency ID ' : 'ID agencia ') + core.agencyNumber(a.agency) + '</span>' +
+      '</p><span class="ref">' + agencyReference(a, en) + '</span>' +
       '</div><div class="logos">' + logos + '</div></header>' + documentTables(a, en) +
       '<div class="terms">' + text.split(/\n\s*\n/).map(block => {
         const [heading, ...lines] = block.trim().split('\n');
@@ -789,7 +823,7 @@
     const a = current;
     const tabs = { 'Datos fiscales': fiscalData, Condiciones: conditions, 'Redactar acuerdo': documentDraft, 'Reservas Nexus': nexusReservations, Producción: production, Seguimiento: summary, Liquidación: settlement };
     detail.hidden = false;
-    const metadata = a.id ? '<p>ID agencia ' + core.agencyNumber(a.agency) + ' · ' + escape(scopes[a.scope]) + ' · Ejercicio ' + escape(a.year) + '</p>' : '';
+    const metadata = a.id ? '<p>' + agencyReference(a, false) + ' · ' + escape(scopes[a.scope]) + ' · Ejercicio ' + escape(a.year) + '</p>' : '';
     detail.innerHTML = '<header class="incentives-detail-heading"><div><h2>' + escape(a.agency || 'Nuevo acuerdo') +
       '</h2>' + metadata + '</div>' + (a.id ? badge(a.status) : '') + '</header>' +
       (a.id ? '<nav aria-label="Secciones del acuerdo" class="incentives-tabs">' + Object.keys(tabs).map(label =>
@@ -811,7 +845,7 @@
       await load();
       if (result?.conditions) {
         const saved = agreements.find(item => item.id === current.id && item.scope === current.scope);
-        if (!saved || ['gratuityRoom', 'gratuityMax', 'gratuityUnit', 'gratuityEvery', 'releaseDays', 'roomingDays', 'weekendMinimum', 'excludeSpecialDates'].some(key =>
+        if (!saved || JSON.stringify(agreementOptions(saved)) !== JSON.stringify(result.conditions.contractOptions) || ['gratuityRoom', 'gratuityMax', 'gratuityUnit', 'gratuityEvery', 'releaseDays', 'roomingDays', 'weekendMinimum', 'excludeSpecialDates'].some(key =>
           (saved[key] ?? (typeof result.conditions[key] === 'number' ? 0 : '')) !== result.conditions[key])) {
           throw new Error('No se han podido verificar las condiciones guardadas. Revisa las condiciones antes de imprimir.');
         }
@@ -889,10 +923,14 @@
         (i && (t.days === cancellationTiers[i - 1].days || t.percent < cancellationTiers[i - 1].percent)))) {
       throw new Error('En cancelación, usa días distintos y una penalización que aumente al acercarse la llegada.');
     }
-    // El tramo más próximo a la llegada conserva también las condiciones de estancia.
-    if (data.fullStayCharges) {
-      if (!cancellationTiers.length) throw new Error('Añade un tramo de cancelación antes de incluir no presentación y salida anticipada.');
-      cancellationTiers[cancellationTiers.length - 1].fullStayCharges = true;
+    const contractOptions = { pmsCode: (data.pmsCode || '').trim() };
+    for (const key of Object.keys(optionLabels)) contractOptions[key] = values.has(key);
+    if ((contractOptions.noShow || contractOptions.earlyDeparture) && !cancellationTiers.length) {
+      throw new Error('Añade un tramo de cancelación para incluir la no presentación o la salida anticipada.');
+    }
+    if (contractOptions.refundUntilPenalty && (cancellationTiers.length !== 1 || cancellationTiers[0].percent !== 100 ||
+        data.paymentMethod === 'credito' || !paymentPlan.some(row => row.days > 0))) {
+      throw new Error('La devolución del anticipo requiere un prepago y un único tramo de cancelación del 100 %.');
     }
     if (new Set(tariffs.map(t => t.code)).size !== tariffs.length ||
         new Set(tariffs.map(t => core.tariffCode(t.roomType, t.guests, t.board))).size !== tariffs.length ||
@@ -911,7 +949,7 @@
     return { agency: data.agency.trim(), year, scope: data.scope, base: data.base, method: data.method,
       cutoff: data.cutoff, tariffs, tiers,
       paymentMethod: data.paymentMethod || '', paymentPlan, cancellationTiers, releaseDays, roomingDays,
-      weekendMinimum: data.weekendMinimum || '', excludeSpecialDates: values.has('excludeSpecialDates'), ...gratuities };
+      weekendMinimum: data.weekendMinimum || '', excludeSpecialDates: values.has('excludeSpecialDates'), contractOptions, ...gratuities };
   }
 
   async function moveDraft(a, fields) {
@@ -1017,9 +1055,9 @@
           }),
           tiers: existing.tiers.map(t => ({ nights: t.nights, rate: t.rate })),
           paymentMethod: existing.paymentMethod || '', paymentPlan: existing.paymentPlan || [], cancellationTiers: (existing.cancellationTiers || []).map(t =>
-            ({ days: t.days, percent: t.percent, ...(t.fullStayCharges ? { fullStayCharges: true } : {}) })),
+            ({ days: t.days, percent: t.percent })),
           releaseDays: existing.releaseDays ?? 60, roomingDays: existing.roomingDays ?? 7,
-          weekendMinimum: existing.weekendMinimum || '', excludeSpecialDates: !!existing.excludeSpecialDates,
+          weekendMinimum: existing.weekendMinimum || '', excludeSpecialDates: !!existing.excludeSpecialDates, contractOptions: agreementOptions(existing),
           gratuityUnit: existing.gratuityUnit || '', gratuityEvery: existing.gratuityEvery || 0, gratuityMax: existing.gratuityMax || 0, gratuityRoom: existing.gratuityRoom || ''
         })) throw new Error('Guarda el borrador antes de aprobarlo.');
         return { status: 'active' };

@@ -83,6 +83,18 @@ service cloud.firestore {
       function changesOnly(fields) {
         return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields.concat(['updatedBy']));
       }
+      function validContractOptions(options) {
+        return options is map && options.keys().hasOnly(['pmsCode', 'vatIncluded', 'nonCommissionable',
+          'buffet', 'twin', 'refundUntilPenalty', 'noShow', 'earlyDeparture'])
+          && options.get('pmsCode', '') is string && options.get('pmsCode', '').matches('[0-9]{0,20}')
+          && options.get('vatIncluded', false) is bool
+          && options.get('nonCommissionable', false) is bool
+          && options.get('buffet', false) is bool
+          && options.get('twin', false) is bool
+          && options.get('refundUntilPenalty', false) is bool
+          && options.get('earlyDeparture', false) is bool
+          && options.get('noShow', false) is bool;
+      }
       function validConditions(data) {
         return data.scope == scope
           && data.agency is string && data.agency.size() > 0 && data.agency.size() <= 120
@@ -94,6 +106,7 @@ service cloud.firestore {
           && data.get('paymentMethod', '') in ['', 'transferencia', 'tarjeta', 'credito']
           && data.get('paymentPlan', []) is list && data.get('paymentPlan', []).size() <= 10
           && data.get('cancellationTiers', []) is list && data.get('cancellationTiers', []).size() <= 10
+          && validContractOptions(data.get('contractOptions', {}))
           && data.get('weekendMinimum', '') in ['', 'night', 'arrival', 'both']
           && data.get('excludeSpecialDates', false) is bool
           && data.get('releaseDays', 60) is int && data.get('releaseDays', 60) >= 0 && data.get('releaseDays', 60) <= 365
@@ -126,7 +139,7 @@ service cloud.firestore {
       allow read: if permitted(['admin', 'direction', 'commercial', 'administration']) && canAccessScope();
       allow create: if commercialEditor() && canAccessScope()
         && request.resource.data.keys().hasOnly(['agency', 'year', 'scope', 'base', 'method', 'cutoff',
-          'tariffs', 'tiers', 'paymentMethod', 'paymentPlan', 'cancellationTiers', 'gratuityUnit', 'gratuityEvery', 'gratuityMax', 'gratuityRoom', 'releaseDays', 'roomingDays', 'weekendMinimum', 'excludeSpecialDates', 'rows', 'status', 'updatedBy'])
+          'tariffs', 'tiers', 'paymentMethod', 'paymentPlan', 'cancellationTiers', 'gratuityUnit', 'gratuityEvery', 'gratuityMax', 'gratuityRoom', 'releaseDays', 'roomingDays', 'weekendMinimum', 'excludeSpecialDates', 'contractOptions', 'rows', 'status', 'updatedBy'])
         && validConditions(request.resource.data)
         && request.resource.data.updatedBy == request.auth.uid
         && request.resource.data.status == 'draft' && request.resource.data.rows == [];
@@ -135,7 +148,7 @@ service cloud.firestore {
         && (
           (resource.data.status == 'draft' && request.resource.data.status == 'draft'
             && commercialEditor() && validConditions(request.resource.data)
-            && changesOnly(['agency', 'year', 'base', 'method', 'cutoff', 'tariffs', 'tiers', 'paymentMethod', 'paymentPlan', 'cancellationTiers', 'gratuityUnit', 'gratuityEvery', 'gratuityMax', 'gratuityRoom', 'releaseDays', 'roomingDays', 'weekendMinimum', 'excludeSpecialDates']))
+            && changesOnly(['agency', 'year', 'base', 'method', 'cutoff', 'tariffs', 'tiers', 'paymentMethod', 'paymentPlan', 'cancellationTiers', 'gratuityUnit', 'gratuityEvery', 'gratuityMax', 'gratuityRoom', 'releaseDays', 'roomingDays', 'weekendMinimum', 'excludeSpecialDates', 'contractOptions']))
           || (resource.data.status in ['draft', 'active'] && request.resource.data.status == resource.data.status
             && commercialEditor() && changesOnly(['notes'])
             && request.resource.data.notes is string && request.resource.data.notes.size() <= 3000)
@@ -145,7 +158,7 @@ service cloud.firestore {
             && commercialEditor() && changesOnly(['rows']) && request.resource.data.rows is list)
           || (resource.data.status == 'active' && request.resource.data.status == 'active'
             && managesAccounts() && validConditions(request.resource.data)
-            && changesOnly(['agency', 'year', 'base', 'method', 'cutoff', 'tariffs', 'tiers', 'paymentMethod', 'paymentPlan', 'cancellationTiers', 'gratuityUnit', 'gratuityEvery', 'gratuityMax', 'gratuityRoom', 'releaseDays', 'roomingDays', 'weekendMinimum', 'excludeSpecialDates']))
+            && changesOnly(['agency', 'year', 'base', 'method', 'cutoff', 'tariffs', 'tiers', 'paymentMethod', 'paymentPlan', 'cancellationTiers', 'gratuityUnit', 'gratuityEvery', 'gratuityMax', 'gratuityRoom', 'releaseDays', 'roomingDays', 'weekendMinimum', 'excludeSpecialDates', 'contractOptions']))
           || (resource.data.status == 'active' && request.resource.data.status == 'closed'
             && settlementEditor() && changesOnly(['status', 'closure', 'movements', 'remainingCents'])
             && request.resource.data.closure.uid == request.auth.uid

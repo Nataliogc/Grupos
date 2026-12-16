@@ -495,6 +495,13 @@ test('Incentivos: restringe el acceso por hotel, la aprobación y la liquidació
     { ...draft, scope: 'ambos' }, commercial.idToken)).status, 403);
   assert.equal((await fsPatch(path, { status: 'active', updatedBy: commercial.uid }, commercial.idToken)).status, 403);
   assert.equal((await fsPatch(path, { status: 'active', updatedBy: direction.uid }, direction.idToken)).status, 200);
+  const options = { pmsCode: '21181', noShow: true, twin: true, buffet: true, vatIncluded: true,
+    nonCommissionable: true, refundUntilPenalty: true };
+  const saveOptions = (contractOptions, user) => fsPatch(path, { contractOptions, updatedBy: user.uid }, user.idToken);
+  assert.equal((await saveOptions(options, commercial)).status, 403);
+  assert.equal((await saveOptions(options, direction)).status, 200);
+  assert.equal((await saveOptions({ ...options, unknown: true }, direction)).status, 403);
+  assert.equal((await saveOptions({ ...options, pmsCode: 'invalid' }, direction)).status, 403);
   const restrictions = { weekendMinimum: 'night', excludeSpecialDates: true, updatedBy: direction.uid };
   assert.equal((await fsPatch(path, restrictions, direction.idToken)).status, 200);
   assert.equal((await fsPatch(path, { ...restrictions, weekendMinimum: 'invalid' }, direction.idToken)).status, 403);

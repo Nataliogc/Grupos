@@ -79,11 +79,11 @@
     return String(hash >>> 0).padStart(10, '0');
   }
 
-  function matchesAgencySearch(name, query) {
+  function matchesAgencySearch(name, query, pmsCode = '') {
     const term = normalizeName(query);
     if (normalizeName(name).includes(term)) return true;
-    const digits = term.replace(/^(?:id agencia|agency id|id|#)\s*/, '').replace(/[ -]/g, '');
-    return /^\d+$/.test(digits) && agencyNumber(name).includes(digits);
+    const digits = term.replace(/^(?:id agencia|agency id|id|pms|#)\s*/, '').replace(/[ -]/g, '');
+    return /^\d+$/.test(digits) && (agencyNumber(name).includes(digits) || pmsCode.includes(digits));
   }
 
   function matchesAgreement(candidate, group, agencyName) {
@@ -152,6 +152,11 @@
   function stayClauses(a, lang = 'es') {
     const en = lang === 'en';
     const clauses = [];
+    const options = a.contractOptions || {};
+    const rates = [];
+    if (options.vatIncluded) rates.push(en ? 'Rates include VAT.' : 'Las tarifas incluyen el IVA.');
+    if (options.nonCommissionable) rates.push(en ? 'Rates are non-commissionable.' : 'Las tarifas no son comisionables.');
+    if (rates.length) clauses.push({ title: en ? 'Rate conditions' : 'Condiciones de las tarifas', body: rates.join(' ') });
     const minimum = {
       night: en ? 'A minimum stay of two nights is required for any stay that includes a Friday or Saturday night.'
         : 'Toda estancia que incluya la noche del viernes o del sábado deberá ser de al menos dos noches.',
@@ -221,7 +226,7 @@
       const unit = people && room !== 'individual' ? 'guest' : 'room';
       return free + ' for every ' + every + (people ? ' paying guests' : ' paid rooms') + ' per night.' +
         (max > 0 ? ' Maximum per group: ' + max + ' complimentary ' + unit + (max === 1 ? '' : 's') + '.' : '') +
-        ' Complimentary stays do not count towards eligible revenue.';
+        (hasRebate(terms) ? ' Complimentary stays do not count towards eligible revenue.' : '');
     }
     const free = people && room !== 'individual' ? 'una plaza gratuita' + (room ? ' en habitación ' + room : '')
       : 'una habitación' + (room ? ' ' + room : '') + ' gratuita';
@@ -229,7 +234,7 @@
       : (max === 1 ? 'habitación gratuita' : 'habitaciones gratuitas');
     return 'Se concede ' + free + ' por cada ' + every + (people ? ' personas de pago' : ' habitaciones de pago') + ' y noche.' +
       (max > 0 ? ' Máximo por grupo: ' + max + ' ' + unit + '.' : '') +
-      ' Las gratuidades no computan como producción.';
+      (hasRebate(terms) ? ' Las gratuidades no computan como producción.' : '');
   }
 
   function tariffsText(a) {
@@ -283,9 +288,18 @@
     });
     lines.push(en ? '• All cancellations, whether full or partial, must be submitted in writing.'
       : '• Las cancelaciones, tanto totales como parciales, deberán comunicarse por escrito.');
-    if (tiers.some(t => t.fullStayCharges === true)) {
+    const options = terms.contractOptions || {};
+    if (options.refundUntilPenalty && tiers.length === 1 && Number(tiers[0].percent) === 100) {
+      lines.push(en
+        ? '• Prepayments are refunded during the free cancellation period and are non-refundable thereafter.'
+        : '• Los anticipos se devuelven durante el período de cancelación gratuita. Después, no son reembolsables.');
+    }
+    const legacy = tiers.some(t => t.fullStayCharges === true);
+    if (options.noShow ?? legacy) {
       lines.push(en ? '• No-show: 100% of the booked stay will be charged for each room not taken up.'
         : '• No presentación: se cobrará el 100 % de la estancia reservada por cada habitación no ocupada.');
+    }
+    if (options.earlyDeparture ?? legacy) {
       lines.push(en ? '• Early departure: 100% of the remaining nights will be charged for each affected room.'
         : '• Salida anticipada: se cobrará el 100 % de las noches pendientes de cada habitación afectada.');
     }

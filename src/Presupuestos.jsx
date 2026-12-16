@@ -3165,9 +3165,10 @@
         const normalizedFormData = normalizeGroupData(formData);
         // Forma de pago y cancelación del acuerdo de incentivos pasan al presupuesto
         if (quoteAgreement && quoteAgreement.status === 'active' &&
-            (quoteAgreement.paymentMethod || quoteAgreement.paymentPlan?.length || quoteAgreement.cancellationTiers?.length || quoteAgreement.gratuityUnit || quoteAgreement.releaseDays != null || quoteAgreement.weekendMinimum || quoteAgreement.excludeSpecialDates)) {
+            (quoteAgreement.paymentMethod || quoteAgreement.paymentPlan?.length || quoteAgreement.cancellationTiers?.length || quoteAgreement.gratuityUnit || quoteAgreement.releaseDays != null || quoteAgreement.weekendMinimum || quoteAgreement.excludeSpecialDates || quoteAgreement.contractOptions)) {
           normalizedFormData.agreementTerms = {
             agreementId: quoteAgreement.id, agency: quoteAgreement.agency, year: quoteAgreement.year,
+            contractOptions: { ...(quoteAgreement.contractOptions || {}) },
             weekendMinimum: quoteAgreement.weekendMinimum || '', excludeSpecialDates: !!quoteAgreement.excludeSpecialDates,
             releaseDays: quoteAgreement.releaseDays ?? 60, roomingDays: quoteAgreement.roomingDays ?? 7,
             paymentMethod: quoteAgreement.paymentMethod || '', paymentPlan: quoteAgreement.paymentPlan || [],
@@ -5436,6 +5437,7 @@ ${emailContent}`;
                       {quoteAgreement ? <>
                         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                           <strong>{quoteAgreement.agency} · {quoteAgreement.year}</strong>
+                          {quoteAgreement.contractOptions?.pmsCode && <span>Código PMS {quoteAgreement.contractOptions.pmsCode}</span>}
                           <span>{window.NexusIncentives.states[quoteAgreement.status]}</span>
                           <a className="font-bold text-indigo-700 underline" target="_blank" rel="noopener"
                             href={'Incentivos.html?' + new URLSearchParams({ acuerdo: quoteAgreement.id, hotel: quoteAgreement.scope })}>Ver acuerdo</a>
@@ -5461,6 +5463,8 @@ ${emailContent}`;
                               return <li key={segment.contractKey || i} className="rounded-lg bg-white px-2 py-1">{segment.travelerGroupId || 'Estancia ' + (i + 1)} · {text}</li>;
                             })}
                           </ul>}
+                        {quoteAgreement.contractOptions?.twin && <p className="text-xs">Doble estándar con dos camas individuales.</p>}
+                        {quoteAgreement.contractOptions?.buffet && <p className="text-xs">Desayuno buffet en las tarifas AD.</p>}
                         {window.NexusIncentives.stayClauses(quoteAgreement).map(c =>
                           <p key={c.title} className="mt-1 text-xs"><strong>{c.title}:</strong> {c.body}</p>)}
                         {linkedAgreement && <p className="mt-2 text-xs"><strong>Plazos antes de la entrada:</strong> release de habitaciones {linkedAgreement.releaseDays ?? 60} días · rooming list definitiva {linkedAgreement.roomingDays ?? 7} días.</p>}
@@ -7664,7 +7668,12 @@ ${emailContent}`;
           if (!terms || (!terms.payment && !terms.cancellation && !terms.gratuity && !restrictions.length) || !Array.isArray(clauses)) return clauses;
           const source = 'según el acuerdo comercial ' + (terms.year || '') + ' con ' + (terms.agency || 'la agencia');
           let paymentDone = false, cancellationDone = false;
-          const fullStayCharges = stored.cancellationTiers?.some(t => t.fullStayCharges === true);
+          const options = stored.contractOptions || {};
+          const fullStayCharges = options.noShow || options.earlyDeparture || stored.cancellationTiers?.some(t => t.fullStayCharges === true);
+          const details = [];
+          if (options.buffet) details.push('Las tarifas AD incluyen desayuno buffet.');
+          if (options.twin) details.push('La habitación doble estándar dispone de dos camas individuales.');
+          if (details.length) restrictions.push({ title: 'Habitaciones y desayuno', body: details.join(' ') });
           const result = clauses.map(clause => {
             const title = String(clause.title || '');
             if (fullStayCharges && /^Reducción de habitaciones, no shows y salidas anticipadas$/i.test(title)) {
