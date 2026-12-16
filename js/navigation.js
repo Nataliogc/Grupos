@@ -12,9 +12,34 @@
 
     
     // ─── Versión Única Global de Nexus Groups ───────────────────────────────
-    var NEXUS_GLOBAL_VERSION = (window.NEXUS_SYSTEM_INFO && window.NEXUS_SYSTEM_INFO.version) || window.NEXUS_VERSION || "V2.5.309";
-    var NEXUS_GLOBAL_DATE = (window.NEXUS_SYSTEM_INFO && window.NEXUS_SYSTEM_INFO.buildDate) || "16/12/2026 20:21";
+    var NEXUS_GLOBAL_VERSION = (window.NEXUS_SYSTEM_INFO && window.NEXUS_SYSTEM_INFO.version) || window.NEXUS_VERSION || "V2.5.310";
+    var NEXUS_GLOBAL_DATE = (window.NEXUS_SYSTEM_INFO && window.NEXUS_SYSTEM_INFO.buildDate) || "16/12/2026 20:29";
     window.NEXUS_VERSION = NEXUS_GLOBAL_VERSION;
+
+    // ─── V2.5.310: Autoreparación de Gestión de Grupos ─────────────────────
+    // Borra el enlace de presupuesto que se quedaba atascado (nexus_return_reserva)
+    // cuando no se llega con ?reserva=, y si el navegador sigue usando el código
+    // antiguo de Gestión de Grupos, fuerza una única recarga sin caché.
+    try {
+        if (/Gestion-de-Grupos\.html/i.test(window.location.pathname)) {
+            var nexusQs = new URLSearchParams(window.location.search);
+            if (!nexusQs.get("reserva")) {
+                try { localStorage.removeItem("nexus_return_reserva"); } catch (_) {}
+            }
+            document.addEventListener("DOMContentLoaded", function () {
+                var oldGG = document.querySelector('script[src*="GestionGrupos.js?v=2.5.254"]');
+                var already = false;
+                try { already = sessionStorage.getItem("nexus_gg_forced_reload") === "1"; } catch (_) {}
+                if (oldGG && !already) {
+                    try { sessionStorage.setItem("nexus_gg_forced_reload", "1"); } catch (_) {}
+                    Promise.all([
+                        fetch(window.location.pathname, { cache: "reload" }),
+                        fetch("js/GestionGrupos.js?v=2.5.309", { cache: "reload" })
+                    ]).catch(function () {}).then(function () { window.location.reload(); });
+                }
+            });
+        }
+    } catch (e) {}
 
 
     // ─── Helpers de formato ───────────────────────────────────────────────────
@@ -404,8 +429,8 @@
                                 <h1 class="text-xs sm:text-sm font-black text-slate-800 leading-none font-outfit whitespace-nowrap">
                                     Nexus <span class="text-emerald-600">Groups</span>
                                 </h1>
-                                <span class="px-1.5 py-0.5 bg-slate-900 text-white rounded text-[8.5px] font-black uppercase tracking-wider shadow-2xs select-none" title="Versión Nexus Groups: V2.5.309 (16/12/2026 20:21)">
-                                    V2.5.309
+                                <span class="px-1.5 py-0.5 bg-slate-900 text-white rounded text-[8.5px] font-black uppercase tracking-wider shadow-2xs select-none" title="Versión Nexus Groups: V2.5.310 (16/12/2026 20:29)">
+                                    V2.5.310
                                 </span>
                             </div>
                             <div id="nexus-header-import-badge" class="flex items-center gap-1.5 whitespace-nowrap mt-0.5"></div>
