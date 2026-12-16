@@ -83,8 +83,10 @@
       const rowYear = Number(match[3]) || (month < entryMonth ? year + 1 : year);
       return `${rowYear}-${String(month).padStart(2,'0')}-${match[1].padStart(2,'0')}`;
     };
+    // Filas con fecha pero sin ningún texto: restos de una lectura fallida con la página oculta (V2.5.305).
+    const isBlankGenerated = row => row.fecha && ['dia','serv','pax','menu','hora'].every(k => !String(row[k] || '').trim());
     const result = rows.filter(row => {
-      if (isMeal(row)) return false;
+      if (isMeal(row) || isBlankGenerated(row)) return false;
       const rowD = dateOf(row);
       const isReplacedBySchedule = schedule.some(m => {
         const sameDay = !rowD || !m.fecha || rowD === m.fecha;

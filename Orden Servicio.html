@@ -917,8 +917,10 @@
                 if (Array.isArray(mealSchedule) && mealSchedule.length > 0) {
                     const body = document.querySelector('#table-plan tbody');
                     const rows = [...body.querySelectorAll('tr')].map(tr => {
+                        // textContent: durante la carga el body está oculto (auth guard, visibility:hidden) y innerText devolvería "".
                         const cells = tr.querySelectorAll('td');
-                        return {fecha:tr.dataset.fecha || "",dia:cells[0].innerText,serv:cells[1].innerText,pax:cells[2].innerText,menu:cells[3].innerText,hora:cells[4].innerText};
+                        const txt = td => (td?.textContent || '').trim();
+                        return {fecha:tr.dataset.fecha || "",dia:txt(cells[0]),serv:txt(cells[1]),pax:txt(cells[2]),menu:txt(cells[3]),hora:txt(cells[4])};
                     });
                     const reconciled = reconcilePlan(rows);
                     body.replaceChildren();
