@@ -495,6 +495,11 @@ test('Incentivos: restringe el acceso por hotel, la aprobación y la liquidació
     { ...draft, scope: 'ambos' }, commercial.idToken)).status, 403);
   assert.equal((await fsPatch(path, { status: 'active', updatedBy: commercial.uid }, commercial.idToken)).status, 403);
   assert.equal((await fsPatch(path, { status: 'active', updatedBy: direction.uid }, direction.idToken)).status, 200);
+  const gratuity = { gratuityRoom: 'individual', gratuityMax: 0, gratuityEvery: 20,
+    gratuityUnit: 'personas', updatedBy: direction.uid };
+  assert.equal((await fsPatch(path, { ...gratuity, gratuityRoom: 'otra' }, direction.idToken)).status, 403);
+  assert.equal((await fsPatch(path, { ...gratuity, updatedBy: commercial.uid }, commercial.idToken)).status, 403);
+  assert.equal((await fsPatch(path, gratuity, direction.idToken)).status, 200);
   assert.equal((await fsPatch(path, { rows: [{ hotel: 'cumbria' }], updatedBy: commercial.uid }, commercial.idToken)).status, 200);
   const close = { status: 'closed', closure: { uid: direction.uid, totals: { incentive: 11910 } },
     movements: [], remainingCents: 11910, updatedBy: direction.uid };

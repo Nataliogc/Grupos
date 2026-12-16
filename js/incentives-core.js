@@ -184,17 +184,28 @@
     ];
   }
 
-  function gratuityText(terms) {
-    const every = Number(terms?.gratuityEvery) || 0;
-    if (!terms?.gratuityUnit || every <= 0) return '';
-    const unit = terms.gratuityUnit === 'personas' ? 'personas de pago' : 'habitaciones de pago';
-    const room = ['doble', 'individual'].includes(terms.gratuityRoom) ? ' ' + terms.gratuityRoom : '';
-    const free = terms.gratuityUnit === 'personas'
-      ? 'una plaza gratuita' + (room ? ' en habitación' + room : '')
-      : 'una habitación' + room + ' gratuita';
-    const max = Number(terms.gratuityMax) || 0;
-    return 'Se concede ' + free + ' por cada ' + every + ' ' + unit + ' y noche' +
-      (max ? ', con un máximo de ' + max + ' por grupo' : '') + '. Las gratuidades no computan como producción.';
+  function gratuityText(terms, lang = 'es') {
+    const every = Number(terms?.gratuityEvery);
+    if (!terms?.gratuityUnit || !(every > 0)) return '';
+    const people = terms.gratuityUnit === 'personas';
+    const max = Number(terms.gratuityMax);
+    const room = ['doble', 'individual'].includes(terms.gratuityRoom) ? terms.gratuityRoom : '';
+    if (lang === 'en') {
+      const type = room === 'doble' ? 'double' : room ? 'single' : '';
+      const free = people && room !== 'individual' ? 'One guest stays free' + (type ? ' in a ' + type + ' room' : '')
+        : 'One ' + (type ? type + ' ' : '') + 'room is complimentary';
+      const unit = people && room !== 'individual' ? 'guest' : 'room';
+      return free + ' for every ' + every + (people ? ' paying guests' : ' paid rooms') + ' per night.' +
+        (max > 0 ? ' Maximum per group: ' + max + ' complimentary ' + unit + (max === 1 ? '' : 's') + '.' : '') +
+        ' Complimentary stays do not count towards eligible revenue.';
+    }
+    const free = people && room !== 'individual' ? 'una plaza gratuita' + (room ? ' en habitación ' + room : '')
+      : 'una habitación' + (room ? ' ' + room : '') + ' gratuita';
+    const unit = people && room !== 'individual' ? (max === 1 ? 'plaza gratuita' : 'plazas gratuitas')
+      : (max === 1 ? 'habitación gratuita' : 'habitaciones gratuitas');
+    return 'Se concede ' + free + ' por cada ' + every + (people ? ' personas de pago' : ' habitaciones de pago') + ' y noche.' +
+      (max > 0 ? ' Máximo por grupo: ' + max + ' ' + unit + '.' : '') +
+      ' Las gratuidades no computan como producción.';
   }
 
   function tariffsText(a) {

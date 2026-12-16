@@ -22,7 +22,7 @@
   function hotelDetails(a, en, withLogo) {
     return core.scopeHotels(a.scope).map(key => {
       const hotel = hotelFiscal[key];
-      const logo = withLogo ? '<img alt="' + escape(scopes[key]) + '" src="Logos/' +
+      const logo = withLogo ? '<img alt="Logo de ' + escape(scopes[key]) + '" src="Logos/' +
         escape(encodeURIComponent(scopes[key])) + '.jpg">' : '<strong>' + escape(scopes[key]) + '</strong><br>';
       return '<div>' + logo + '<strong>' + escape(hotel.company) + '</strong><br>' +
         (en ? 'Tax ID (NIF) ' : 'NIF ') + escape(hotel.nif) + '<br>' +
@@ -326,15 +326,8 @@
     const terms = ['Term and scope', 'This agreement covers stays booked by ' + a.agency +
       ' at ' + hotelNames(a, true) + ' from 1 January to 31 December ' + a.year + ' inclusive.' +
       (a.tariffs.some(t => core.tariffDetails(t).roomType) ? ' Other room types and meal plans are quoted separately.' : '')];
-    if (a.gratuityUnit && Number(a.gratuityEvery) > 0) {
-      const people = a.gratuityUnit === 'personas';
-      const room = a.gratuityRoom === 'doble' ? 'double ' : a.gratuityRoom === 'individual' ? 'single ' : '';
-      terms.push('Complimentary stays', (people ? 'One guest stays free' + (room ? ' in a ' + room + 'room' : '')
-        : 'One ' + room + 'room is complimentary') +
-        ' for every ' + a.gratuityEvery + (people ? ' paying guests' : ' paid rooms') + ' per night' +
-        (Number(a.gratuityMax) > 0 ? ', up to a maximum of ' + a.gratuityMax + ' per group' : '') +
-        '. Complimentary stays do not count towards eligible revenue.');
-    }
+    const gratuity = core.gratuityText(a, 'en');
+    if (gratuity) terms.push('Complimentary stays', gratuity);
     if (rebate) {
       terms.push('Eligible room nights', 'Only room nights at the agreed rates that have been occupied, invoiced and paid for by ' +
         a.cutoff.split('-').reverse().join('/') + ' (DD/MM/YYYY) qualify. Cancellations, no-shows, complimentary stays, extras and ancillary services are excluded.' +
@@ -389,30 +382,166 @@
       : (en ? 'Hotel rate agreement' : 'Acuerdo comercial de tarifas');
   }
 
+  // Las firmas se conservan solo en este navegador, separadas por usuario y hotel.
+  function signatureStore(key, file) {
+    return new Promise((resolve, reject) => {
+      const open = indexedDB.open('nexus-agreement-signatures', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('images');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction('images', file === undefined ? 'readonly' : 'readwrite');
+        const images = tx.objectStore('images');
+        const id = [member.uid, key];
+        const request = file === undefined ? images.get(id) : file ? images.put(file, id) : images.delete(id);
+        tx.oncomplete = () => resolve(request.result);
+        tx.onabort = () => reject(tx.error);
+        db.close();
+      };
+    });
+  }
+
+  function signatureControls(key) {
+    return '<div><label><input id="' + key + '-signature" type="checkbox" checked> Incluir firma y sello de ' +
+      escape(scopes[key]) + '</label><div id="' + key + '-status" role="status">Comprobando firma…</div>' +
+      '<img hidden id="' + key + '-preview" style="height:82px;width:auto" alt="Firma y sello de ' + escape(scopes[key]) + '">' +
+      '<details id="' + key + '-options"><summary>Configurar firma de ' + escape(scopes[key]) + '</summary>' +
+      '<label>Firma con sello (PNG o JPG) <input type="file" id="' + key + '-file" accept="image/png,image/jpeg"></label>' +
+      '<button type="button" class="' + button + '" id="' + key + '-save">Guardar en este navegador</button> ' +
+      '<button type="button" class="' + button + '" id="' + key + '-forget">Olvidar firma guardada</button></details></div>';
+  }
+
+  function bindSignature(key) {
+    const preview = get(key + '-preview');
+    const status = get(key + '-status');
+    const input = get(key + '-file');
+    const options = get(key + '-options');
+    const check = get(key + '-signature');
+    const save = get(key + '-save');
+    const forget = get(key + '-forget');
+    const fallback = 'Logos/firma-' + key + '.png';
+    let revision = 0;
+    let selected;
+    function show(file) {
+      const currentRevision = ++revision;
+      selected = null;
+      save.disabled = true;
+      preview.hidden = true;
+      preview.removeAttribute('src');
+      if (!file) {
+        preview.src = fallback;
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (currentRevision !== revision) return;
+        selected = file;
+        preview.src = reader.result;
+      };
+      reader.onerror = () => { status.textContent = 'No se pudo leer el archivo.'; };
+      reader.readAsDataURL(file);
+    }
+    preview.onload = () => {
+      preview.hidden = !check.checked;
+      save.disabled = !selected;
+      status.textContent = check.checked ? 'Firma disponible.' : '';
+    };
+    preview.onerror = () => {
+      preview.hidden = true;
+      selected = null;
+      options.open = true;
+      status.textContent = 'Falta la firma de ' + scopes[key] + '. Selecciona un archivo o desmarca la casilla.';
+    };
+    check.onchange = () => { preview.hidden = !check.checked || !preview.naturalWidth; };
+    input.onchange = () => {
+      if (!input.files.length) return;
+      check.checked = true;
+      show(input.files[0]);
+    };
+    save.disabled = true;
+    save.onclick = async () => {
+      if (!selected) return;
+      try {
+        await signatureStore(key, selected);
+        status.textContent = 'Firma guardada en este navegador para tu usuario.';
+        options.open = false;
+      } catch { status.textContent = 'No se pudo guardar. La firma está disponible para este PDF.'; }
+    };
+    forget.onclick = async () => {
+      try {
+        await signatureStore(key, null);
+        input.value = '';
+        show(null);
+      } catch { status.textContent = 'No se pudo borrar la firma guardada.'; }
+    };
+    signatureStore(key).catch(() => null).then(file => {
+      if (!input.files.length) show(file);
+    });
+  }
+
   function documentDraft(a) {
     const en = core.normalizeName(a.agency) === 'beijing universe flying season';
     const name = window.firebase?.auth?.().currentUser?.displayName || member.displayName || '';
     return '<div class="incentives-document"><header><label>Idioma del contrato<select class="' + field +
       '" id="agreement-language"><option value="es">Español</option><option value="en"' + (en ? ' selected' : '') +
       '>English</option></select></label><button class="' + button + ' incentives-primary" id="print-agreement" type="button">Imprimir / Guardar PDF</button></header>' +
-      '<div id="contract-summary"></div><label class="incentives-document-text">Texto del acuerdo' +
+      '<div id="contract-summary"></div>' +
+      (core.gratuityText(a) ? '<section class="incentives-editor"><h3>Gratuidades para este PDF</h3>' +
+        '<div class="incentives-condition-grid"><label>Habitación de la gratuidad<select required id="pdf-room" class="' + field + '">' +
+        '<option value="">Elige la habitación</option><option value="doble">Doble</option><option value="individual">Individual</option></select></label>' +
+        '<label>Máximo por grupo (0 = sin límite)<input id="pdf-max" class="' + field + '" type="number" min="0" max="100" step="1" required></label></div>' +
+        '<small>Para guardar estos cambios en el acuerdo y los presupuestos, modifica la pestaña Condiciones.</small></section>' : '') +
+      '<label class="incentives-document-text">Texto del acuerdo' +
       '<textarea id="agreement-text" class="' + field + '" rows="16"></textarea></label>' +
       '<label>Comercial<input class="' + field + '" id="sales-name" value="' + escape(name) + '"></label>' +
-      (editable.includes(member.roleKey) ? core.scopeHotels(a.scope).map(key =>
-        '<label><input id="' + key + '-signature" type="checkbox" checked> Incluir firma y sello de ' +
-        escape(scopes[key]) + '</label>').join('') : '') +
+      (editable.includes(member.roleKey) ? core.scopeHotels(a.scope).map(signatureControls).join('') : '') +
+      '<details><summary>Usar otras imágenes solo para este PDF</summary>' +
       '<header>' + ['Firma', 'Sello'].map((label, i) => '<label>' + label +
         ' (PNG o JPG)<input type="file" id="mark-' + i + '" accept="image/png,image/jpeg"></label>').join('') +
-      '</header><small>Las imágenes que adjuntes sustituyen a la firma y el sello automáticos solo en este PDF. Revisa los textos libres antes de imprimir.</small></div>';
+      '</header><small>Las imágenes que adjuntes sustituyen a la firma y el sello automáticos solo en este PDF. Revisa los textos libres antes de imprimir.</small></details></div>';
   }
 
   function bindDocument(a) {
     const language = get('agreement-language');
     const editor = get('agreement-text');
+    if (editable.includes(member.roleKey)) core.scopeHotels(a.scope).forEach(bindSignature);
     const drafts = new Map();
+    const room = get('pdf-room');
+    const limit = get('pdf-max');
+    let documentTerms = a;
+    if (room) {
+      room.value = a.gratuityRoom || '';
+      limit.value = a.gratuityMax || 0;
+      function updateGratuity() {
+        if (!limit.validity.valid) return;
+        const next = { ...a, gratuityRoom: room.value, gratuityMax: Number(limit.value) };
+        const updates = new Map();
+        for (const [lang, draft] of drafts) {
+          const previous = core.gratuityText(documentTerms, lang);
+          const replacement = core.gratuityText(next, lang);
+          if (draft.includes(previous)) {
+            updates.set(lang, draft.replace(previous, replacement));
+            continue;
+          }
+          const section = lang === 'en' ? /(^|\n\n)(Complimentary stays\n)[\s\S]*?(?=\n\n|$)/
+            : /(^|\n\n)(Gratuidades\n)[\s\S]*?(?=\n\n|$)/;
+          if (!confirm('Has editado las gratuidades (' + lang + '). ¿Actualizar solo esa cláusula?')) {
+            room.value = documentTerms.gratuityRoom || '';
+            limit.value = documentTerms.gratuityMax || 0;
+            return;
+          }
+          updates.set(lang, section.test(draft) ? draft.replace(section, '$1$2' + replacement)
+            : draft + (lang === 'en' ? '\n\nComplimentary stays\n' : '\n\nGratuidades\n') + replacement);
+        }
+        for (const [lang, draft] of updates) drafts.set(lang, draft);
+        documentTerms = next;
+        refresh();
+      }
+      room.onchange = limit.onchange = updateGratuity;
+    }
     function refresh() {
       const en = language.value === 'en';
-      const terms = en ? englishTerms(a) : core.agreementText(a);
+      const terms = en ? englishTerms(documentTerms) : core.agreementText(documentTerms);
       if (!en && terms.includes('Tarifas acordadas')) {
         terms.splice(terms.indexOf('Tarifas acordadas'), 2);
         terms[1] += ' Otros tipos de habitación o regímenes se cotizarán aparte.';
@@ -422,12 +551,15 @@
         .map((heading, i) => heading + '\n' + terms[2 * i + 1]).join('\n\n');
       get('contract-summary').innerHTML = '<h3>' + contractTitle(a, en) + ' ' + escape(a.year) +
         '</h3><p>' + escape(a.agency + ' · ' + hotelNames(a, en)) +
-        '<small>' + (en ? 'Agency ID ' : 'ID agencia ') + core.agencyNumber(a.agency) + '</small></p>' + hotelDetails(a, en, false) + documentTables(a, en);
+        '<br><small>' + (en ? 'Agency ID ' : 'ID agencia ') + core.agencyNumber(a.agency) + '</small></p>' + hotelDetails(a, en, false) + documentTables(a, en);
     }
     editor.oninput = () => drafts.set(editor.lang, editor.value);
     language.onchange = refresh;
     refresh();
-    get('print-agreement').onclick = () => printAgreement(a, editor.value, language.value === 'en');
+    get('print-agreement').onclick = () => {
+      if (room && (!room.reportValidity() || !limit.reportValidity())) return;
+      printAgreement(a, editor.value, language.value === 'en');
+    };
   }
 
   function printAgreement(a, text, en) {
@@ -439,9 +571,22 @@
       .join(' - ').replace(/[\\/:*?"<>|\x00-\x1f]/g, '-');
     const signer = get('sales-name').value.trim();
     const marks = [0, 1].map(i => get('mark-' + i).files[0]).filter(Boolean).map(file => URL.createObjectURL(file));
+    const labels = ['Firma adjunta', 'Sello adjunto'].filter((_, i) => get('mark-' + i).files.length);
     if (!marks.length && editable.includes(member.roleKey)) {
       for (const key of core.scopeHotels(a.scope)) {
-        if (get(key + '-signature')?.checked) marks.push('Logos/firma-' + key + '.png');
+        if (!get(key + '-signature')?.checked) continue;
+        const preview = get(key + '-preview');
+        if (!preview.naturalWidth) {
+          if (!confirm('No está disponible la firma de ' + scopes[key] + '. ¿Imprimir sin esa firma?')) {
+            get(key + '-options').open = true;
+            get(key + '-file').focus();
+            return;
+          }
+          continue;
+        }
+        labels.push('Firma de ' + scopes[key]);
+        marks.push(preview.src);
+
       }
     }
     const logos = hotelDetails(a, en, true);
@@ -450,15 +595,22 @@
     frame.srcdoc = '<!doctype html><html lang="' + (en ? 'en' : 'es') + '"><head><meta charset="utf-8"><title>' +
       escape(filename) + '</title><style>' +
       '@page{size:A4;margin:14mm}body{font:10.5pt/1.45 Arial,sans-serif;color:#14243a;margin:0}header{border-bottom:2px solid #214d50;padding-bottom:8pt}h1{font-size:18pt;margin:0 0 4pt}h3{color:#214d50;font-size:11pt;margin:12pt 0 4pt;break-after:avoid}p{margin:0}table{width:100%;border-collapse:collapse;font-size:9.5pt}th,td{text-align:left;padding:5pt;border:1px solid #b9c9d4}th{background:#edf3f6}tr,section,header{break-inside:avoid}.signatures{display:flex;justify-content:space-between;margin-top:12pt}.signatures article{width:46%}.signatures p{border-top:1px solid #576774;padding-top:5pt}.terms p{white-space:pre-wrap}.logos,.marks{display:flex;align-items:center;gap:6pt}.logos{margin-top:5pt;font-size:8.5pt;line-height:1.35;text-align:center}.logos div{flex:1}.logos img{display:block;margin:0 auto 2pt;width:78pt;height:38pt;object-fit:contain}.marks{height:85pt}.marks img{max-width:48%;max-height:80pt}.marks img:only-child{max-width:100%}small{display:block;margin-top:6pt}' +
-      '</style></head><body><header><div>' + (a.status === 'draft' ? (en ? 'DRAFT · ' : 'BORRADOR · ') : '') +
-      escape(a.year) + '<h1>' + contractTitle(a, en) + '</h1><p>' + escape(a.agency + ' · ' + hotelNames(a, en)) +
-        '<small>' + (en ? 'Agency ID ' : 'ID agencia ') + core.agencyNumber(a.agency) + '</small>' +
-      '</p></div><div class="logos">' + logos + '</div></header>' + documentTables(a, en) +
+      'header{display:flex;align-items:center;gap:14pt;border-top:3pt solid #214d50;border-bottom:1pt solid #afc5c6;padding:10pt 0}' +
+      '.identity{flex:1;min-width:0;overflow-wrap:anywhere}.period{font-size:9pt;letter-spacing:1pt;color:#21615e;font-weight:bold}' +
+      'h1{font-size:17pt;line-height:1.18;margin:5pt 0 8pt}.agency{font-size:12pt;font-weight:bold}.ref{color:#466074;font-size:9pt}' +
+      '.logos{margin:0;border-left:1pt solid #cadae0;padding-left:12pt;flex:0 0 183pt}.logos img{width:105pt;height:44pt;margin-bottom:4pt}' +
+      '.joint{display:block}.joint .logos{border:0;padding:0;margin-top:8pt}.joint .logos div+div{border-left:1pt solid #cadae0}' +
+      '.joint .logos img{height:36pt}.joint .agency{display:inline}.joint .ref{margin-left:10pt}' +
+      '</style></head><body><header class="' + (a.scope === 'ambos' ? 'joint' : '') + '"><div class="identity"><div class="period">' +
+      (a.status === 'draft' ? (en ? 'DRAFT · ' : 'BORRADOR · ') : '') + (en ? 'SEASON ' : 'TEMPORADA ') +
+      escape(a.year) + '</div><h1>' + contractTitle(a, en) + '</h1><p class="agency">' + escape(a.agency) +
+      '</p><span class="ref">' + (en ? 'Agency ID ' : 'ID agencia ') + core.agencyNumber(a.agency) + '</span>' +
+      '</div><div class="logos">' + logos + '</div></header>' + documentTables(a, en) +
       '<div class="terms">' + text.split(/\n\s*\n/).map(block => {
         const [heading, ...lines] = block.trim().split('\n');
         return '<section><h3>' + escape(heading) + '</h3><p>' + escape(lines.join('\n')) + '</p></section>';
       }).join('') + '</div><section class="signatures"><article><div class="marks">' +
-      marks.map(url => '<img src="' + escape(url) + '">').join('') + '</div><p>' +
+      marks.map((url, i) => '<img alt="' + escape(labels[i]) + '" src="' + escape(url) + '">').join('') + '</div><p>' +
       (en ? 'Sales representative' : 'Comercial') + (signer ? ' · ' + escape(signer) : '') +
       '</p><small>' + (en ? 'Date: ' : 'Fecha: ') + escape(printDate) + '</small></article><article><div class="marks"></div><p>' +
       (en ? 'Agency representative' : 'Por la agencia') + '</p><small>' + (en ? 'Name and date' : 'Nombre y fecha') +
@@ -471,9 +623,10 @@
         marks.filter(url => url.startsWith('blob:')).forEach(url => URL.revokeObjectURL(url));
         frame.remove();
       }
-      if ([...printWindow.document.images].some(img => !img.naturalWidth)) {
+      const failed = [...printWindow.document.images].filter(img => !img.naturalWidth);
+      if (failed.length) {
         cleanup();
-        return notice('No se pudo cargar un logo, la firma o el sello. Si falta una firma, adjúntala o desmarca la opción automática.');
+        return notice('No se pudo cargar: ' + failed.map(img => img.alt).join(', ') + '.');
       }
       document.title = filename;
       printWindow.addEventListener('afterprint', cleanup, { once: true });
@@ -600,8 +753,17 @@
     if (busy) return;
     busy = true;
     try {
-      await action();
+      const result = await action();
+      if (result === false) return;
       await load();
+      if (result?.conditions) {
+        const saved = agreements.find(item => item.id === current.id && item.scope === current.scope);
+        if (!saved || ['gratuityRoom', 'gratuityMax', 'gratuityUnit', 'gratuityEvery'].some(key =>
+          (saved[key] ?? (typeof result.conditions[key] === 'number' ? 0 : '')) !== result.conditions[key])) {
+          throw new Error('No se han podido verificar las gratuidades guardadas. Revisa las condiciones antes de imprimir.');
+        }
+        current = saved;
+      }
       renderDetail();
       notice('Cambios guardados.');
     } catch (error) {
@@ -660,6 +822,9 @@
     }
     const gratuities = { gratuityUnit: data.gratuityUnit || '', gratuityEvery: Math.trunc(Number(data.gratuityEvery) || 0),
       gratuityMax: Math.trunc(Number(data.gratuityMax) || 0), gratuityRoom: data.gratuityUnit ? data.gratuityRoom || '' : '' };
+    if (gratuities.gratuityUnit && !['doble', 'individual'].includes(gratuities.gratuityRoom)) {
+      throw new Error('Elige habitación doble o individual para la gratuidad.');
+    }
     if (gratuities.gratuityUnit && (gratuities.gratuityEvery < 1 || gratuities.gratuityMax < 0)) {
       throw new Error('Indica cada cuántas habitaciones o personas se concede una gratuidad.');
     }
@@ -757,15 +922,20 @@
       run(async () => {
         const fields = readConditions(form);
         if (a.id && a.status === 'active') {
-          if (!confirm('El acuerdo ya está activo. ¿Guardar los cambios en sus condiciones?')) return;
+          if (!confirm('El acuerdo ya está activo. ¿Guardar los cambios en sus condiciones?')) return false;
           const { scope, ...changes } = fields;
-          return update(a, 'active', () => changes);
+          await update(a, 'active', () => changes);
+          return { conditions: fields };
         }
-        if (a.id && a.scope !== fields.scope) return moveDraft(a, fields);
-        if (a.id) return update(a, 'draft', () => fields);
+        if (a.id) {
+          if (a.scope !== fields.scope) await moveDraft(a, fields);
+          else await update(a, 'draft', () => fields);
+          return { conditions: fields };
+        }
         const agreement = { ...fields, rows: [], status: 'draft', updatedBy: member.uid };
         const ref = await collection(fields.scope).add(agreement);
         current = { ...agreement, id: ref.id };
+        return { conditions: fields };
       });
     };
     if (get('activate')) get('activate').onclick = () => {
