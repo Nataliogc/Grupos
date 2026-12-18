@@ -818,6 +818,11 @@
         tracking: JSON.stringify(track)
       };
 
+      // Fecha de envío del presupuesto (se registra al pasar a ENVIADO desde otro estado)
+      if (requestedStatus === "ENVIADO" && previousStatus !== "ENVIADO") {
+        updates.Fecha_Envio = formattedDate.slice(0, 10);
+      }
+
       if (requestedStatus === "CANCELADO" || requestedStatus === "DESESTIMADO" || requestedStatus === "CADUCADO") {
         updates.Estado = "ANULADA";
       } else if (requestedStatus === "CONFIRMADO") {

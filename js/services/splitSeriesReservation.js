@@ -967,7 +967,10 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
               Com_Estado_Interno: requestedStatus,
               updatedAt: _serverTimestampVal,
               tracking: JSON.stringify(_track)
-            };
+            }; // Fecha de envío del presupuesto (se registra al pasar a ENVIADO desde otro estado)
+            if (requestedStatus === "ENVIADO" && previousStatus !== "ENVIADO") {
+              _updates.Fecha_Envio = _formattedDate.slice(0, 10);
+            }
             if (requestedStatus === "CANCELADO" || requestedStatus === "DESESTIMADO" || requestedStatus === "CADUCADO") {
               _updates.Estado = "ANULADA";
             } else if (requestedStatus === "CONFIRMADO") {

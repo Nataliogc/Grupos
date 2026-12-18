@@ -820,6 +820,29 @@
       hotelName.toLowerCase().includes("cumbria") ? "Sercotel Guadiana" : "Cumbria Spa&Hotel"
     );
 
+    // Fecha (YYYY-MM-DD) en que el presupuesto pasó a ENVIADO por última vez.
+    // Usa el campo Fecha_Envio; en presupuestos antiguos la deduce del historial (tracking),
+    // sin leer nada extra de Firebase. En duplicados no hereda el envío del presupuesto origen.
+    const getBudgetSentDate = (g) => {
+      if (!g) return '';
+      if (g.Fecha_Envio && /^\d{4}-\d{2}-\d{2}/.test(String(g.Fecha_Envio))) return String(g.Fecha_Envio).slice(0, 10);
+      if (g.Fecha_Envio === null) return '';
+      let track = g.tracking;
+      if (typeof track === 'string') { try { track = JSON.parse(track || '[]'); } catch (e) { track = []; } }
+      if (!Array.isArray(track)) return '';
+      for (const entry of track) {
+        const text = String(entry?.text || '');
+        if (/^(Nueva cotizaci[oó]n generada|Presupuesto registrado|✅ Opci[oó]n aceptada)/i.test(text)) break;
+        if (/Estado\s*->\s*ENVIADO\b/i.test(text) || /Estado:[^|]*➔\s*ENVIADO\b/i.test(text)) {
+          const m = String(entry?.date || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+          if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+          const m2 = String(entry?.date || '').match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+          if (m2) return `${m2[3]}-${m2[2]}-${m2[1]}`;
+        }
+      }
+      return '';
+    };
+
     // Tipos de habitación ocultos en el Hotel 2 (cotización con ambos hoteles)
     const getSecondaryHiddenCols = (d) => (
       Array.isArray(d?.secondaryHiddenGridCols) ? d.secondaryHiddenGridCols : (d?.hiddenGridCols || [])
@@ -3381,6 +3404,7 @@
             groupData.createdAt = firebase.firestore.FieldValue.serverTimestamp();
             groupData.Estado = "Presupuesto";
             groupData.tracking = [{ id: Date.now(), date: formattedDate, text: "Presupuesto registrado (Alta Manual)." }];
+            groupData.Fecha_Envio = String(groupData.Com_Estado_Interno || '').toUpperCase() === "ENVIADO" ? formattedDate.slice(0, 10) : null;
             await db.collection("groups").doc(reservaId).set(groupData);
 
             if (groupData.Com_Estado_Interno === "CONFIRMADO") {
@@ -3431,6 +3455,11 @@
               groupData.tracking = [{ id: Date.now(), date: formattedDate, text: "📌 " + changes.join(" | ") }, ...(Array.isArray(oldDoc.tracking) ? oldDoc.tracking : [])];
             } else {
               groupData.tracking = Array.isArray(oldDoc.tracking) ? oldDoc.tracking : [];
+            }
+
+            // Fecha de envío: se registra al pasar a ENVIADO desde otro estado
+            if (String(groupData.Com_Estado_Interno || '').toUpperCase() === "ENVIADO" && String(oldDoc.Com_Estado_Interno || '').toUpperCase() !== "ENVIADO") {
+              groupData.Fecha_Envio = formattedDate.slice(0, 10);
             }
 
             delete groupData.uid; // evitar guardarlo duplicado en document fields
@@ -3766,6 +3795,7 @@ ${emailContent}`;
           "RoomingList_JSON": JSON.stringify(roomingList),
           Presupuesto_Origen: source.Reserva || source.uid || null,
           sourceQuoteId: source.Reserva || source.uid || null,
+          Fecha_Envio: null,
           tracking: [
             {
               id: Date.now(),
@@ -4026,6 +4056,7 @@ ${emailContent}`;
               "Reserva": newReservaId,
               "Presupuesto_Origen": sourceGroup.Reserva,
               "sourceQuoteId": sourceGroup.Reserva,
+              "Fecha_Envio": null,
               "Estado": "Presupuesto",
               "Com_Estado_Interno": "PRESUPUESTO",
               "Com_Vencimiento_Rel": releaseDate,
@@ -4480,6 +4511,21 @@ ${emailContent}`;
                                 <i className="fas fa-chevron-down pointer-events-none absolute right-2.5 text-[8px] text-current"></i>
                               </div>
                             );
+                          })()}
+                          {(() => {
+                            const sentDay = getBudgetSentDate(g);
+                            if (sentDay) {
+                              const [sy, sm, sd] = sentDay.split('-');
+                              return (
+                                <div className="mt-1 text-[9px] font-bold text-sky-700" title="Fecha en que se marcó como enviado">
+                                  <i className="fas fa-paper-plane text-[8px] mr-1"></i>Enviado el {sd}/{sm}/{sy}
+                                </div>
+                              );
+                            }
+                            if ((g.Com_Estado_Interno || g.Estado || '').toUpperCase() === 'ENVIADO') {
+                              return <div className="mt-1 text-[9px] font-bold text-slate-400">Fecha de envío no registrada</div>;
+                            }
+                            return null;
                           })()}
                         </td>
 
