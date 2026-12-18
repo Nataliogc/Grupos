@@ -553,6 +553,7 @@
       segmentRatesOnlyGrids: {},
       hiddenGridRows: [],
       hiddenGridCols: ["DOBLE + SUPLETORIA NIÑO", "SUITE", "SUITE SUPERIOR"],
+      secondaryHiddenGridCols: ["DOBLE + SUPLETORIA NIÑO", "SUITE", "SUITE SUPERIOR"],
       segments: [],           // NUEVO: array de sub-grupos [{id,pax,rooms,roomType,in,out,notes}]
       isMultiSegment: false,   // NUEVO: modo multi-segmento activo
       declaredPax: '',        // NUEVO: Pax declarados por el cliente
@@ -817,6 +818,11 @@
 
     const getAlternateHotel = (hotelName = "") => (
       hotelName.toLowerCase().includes("cumbria") ? "Sercotel Guadiana" : "Cumbria Spa&Hotel"
+    );
+
+    // Tipos de habitación ocultos en el Hotel 2 (cotización con ambos hoteles)
+    const getSecondaryHiddenCols = (d) => (
+      Array.isArray(d?.secondaryHiddenGridCols) ? d.secondaryHiddenGridCols : (d?.hiddenGridCols || [])
     );
 
     const mapRoomTypeForHotel = (roomType, targetHotel) => {
@@ -1221,6 +1227,8 @@
       newData.segmentRatesOnlyGrids = groupData.segmentRatesOnlyGrids || {};
       newData.hiddenGridRows = Array.isArray(groupData.hiddenGridRows) ? [...groupData.hiddenGridRows] : [];
       newData.hiddenGridCols = Array.isArray(groupData.hiddenGridCols) ? [...groupData.hiddenGridCols] : [...DEFAULT_FORM_DATA.hiddenGridCols];
+      // Columnas ocultas del Hotel 2 (independientes del Hotel 1). Presupuestos antiguos heredan las del Hotel 1.
+      newData.secondaryHiddenGridCols = Array.isArray(groupData.secondaryHiddenGridCols) ? [...groupData.secondaryHiddenGridCols] : [...newData.hiddenGridCols];
       newData.capaSuiteDiscountPercent = groupData.capaSuiteDiscountPercent !== undefined ? groupData.capaSuiteDiscountPercent : 15;
       newData.customDailyPvp = groupData.customDailyPvp || {};
       
@@ -6209,13 +6217,13 @@ ${emailContent}`;
                         </button>
                       )}
 
-                      {((formData.hiddenGridRows || []).length > 0 || (formData.hiddenGridCols || []).length > 0) && (
+                      {((formData.hiddenGridRows || []).length > 0 || (formData.hiddenGridCols || []).length > 0 || (formData.includeBothHotels && getSecondaryHiddenCols(formData).length > 0)) && (
                         <button
-                          onClick={() => setFormData({ ...formData, hiddenGridRows: [], hiddenGridCols: [] })}
+                          onClick={() => setFormData({ ...formData, hiddenGridRows: [], hiddenGridCols: [], secondaryHiddenGridCols: [] })}
                           className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5"
                         >
                           <i className="fas fa-eye text-[10px]"></i>
-                          Mostrar Ocultos ({ (formData.hiddenGridRows || []).length + (formData.hiddenGridCols || []).length })
+                          Mostrar Ocultos ({ (formData.hiddenGridRows || []).length + (formData.hiddenGridCols || []).length + (formData.includeBothHotels ? getSecondaryHiddenCols(formData).length : 0) })
                         </button>
                       )}
                     </div>
@@ -6235,7 +6243,7 @@ ${emailContent}`;
                         const secGrid = segEntry.secondary || formData.secondaryRatesOnlyGrid || {};
                         const visibleBoards = BOARD_TYPES.filter(b => !(formData.hiddenGridRows || []).includes(b.split(' ')[0]));
                         const primRooms = currentRooms.filter(r => !(formData.hiddenGridCols || []).includes(r));
-                        const secRooms = (ROOM_TYPES[secHotel] || ROOM_TYPES["Cumbria Spa&Hotel"] || []).filter(r => !(formData.hiddenGridCols || []).includes(r));
+                        const secRooms = (ROOM_TYPES[secHotel] || ROOM_TYPES["Cumbria Spa&Hotel"] || []).filter(r => !getSecondaryHiddenCols(formData).includes(r));
 
                         const updateSegCell = (slot, boardKey, room, value) => {
                           const allSegs = { ...(formData.segmentRatesOnlyGrids || {}) };
@@ -6290,7 +6298,19 @@ ${emailContent}`;
                                     <tr className={`${accent === 'blue' ? 'bg-blue-50/50 text-blue-900' : 'bg-slate-50 text-slate-500'} font-black text-[10px] uppercase tracking-widest border-b border-slate-100`}>
                                       <th className="p-3 pl-5">Régimen</th>
                                       {hRooms.map(room => (
-                                        <th key={room} className="p-3 text-center">{room}</th>
+                                        <th key={room} className="p-3 text-center group relative">
+                                          {room}
+                                          <button
+                                            type="button"
+                                            onClick={() => slot === 'secondary'
+                                              ? setFormData({ ...formData, secondaryHiddenGridCols: [...getSecondaryHiddenCols(formData), room] })
+                                              : setFormData({ ...formData, hiddenGridCols: [...(formData.hiddenGridCols || []), room] })}
+                                            className="absolute top-1/2 -translate-y-1/2 right-1 w-5 h-5 bg-rose-50 text-rose-500 rounded-md opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center hover:bg-rose-100"
+                                            title="Ocultar columna"
+                                          >
+                                            <i className="fas fa-times text-[10px]"></i>
+                                          </button>
+                                        </th>
                                       ))}
                                     </tr>
                                   </thead>
@@ -6543,7 +6563,7 @@ ${emailContent}`;
                   {formData.includeBothHotels && (() => {
                     const secHotel = getAlternateHotel(formData.Hotel_Asignado || "Sercotel Guadiana");
                     const secRooms = (ROOM_TYPES[secHotel] || ROOM_TYPES["Cumbria Spa&Hotel"] || [])
-                      .filter(r => !(formData.hiddenGridCols || []).includes(r));
+                      .filter(r => !getSecondaryHiddenCols(formData).includes(r));
                     const parsedY = formData.Entrada ? new Date(toInputDate(formData.Entrada)).getFullYear() : 2027;
                     const targetY = (!isNaN(parsedY) && parsedY >= 2020 && parsedY <= 2100) ? parsedY : 2027;
                     const secOffGrid = getOfficialTariffsGrid(secHotel, targetY);
@@ -6567,7 +6587,17 @@ ${emailContent}`;
                               <tr className="bg-blue-50/50 text-blue-900 font-black text-[10px] uppercase tracking-widest border-b border-blue-100">
                                 <th className="p-4 pl-8">Régimen</th>
                                 {secRooms.map(room => (
-                                  <th key={room} className="p-4 text-center">{room}</th>
+                                  <th key={room} className="p-4 text-center group relative">
+                                    {room}
+                                    <button
+                                      type="button"
+                                      onClick={() => setFormData({ ...formData, secondaryHiddenGridCols: [...getSecondaryHiddenCols(formData), room] })}
+                                      className="absolute top-1/2 -translate-y-1/2 right-2 w-5 h-5 bg-rose-50 text-rose-500 rounded-md opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center hover:bg-rose-100"
+                                      title="Ocultar columna en el Hotel 2"
+                                    >
+                                      <i className="fas fa-times text-[10px]"></i>
+                                    </button>
+                                  </th>
                                 ))}
                               </tr>
                             </thead>
@@ -8443,8 +8473,8 @@ ${emailContent}`;
                                 ? g.secondaryRatesOnlyGrid
                                 : getOfficialTariffsGrid(secHotel, targetY);
 
-                              const renderRatesTable = (hName, hIsCumbria, hRooms, hGrid, hideFooter) => {
-                                const visibleRooms = hRooms.filter(r => !(g.hiddenGridCols || []).includes(r));
+                              const renderRatesTable = (hName, hIsCumbria, hRooms, hGrid, hideFooter, hiddenCols = (g.hiddenGridCols || [])) => {
+                                const visibleRooms = hRooms.filter(r => !hiddenCols.includes(r));
                                 return (
                                   <div key={hName} className="overflow-hidden print:overflow-visible rounded-xl border border-slate-200 text-xs print:text-[9.5px] bg-white break-inside-avoid">
                                     {g.includeBothHotels && (
@@ -8520,7 +8550,7 @@ ${emailContent}`;
                                           </div>
                                           <div className={g.includeBothHotels ? "grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-3 print:gap-2.5" : ""}>
                                             {renderRatesTable(hotelName + '-' + segKey, isCumbria, currentRooms, segPrimary, true)}
-                                            {g.includeBothHotels && renderRatesTable(secHotel + '-' + segKey, secIsCumbria, secRoomsList, segSecondary, true)}
+                                            {g.includeBothHotels && renderRatesTable(secHotel + '-' + segKey, secIsCumbria, secRoomsList, segSecondary, true, getSecondaryHiddenCols(g))}
                                           </div>
                                         </div>
                                       );
@@ -8537,7 +8567,7 @@ ${emailContent}`;
                                   <div className="space-y-2">
                                     <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-4 print:gap-3">
                                       {renderRatesTable(hotelName, isCumbria, currentRooms, primaryGrid, true)}
-                                      {renderRatesTable(secHotel, secIsCumbria, secRoomsList, secondaryGrid, true)}
+                                      {renderRatesTable(secHotel, secIsCumbria, secRoomsList, secondaryGrid, true, getSecondaryHiddenCols(g))}
                                     </div>
                                     <p className="text-center uppercase tracking-widest text-[9px] print:text-[7.5px] font-bold text-slate-400 pt-1">
                                       Tarifas por habitación y noche · IVA incluido
