@@ -47,6 +47,52 @@
       );
     };
 
+    // Fecha de envío editable en el listado: se rellena sola al pasar a ENVIADO y el comercial puede cambiarla.
+    const SentDateInput = ({ group }) => {
+      const savedDate = getBudgetSentDate(group);
+      const [date, setDate] = useState(savedDate);
+      const [saving, setSaving] = useState(false);
+      const [message, setMessage] = useState("");
+      const [dirty, setDirty] = useState(false);
+      useEffect(() => {
+        if (!dirty) setDate(savedDate);
+      }, [savedDate, dirty]);
+      const save = async () => {
+        if (saving) return;
+        setSaving(true);
+        setMessage("");
+        try {
+          await db.collection("groups").doc(group.uid).update({ Fecha_Envio: date || null });
+          group.Fecha_Envio = date || null;
+          setDirty(false);
+          setMessage("Guardado");
+        } catch (error) {
+          setMessage("No se pudo guardar.");
+        } finally { setSaving(false); }
+      };
+      return (
+        <div className="mt-1.5 w-[142px] mx-auto text-left" onClick={e => e.stopPropagation()}>
+          <label className="block text-[8px] font-black uppercase tracking-wider text-sky-700 mb-0.5">
+            <i className="fas fa-paper-plane text-[7px] mr-1"></i>Fecha de envío
+          </label>
+          <input type="date" value={date} disabled={saving}
+            aria-label={`Fecha de envío de ${group["Nombre del Grupo"] || group.Reserva}`}
+            onChange={e => { setDate(e.target.value); setDirty(true); setMessage(""); }}
+            className="block w-full rounded-lg border border-sky-200 bg-white px-2 py-1 text-[10px] text-slate-700" />
+          {dirty && <div className="flex gap-2 mt-0.5">
+            <button type="button" disabled={saving} onClick={save}
+              className="text-[10px] font-bold text-indigo-600 disabled:opacity-50">
+              {saving ? "Guardando…" : "Guardar"}
+            </button>
+            <button type="button" disabled={saving} onClick={() => {
+              setDate(savedDate); setDirty(false); setMessage("");
+            }} className="text-[10px] text-slate-500">Cancelar</button>
+          </div>}
+          {message && <p role="status" className="text-[9px] text-slate-600">{message}</p>}
+        </div>
+      );
+    };
+
     // --- CONSTANTES ---
     const ROOM_TYPES = {
       "Sercotel Guadiana": ["DOBLE DE USO INDIVIDUAL", "DOBLE", "DOBLE + SUPLETORIA", "DOBLE + SUPLETORIA NIÑO", "CUÁDRUPLE", "SUITE", "SUITE SUPERIOR"],
@@ -4512,21 +4558,9 @@ ${emailContent}`;
                               </div>
                             );
                           })()}
-                          {(() => {
-                            const sentDay = getBudgetSentDate(g);
-                            if (sentDay) {
-                              const [sy, sm, sd] = sentDay.split('-');
-                              return (
-                                <div className="mt-1 text-[9px] font-bold text-sky-700" title="Fecha en que se marcó como enviado">
-                                  <i className="fas fa-paper-plane text-[8px] mr-1"></i>Enviado el {sd}/{sm}/{sy}
-                                </div>
-                              );
-                            }
-                            if ((g.Com_Estado_Interno || g.Estado || '').toUpperCase() === 'ENVIADO') {
-                              return <div className="mt-1 text-[9px] font-bold text-slate-400">Fecha de envío no registrada</div>;
-                            }
-                            return null;
-                          })()}
+                          {(getBudgetSentDate(g) || (g.Com_Estado_Interno || g.Estado || '').toUpperCase() === 'ENVIADO') && !isLockedBudget(g) && (
+                            <SentDateInput key={`sent-${g.uid}`} group={g} />
+                          )}
                         </td>
 
                         {/* Acciones */}
@@ -8552,8 +8586,8 @@ ${emailContent}`;
                                                 return (
                                                   <td key={room} className="py-2.5 px-3 print:py-1.5 print:px-2 text-center align-middle">
                                                     {price ? (
-                                                      <span className="inline-block px-2.5 py-0.5 rounded-md bg-slate-100/80 text-slate-900 text-xs print:text-[9.5px] font-extrabold tabular-nums" style={{WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact'}}>
-                                                        {formatNum(price)} €
+                                                      <span className="inline-block whitespace-nowrap px-2.5 py-0.5 rounded-md bg-slate-100/80 text-slate-900 text-xs print:text-[9.5px] font-extrabold tabular-nums" style={{WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact', whiteSpace: 'nowrap'}}>
+                                                        {formatNum(price)}{'\u00A0'}€
                                                       </span>
                                                     ) : (
                                                       <span className="text-slate-300 font-medium">-</span>
