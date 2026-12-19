@@ -1469,39 +1469,48 @@
             function renderEventList() {
                 var list = document.getElementById('eventList');
                 if (!list) return;
-                if (!rawEvents || rawEvents.length === 0) {
-                    list.innerHTML = '<div class="text-xs text-slate-400 font-medium py-1">No hay eventos registrados en este periodo. Usa el botón "+ Eventos" para añadir nuevos hitos comerciales.</div>';
-                    return;
-                }
-
-                var currentYear = document.getElementById('yearSelector').value;
-                var yearEvents = rawEvents.filter(function (e) {
-                    return (e.start && e.start.startsWith(currentYear)) || (e.end && e.end.startsWith(currentYear));
+                var year = document.getElementById('yearSelector').value;
+                var now = new Date();
+                var today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+                var eventsToShow = (rawEvents || []).map(function (event, index) {
+                    return { event: event, index: index };
+                }).filter(function (item) {
+                    var e = item.event;
+                    return e && e.start && e.start <= year + '-12-31' && (e.end || e.start) >= year + '-01-01' && (e.end || e.start) >= today;
+                }).sort(function (a, b) {
+                    return a.event.start.localeCompare(b.event.start) || (a.event.end || a.event.start).localeCompare(b.event.end || b.event.start) || a.index - b.index;
                 });
-                var eventsToShow = yearEvents.length > 0 ? yearEvents : rawEvents;
 
                 var titleEl = document.getElementById('eventListTitle');
-                if (titleEl) titleEl.innerText = 'Eventos del Periodo (' + currentYear + ': ' + eventsToShow.length + ' eventos)';
-
-                list.innerHTML = eventsToShow.map(function (e, idx) {
-                    function formatEventDate(value) {
-                        return String(value || '').replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1');
-                    }
+                if (titleEl) titleEl.innerText = 'Eventos del periodo (' + year + ': ' + eventsToShow.length + ' eventos)';
+                if (!eventsToShow.length) {
+                    list.innerHTML = '<div class="text-sm text-slate-500 font-medium py-2">No hay eventos pendientes para este año.</div>';
+                    return;
+                }
+                function escapeEventText(value) {
+                    return String(value || '').replace(/[&<>"']/g, function (c) {
+                        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+                    });
+                }
+                function formatEventDate(value) {
+                    return String(value || '').replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1');
+                }
+                list.innerHTML = eventsToShow.map(function (item) {
+                    var e = item.event;
                     var dateText = e.start === e.end || !e.end ? formatEventDate(e.start) : formatEventDate(e.start) + ' al ' + formatEventDate(e.end);
                     var prioCls = e.prio === 'Muy Alta' ? 'bg-rose-100 text-rose-800 border-rose-200' : (e.prio === 'Alta' ? 'bg-amber-100 text-amber-800 border-amber-200' : 'bg-blue-100 text-blue-800 border-blue-200');
                     return `
-                        <div class="bg-amber-50/60 border border-amber-200/80 rounded-xl px-3 py-2 flex items-center gap-3 text-xs max-w-sm flex-1">
-                            <div class="flex flex-col flex-1 leading-tight">
-                                <div class="flex items-center justify-between gap-2 mb-0.5">
-                                    <span class="text-[10px] font-extrabold text-amber-800 uppercase tracking-wider">${dateText}</span>
-                                    ${e.prio ? '<span class="text-[8px] font-extrabold px-1.5 py-0.2 rounded border ' + prioCls + '">' + e.prio + '</span>' : ''}
+                        <div class="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 flex items-start gap-3 text-sm w-full sm:w-64 shadow-sm">
+                            <div class="flex flex-col flex-1 leading-snug min-w-0">
+                                <div class="flex flex-wrap items-center gap-2 mb-1">
+                                    <span class="text-xs font-extrabold text-amber-900">${escapeEventText(dateText)}</span>
+                                    ${e.prio ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded border ' + prioCls + '">' + escapeEventText(e.prio) + '</span>' : ''}
                                 </div>
-                                <span class="font-extrabold text-slate-900">${e.desc}</span>
-                                ${e.impact ? '<span class="text-[10px] text-slate-500 mt-0.5">' + e.impact + '</span>' : ''}
+                                <span class="font-bold text-slate-900 break-words">${escapeEventText(e.desc)}</span>
+                                ${e.impact ? '<span class="text-xs text-slate-600 mt-1">' + escapeEventText(e.impact) + '</span>' : ''}
                             </div>
-                            <button type="button" onclick="window.nexusDeleteEvent(${idx})" class="text-slate-400 hover:text-rose-600 cursor-pointer font-bold text-base px-1" title="Eliminar evento">&times;</button>
-                        </div>
-                    `;
+                            <button type="button" onclick="window.nexusDeleteEvent(${item.index})" class="text-slate-500 hover:text-rose-700 cursor-pointer font-bold text-xl px-1 leading-none" title="Eliminar evento" aria-label="Eliminar evento">&times;</button>
+                        </div>`;
                 }).join('');
             }
 
