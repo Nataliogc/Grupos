@@ -124,7 +124,8 @@
             font-weight: 800;
         }
 
-        .is-full {
+        .day-cell.is-full {
+            background: #fee2e2 !important;
             border: 2px solid #ef4444 !important;
         }
 
@@ -1421,7 +1422,7 @@
                             <div class="tt-comp-row" style="${highlightStyle}">
                                 <span class="tt-comp-name">${name} ${isCurrent ? '(Propio)' : ''}</span>
                                 <span class="${isSoldOut ? 'tt-sold' : ''}">
-                                    ${isSoldOut ? 'SOLD' : (price ? price + '€' : '--€')}
+                                    ${isSoldOut ? 'Completo' : (price ? price + '€' : '--€')}
                                 </span>
                             </div>
                         `;
