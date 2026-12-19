@@ -128,6 +128,12 @@
             border: 2px solid #ef4444 !important;
         }
 
+        .availability-closed {
+            display: block; margin-top: 2px; padding: 2px 3px; border-radius: 4px;
+            background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5;
+            font-size: 0.58rem; font-weight: 800; line-height: 1.1; text-align: center;
+        }
+
         .has-event {
             border: 1.5px solid #f59e0b !important;
         }
@@ -1245,7 +1251,9 @@
                         cell.className = 'day-cell';
                         if (dateObj < today) cell.classList.add('is-past');
                         if (dateObj.getDay() === 0 || dateObj.getDay() === 6) cell.classList.add('is-weekend');
-                        if (occPct >= 98) cell.classList.add('is-full');
+                        var saleInfo = window.CapaSuitePricingService.getCapaSuiteHotelDayPrice(hotel, iso);
+                        var isUnavailable = saleInfo.status === 'sold-out' || roomsSold >= capacity;
+                        if (isUnavailable) cell.classList.add('is-full');
 
                         // Escala de calor
                         if (hasValue) {
@@ -1313,6 +1321,7 @@
                                 <span class="day-name-short">${dayName}</span>
                             </div>
                             <div class="day-price">${primaryText}</div>
+                            ${isUnavailable ? '<div class="availability-closed" title="Sin disponibilidad para este hotel">Sin disponibilidad</div>' : ''}
                             ${subBadgeHtml}
                             ${badgeHtml}
                             ${eventPillHtml}
