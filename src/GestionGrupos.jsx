@@ -13638,6 +13638,79 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
         const dOut = new Date(parsedOut + "T00:00:00Z");
         const numNights = Math.max(1, Math.round((dOut - dIn) / (1000 * 60 * 60 * 24)));
 
+        // ── Mover también todas las líneas (habitaciones y servicios) a las nuevas fechas ──
+        const DAY_MS = 1000 * 60 * 60 * 24;
+        const isoToUtc = (iso) => new Date(iso + "T00:00:00Z").getTime();
+        const utcToIso = (ms) => new Date(ms).toISOString().slice(0, 10);
+        const addDaysIso = (iso, days) => utcToIso(isoToUtc(iso) + days * DAY_MS);
+        const fmtEs = (iso) => iso.split("-").reverse().join("/");
+        let lineUpdates = {};
+        let outsideNote = "";
+        let movedCount = 0;
+        let lineList = [];
+        try {
+          lineList = parseRoomingListSafe(currentRec["RoomingList_JSON"], "editStayDates");
+        } catch (e) { lineList = []; }
+        if ((!Array.isArray(lineList) || lineList.length === 0) && window.roomingCore && window.roomingCore.getGroupEconomicItems) {
+          lineList = window.roomingCore.getGroupEconomicItems(selectedGroupFicha) || [];
+        }
+        if (Array.isArray(lineList) && lineList.length > 0) {
+          if (lineList.some(i => !i.isService && (parseInt(i.nights, 10) || 1) > 1)) lineList = expandRoomListByDays(lineList);
+          lineList = cleanRoomingListIds(lineList);
+          const oldIn = curIn || parsedIn;
+          const oldNights = curIn && curOut ? Math.max(1, Math.round((isoToUtc(curOut) - isoToUtc(curIn)) / DAY_MS)) : numNights;
+          const lineDate = (r) => toInputDate(r.dateIn || r.date || r.fecha) || oldIn;
+          // Líneas que ya estaban fuera de la estancia anterior: se colocan respecto a la primera fecha de línea
+          const datesSorted = lineList.map(lineDate).sort();
+          const firstLineDate = datesSorted[0] || oldIn;
+          const outside = [];
+          const planned = lineList.map((r) => {
+            const d = lineDate(r);
+            let offset = Math.round((isoToUtc(d) - isoToUtc(oldIn)) / DAY_MS);
+            if (offset < 0 || offset >= oldNights) offset = Math.round((isoToUtc(d) - isoToUtc(firstLineDate)) / DAY_MS);
+            const target = addDaysIso(parsedIn, offset);
+            if (offset >= numNights) outside.push({ r, target });
+            return { r, target, offset };
+          });
+          let clampOutside = false;
+          if (outside.length > 0) {
+            const days = [...new Set(outside.map(o => fmtEs(o.target)))].slice(0, 6).join(", ");
+            clampOutside = window.confirm(
+              `⚠️ ${outside.length} línea(s) quedarían fuera de la nueva estancia (${days}${outside.length > 6 ? "…" : ""}).\n\n` +
+              `Aceptar: pasarlas a la última noche (${fmtEs(addDaysIso(parsedIn, numNights - 1))}).\n` +
+              `Cancelar: dejarlas en esas fechas para revisarlas a mano.`
+            );
+          }
+          lineList = planned.map(({ r, target, offset }) => {
+            const finalDate = (clampOutside && offset >= numNights) ? addDaysIso(parsedIn, numNights - 1) : target;
+            if (finalDate !== lineDate(r)) movedCount++;
+            const nights = parseInt(r.nights, 10) || 1;
+            const next = { ...r, dateIn: finalDate, dateOut: addDaysIso(finalDate, r.isService ? Math.max(1, nights) : nights) };
+            if (r.date !== undefined) next.date = finalDate;
+            if (r.fecha !== undefined) next.fecha = finalDate;
+            return next;
+          });
+          const stillOutside = lineList.filter(r => r.dateIn < parsedIn || r.dateIn >= parsedOut).length;
+          if (stillOutside) outsideNote = `\n⚠️ ${stillOutside} línea(s) siguen fuera de la estancia: revísalas en la ficha económica.`;
+          lineList.sort((a, b) => compareRoomItemsByDateAndType(a, b));
+          let distMap = {};
+          try {
+            distMap = currentRec.DailyDistribution_JSON
+              ? (typeof currentRec.DailyDistribution_JSON === "string" ? JSON.parse(currentRec.DailyDistribution_JSON) : { ...currentRec.DailyDistribution_JSON })
+              : {};
+          } catch (e) { distMap = {}; }
+          // La distribución de días antiguos ya no aplica: se reconstruye desde las líneas movidas
+          Object.keys(distMap || {}).forEach(k => { if (/^\d{4}-\d{2}-\d{2}$/.test(toInputDate(k) || "")) delete distMap[k]; });
+          const hotelTarget = currentRec.Hotel_Asignado || currentRec.Hotel || selectedGroupFicha?.hotel || "";
+          distMap = buildDailyDistributionFromRoomingList(lineList, distMap, hotelTarget);
+          lineUpdates = {
+            RoomingList_JSON: JSON.stringify(lineList),
+            DailyDistribution_JSON: JSON.stringify(distMap),
+            "Pax.": calculateMaxDailyOccupancy(lineList).toString(),
+            "Cant.": calculateMaxDailyRooms(lineList).toString()
+          };
+        }
+
         try {
           setIsSaving(true);
           const updates = {
@@ -13646,7 +13719,8 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
             Salida: parsedOut,
             "Check-Out": parsedOut,
             Noches: numNights,
-            noches: numNights
+            noches: numNights,
+            ...lineUpdates
           };
           await updateGroupMetadata(selectedGroupFicha.id, updates);
           setSelectedGroupFicha(prev => {
@@ -13657,7 +13731,9 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
             }));
             return { ...prev, records: updatedRecs };
           });
-          alert(`✅ Fechas de estancia actualizadas:\nEntrada: ${parsedIn}\nSalida: ${parsedOut}\nNoches: ${numNights}`);
+          alert(`✅ Fechas de estancia actualizadas:\nEntrada: ${fmtEs(parsedIn)}\nSalida: ${fmtEs(parsedOut)}\nNoches: ${numNights}` +
+            (movedCount ? `\nLíneas movidas a las nuevas fechas: ${movedCount}` : "") + outsideNote +
+            `\n\nRevisa las fechas de pago, release y rooming: no se recalculan solas.`);
         } catch (error) {
           console.error("Error al actualizar fechas de estancia:", error);
           alert("❌ Error al guardar las fechas: " + error.message);
@@ -13684,6 +13760,11 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
         const dIn = new Date(inD + "T00:00:00Z");
         const dOut = new Date(outD + "T00:00:00Z");
         const numNights = Math.max(1, Math.round((dOut - dIn) / (1000 * 60 * 60 * 24)));
+        const prevNights = Math.max(1, parseInt(currentRec["Noches"] || currentRec["noches"], 10) || 1);
+        if (numNights - prevNights > 1 && !window.confirm(
+          `⚠️ Para incluir el ${extraDay.split("-").reverse().join("/")} la estancia pasaría de ${prevNights} a ${numNights} noches, con noches sin habitaciones en medio.\n\n` +
+          `Si la fecha de esa línea está mal, cancela y corrígela. ¿Ampliar igualmente la estancia?`
+        )) return;
 
         try {
           setIsSaving(true);
@@ -24752,6 +24833,14 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                                   const dIn = new Date(cIn + "T00:00:00Z");
                                                   const dOut = new Date(cOut + "T00:00:00Z");
                                                   const numNights = Math.max(1, Math.round((dOut - dIn) / (1000 * 60 * 60 * 24)));
+                                                  // Evitar estancias con huecos (p. ej. una línea movida a otro mes): avisar antes de guardar
+                                                  const nightsWithRooms = new Set(inDates).size;
+                                                  const emptyNights = numNights - nightsWithRooms;
+                                                  if (emptyNights > 0 && !window.confirm(
+                                                    `⚠️ Con las fechas de la Ficha económica la estancia quedaría del ${cIn.split("-").reverse().join("/")} al ${cOut.split("-").reverse().join("/")} (${numNights} noches), ` +
+                                                    `pero ${emptyNights} de esas noches no tienen habitaciones.\n\n` +
+                                                    `Si alguna línea tiene una fecha equivocada, cancela y corrígela, o cambia las fechas en la cabecera (mueve todas las líneas).\n\n¿Guardar igualmente estas fechas?`
+                                                  )) return;
                                                   await updateGroupMetadata(selectedGroupFicha.id, {
                                                     Entrada: cIn, "Check-In": cIn, Salida: cOut, "Check-Out": cOut, Noches: numNights, noches: numNights
                                                   });
