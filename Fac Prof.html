@@ -2825,8 +2825,13 @@
                 const phase = currentClauses ? contract.phaseForGroup(groupObjTemp) : "confirmation";
                 const phaseLabel = { budget: "Presupuesto", hold: "Bloqueo provisional", confirmation: "Confirmación" }[phase];
                 document.getElementById("doc-type-title").textContent = phaseLabel;
-                let allC = currentClauses ? contract.clausesForPhase(phase)
+                // Cláusulas de confirmación específicas del grupo (pestaña Cláusulas del presupuesto): mandan sobre las generales
+                const groupConfClauses = (groupObjTemp.hasCustomClausesConf === true || groupObjTemp.hasCustomClausesConf === "true")
+                    && Array.isArray(groupObjTemp.clauses_conf) ? groupObjTemp.clauses_conf : null;
+                let allC = groupConfClauses && (!currentClauses || phase === "confirmation") ? groupConfClauses
+                    : currentClauses ? contract.clausesForPhase(phase)
                     : (customC && customC.length > 0 ? customC : (hotelClauses.length > 0 ? hotelClauses : commonClauses));
+                if (!currentClauses && customC && customC.length > 0) allC = customC;
 
                 if (allC.length > 0) {
                     const totalNeto = total - totalComision;

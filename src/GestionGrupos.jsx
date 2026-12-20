@@ -13711,6 +13711,65 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
           };
         }
 
+        // ── Mover también los datos por día que usa el documento de presupuesto/confirmación ──
+        const docUpdates = {};
+        {
+          const oldIn = curIn || parsedIn;
+          const oldNights = curIn && curOut ? Math.max(1, Math.round((isoToUtc(curOut) - isoToUtc(curIn)) / DAY_MS)) : numNights;
+          const parseMaybe = (v) => {
+            if (!v) return null;
+            if (typeof v === "object") return v;
+            try { return JSON.parse(v); } catch (e) { return null; }
+          };
+          const dailyCfg = parseMaybe(currentRec.dailyConfig);
+          const cfgKeys = dailyCfg && typeof dailyCfg === "object" ? Object.keys(dailyCfg).map(k => toInputDate(k)).filter(Boolean).sort() : [];
+          const firstKey = cfgKeys[0] || oldIn;
+          const shiftDate = (iso, clampToStay) => {
+            let offset = Math.round((isoToUtc(iso) - isoToUtc(oldIn)) / DAY_MS);
+            if (offset < 0 || offset >= oldNights) offset = Math.round((isoToUtc(iso) - isoToUtc(firstKey)) / DAY_MS);
+            if (clampToStay) offset = Math.min(Math.max(0, offset), numNights - 1);
+            return addDaysIso(parsedIn, offset);
+          };
+          if (dailyCfg && typeof dailyCfg === "object" && cfgKeys.length) {
+            const nextCfg = {};
+            const fromInside = {};
+            Object.keys(dailyCfg).forEach(k => {
+              const iso = toInputDate(k);
+              if (!iso) { nextCfg[k] = dailyCfg[k]; return; }
+              const offset = Math.round((isoToUtc(iso) - isoToUtc(oldIn)) / DAY_MS);
+              const inside = offset >= 0 && offset < oldNights;
+              const target = shiftDate(iso, false);
+              if (target >= parsedOut) return; // noches que ya no forman parte de la estancia
+              // Si dos días caen en la misma noche, prevalece el que estaba dentro de la estancia anterior
+              if (nextCfg[target] && fromInside[target] && !inside) return;
+              nextCfg[target] = dailyCfg[k];
+              fromInside[target] = inside;
+            });
+            docUpdates.dailyConfig = typeof currentRec.dailyConfig === "string" ? JSON.stringify(nextCfg) : nextCfg;
+          }
+          const extras = parseMaybe(currentRec.extraCharges);
+          if (Array.isArray(extras) && extras.length) {
+            const nextExtras = extras.map(ext => {
+              const next = { ...ext };
+              ["scope", "date"].forEach(f => {
+                const iso = /^\d{4}-\d{2}-\d{2}/.test(String(ext[f] || "")) ? toInputDate(ext[f]) : null;
+                if (iso) next[f] = shiftDate(iso, true);
+              });
+              return next;
+            });
+            docUpdates.extraCharges = typeof currentRec.extraCharges === "string" ? JSON.stringify(nextExtras) : nextExtras;
+          }
+          // Fecha de release: se recalcula con los días de release del grupo o se desplaza con la entrada
+          const relDays = currentRec.operationalTerms && Number.isInteger(currentRec.operationalTerms.release) ? currentRec.operationalTerms.release : null;
+          const curRel = toInputDate(currentRec.Com_Vencimiento_Rel || "");
+          if (relDays !== null) docUpdates.Com_Vencimiento_Rel = addDaysIso(parsedIn, -relDays);
+          else if (curRel && curIn && curIn !== parsedIn) docUpdates.Com_Vencimiento_Rel = addDaysIso(curRel, Math.round((isoToUtc(parsedIn) - isoToUtc(curIn)) / DAY_MS));
+          const segs = parseMaybe(currentRec.segments);
+          if (Array.isArray(segs) && segs.length === 1) {
+            docUpdates.segments = [{ ...segs[0], in: parsedIn, out: parsedOut }];
+          }
+        }
+
         try {
           setIsSaving(true);
           const updates = {
@@ -13720,7 +13779,8 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
             "Check-Out": parsedOut,
             Noches: numNights,
             noches: numNights,
-            ...lineUpdates
+            ...lineUpdates,
+            ...docUpdates
           };
           await updateGroupMetadata(selectedGroupFicha.id, updates);
           setSelectedGroupFicha(prev => {
