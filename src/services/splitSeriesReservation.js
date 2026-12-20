@@ -115,6 +115,27 @@
     return total;
   }
 
+  // Describe el depósito real del grupo (según su plan de pagos) para el aviso y el historial de confirmación
+  function describeConfirmationDeposit(budget) {
+    if (budget && budget.Es_Credito) return "las condiciones de crédito acordadas están en vigor";
+    let plan = [];
+    try {
+      plan = Array.isArray(budget && budget.PaymentPlan_JSON) ? budget.PaymentPlan_JSON : JSON.parse((budget && budget.PaymentPlan_JSON) || "[]");
+    } catch (e) { plan = []; }
+    plan = (plan || []).filter(row => row && (Number(row.percent) > 0 || Number(row.amount) > 0));
+    if (!plan.length) return "los pagos acordados para confirmar están abonados";
+    const stays = new Set(plan.map(row => row.stayId || ""));
+    if (stays.size > 1) return "los depósitos iniciales de cada estancia están abonados";
+    const first = plan[0];
+    const pct = Number(first.percent) || 0;
+    const fmtPct = String(Math.round(pct * 100) / 100).replace(".", ",");
+    const amount = Number(first.amount) || 0;
+    const fmtAmount = amount > 0 ? amount.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €" : "";
+    const detail = [pct > 0 ? fmtPct + " %" : "", fmtAmount].filter(Boolean).join(", ");
+    const noun = pct >= 100 || plan.length === 1 ? "el pago" : "el depósito";
+    return noun + (detail ? " (" + detail + ")" : "") + " está abonado";
+  }
+
   // Whitelist of fields to copy explicitly to prevent dirty properties cloning
   const COPY_WHITELIST = [
     "agreementTerms", "incentiveAgreementId", "incentiveAgreementScope", "Com_Nombre_Contacto", "Com_Email_Contacto", "Com_Telefono_Contacto", "Com_Notas",
@@ -477,7 +498,7 @@
     const previousStatus = (budget.Com_Estado_Interno || budget.Estado || "").toUpperCase();
 
     if (requestedStatus === "CONFIRMADO" && previousStatus !== "CONFIRMADO") {
-      if (typeof window !== "undefined" && !window.confirm("Confirmo que el depósito del 30 % está abonado y que el cliente ha aceptado las condiciones. ¿Pasar a Confirmado?")) {
+      if (typeof window !== "undefined" && !window.confirm("Confirmo que " + describeConfirmationDeposit(budget) + " y que el cliente ha aceptado las condiciones. ¿Pasar a Confirmado?")) {
         throw new Error("Confirmación cancelada: no se han declarado cumplidos los requisitos.");
       }
     }
@@ -771,7 +792,7 @@
         track.unshift({
           id: Date.now(),
           date: formattedDate,
-          text: `Estado -> ${requestedStatus}${requestedStatus === "CONFIRMADO" ? " | Comercial declara depósito del 30 % abonado y condiciones aceptadas: " + (confirmedBy || "Usuario") : ""}`
+          text: `Estado -> ${requestedStatus}${requestedStatus === "CONFIRMADO" ? " | Comercial declara que " + describeConfirmationDeposit(budget) + " y condiciones aceptadas: " + (confirmedBy || "Usuario") : ""}`
         });
 
         const updates = {
@@ -802,7 +823,7 @@
       track.unshift({
         id: Date.now(),
         date: formattedDate,
-        text: `Estado -> ${requestedStatus}${requestedStatus === "CONFIRMADO" ? " | Comercial declara depósito del 30 % abonado y condiciones aceptadas: " + (confirmedBy || "Usuario") : ""}`
+        text: `Estado -> ${requestedStatus}${requestedStatus === "CONFIRMADO" ? " | Comercial declara que " + describeConfirmationDeposit(budget) + " y condiciones aceptadas: " + (confirmedBy || "Usuario") : ""}`
       });
 
       let serverTimestampVal = new Date();

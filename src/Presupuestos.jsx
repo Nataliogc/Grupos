@@ -7771,9 +7771,12 @@ ${emailContent}`;
           web: hotelCfg.web || hotelDefaults.web || ''
         };
         const contractPhase = g.contractClauseVersion ? window.NexusContractClauses.phaseForGroup(g) : null;
-        const isConfirmationDoc = docMode === 'confirmacion' &&
-          (contractPhase ? contractPhase === "confirmation" : getBudgetLockedDetails(g).isConfirmed);
+        // Estado real del grupo (el sello "Reserva confirmada" solo sale si de verdad lo está)
+        const isGroupConfirmed = contractPhase ? contractPhase === "confirmation" : getBudgetLockedDetails(g).isConfirmed;
         const isHoldDoc = docMode === "confirmacion" && contractPhase === "hold";
+        // La vista de confirmación es siempre un documento de confirmación (cabecera, saludo, total y firmas),
+        // salvo en tentativa, que se muestra como bloqueo provisional
+        const isConfirmationDoc = docMode === 'confirmacion' && !isHoldDoc;
         const brandHex = g.includeBothHotels ? '#1e293b' : (isCumbria ? '#1e3a8a' : '#9a3412');
         const docHotelLabel = g.includeBothHotels ? 'nuestros hoteles' : hotelName;
         const getBoardFullName = (board) => {
@@ -8371,7 +8374,7 @@ ${emailContent}`;
                             </span>
                           )}
                         </p>
-                        {isConfirmationDoc && (
+                        {isConfirmationDoc && isGroupConfirmed && (
                           <span className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[9px] print:text-[7px] font-black uppercase tracking-widest" style={{WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact'}}>
                             <i className="fas fa-check-circle"></i> Reserva confirmada
                           </span>
@@ -8891,7 +8894,7 @@ ${emailContent}`;
                                 {scope.rows.map((row, index) => (
                                   <div key={row.id || index} className="grid grid-cols-[1fr_auto] gap-4 px-4 py-2 text-xs print:text-[9px]">
                                     <div>
-                                      <p className="font-bold">{formatNum(row.percent || 0)}% · {row.label || "Pago"}</p>
+                                      <p className="font-bold">{formatNum(row.percent || 0)}% · {(isConfirmationDoc ? String(row.label || "").replace(/\s+para confirmar la reserva$/i, "") : row.label) || "Pago"}</p>
                                       <p className="text-[9px] text-slate-500">
                                         {[row.date && `Fecha límite: ${formatDate(row.date)}`, row.observations].filter(Boolean).join(" · ")}
                                       </p>
@@ -9133,16 +9136,6 @@ ${emailContent}`;
                         <p className="quote-legal-note !mt-3 print:!mt-2 text-center text-[9px] print:text-[6.5px] italic text-slate-400">Este documento no tiene validez como factura</p>
                       </div>
 
-                      {isConfirmationDoc && (
-                        <div className="quote-signatures grid grid-cols-2 gap-6 print:gap-4 mt-6 print:mt-3 break-inside-avoid">
-                          {['Conforme el cliente', `Por ${g.includeBothHotels ? 'el hotel' : hotelName}`].map(label => (
-                            <div key={label} className="border border-slate-200 rounded-xl p-3 h-24 print:h-[20mm] flex flex-col justify-between">
-                              <p className="text-[9px] print:text-[7px] font-black text-slate-500 uppercase tracking-widest">{label}</p>
-                              <p className="text-[9px] print:text-[7px] text-slate-400 border-t border-dashed border-slate-300 pt-1">Firma, sello y fecha</p>
-                            </div>
-                          ))}
-                        </div>
-                      )}
 
                       {(() => {
                         // Firma del comercial y datos del hotel como pie de página
