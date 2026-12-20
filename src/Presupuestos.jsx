@@ -7373,17 +7373,24 @@ ${emailContent}`;
                   const fIsCumbria = fHotel.toLowerCase().includes("cumbria");
                   const fHotelKey = fIsCumbria ? 'cumbria' : 'guadiana';
 
-                  const defaultBudget = (globalConfig && globalConfig[fHotelKey] && Array.isArray(globalConfig[fHotelKey].clauses) && globalConfig[fHotelKey].clauses.length > 0)
+                  let defaultBudget = (globalConfig && globalConfig[fHotelKey] && Array.isArray(globalConfig[fHotelKey].clauses) && globalConfig[fHotelKey].clauses.length > 0)
                     ? globalConfig[fHotelKey].clauses
                     : ((globalConfig && globalConfig.common && Array.isArray(globalConfig.common.clauses) && globalConfig.common.clauses.length > 0)
                         ? globalConfig.common.clauses
                         : BUDGET_DEFAULT_CLAUSES);
 
-                  const defaultConf = (globalConfig && globalConfig[fHotelKey] && Array.isArray(globalConfig[fHotelKey].confirmationClauses) && globalConfig[fHotelKey].confirmationClauses.length > 0)
+                  let defaultConf = (globalConfig && globalConfig[fHotelKey] && Array.isArray(globalConfig[fHotelKey].confirmationClauses) && globalConfig[fHotelKey].confirmationClauses.length > 0)
                     ? globalConfig[fHotelKey].confirmationClauses
                     : ((globalConfig && globalConfig.common && Array.isArray(globalConfig.common.confirmationClauses) && globalConfig.common.confirmationClauses.length > 0)
                         ? globalConfig.common.confirmationClauses
                         : CONF_DEFAULT_CLAUSES);
+
+                  // Grupos con plantilla contractual (y los nuevos, que la reciben al guardar): mismas generales que la vista
+                  const usesContractClauses = !!(window.NexusContractClauses && (formData.contractClauseVersion || !formData.uid));
+                  if (usesContractClauses) {
+                    defaultBudget = window.NexusContractClauses.clausesForPhase("budget");
+                    defaultConf = window.NexusContractClauses.clausesForPhase(window.NexusContractClauses.phaseForGroup(formData) === "hold" ? "hold" : "confirmation");
+                  }
 
                   const budgetClausesList = formData.hasCustomClauses
                     ? (formData.clauses || [])
@@ -7806,7 +7813,8 @@ ${emailContent}`;
         // Lógica de Fallback Multinivel para Cláusulas
         const getEffectiveClauses = () => {
           const isCustom = docMode === 'confirmacion' ? isCustomConf : isCustomBudget;
-          if (!g.contractClauseVersion && isCustom && Array.isArray(g[groupKey])) {
+          // Las cláusulas personalizadas del grupo mandan siempre, también en grupos con plantilla contractual
+          if (isCustom && Array.isArray(g[groupKey])) {
             return g[groupKey];
           }
           return getGeneralClauses(docMode);
