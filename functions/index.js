@@ -33,6 +33,10 @@ exports.redsysWebhook = redsysFunctions.redsysWebhook;
 exports.internalPaymentDispatch = redsysFunctions.internalPaymentDispatch;
 exports.scheduledRetryWorker = redsysFunctions.scheduledRetryWorker;
 
+// Guadiana: pago web normal (TPV virtual por redirección) para la validación de Eurocaja/Redsys.
+// Página: tienda-guadiana.html. Sus avisos llegan a esta función, no al webhook de PayGold.
+exports.guadianaWebPay = require('./web-payment-guadiana').guadianaWebPay;
+
 // Avisos por email de PayGold (solo cuando un cobro no llega a la ficha o se rechaza un aviso).
 // Se registran con PAYGOLD_ALERTS_ENABLED=true y el secreto PAYGOLD_ALERT_SMTP_PASSWORD.
 if (String(process.env.PAYGOLD_ALERTS_ENABLED || '').toLowerCase() === 'true') {
