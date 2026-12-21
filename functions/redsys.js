@@ -199,7 +199,7 @@ function decodeAndVerifyResponse(responseBody, secretKeyBase64) {
 function sanitizeRedsysText(text) {
     if (!text) return "";
     return String(text)
-        .replace(/%/g, ' pct') // Reemplaza % para evitar error SIS0431 en el parser de Redsys
+        .replace(/\s*%/g, ' por ciento') // Redsys da SIS0431 con '%': "30%" -> "30 por ciento"
         .replace(/[\r\n\t]/g, ' ')
         .replace(/[<>"'\\]/g, '') // Elimina caracteres conflictivos de JSON
         .replace(/\s+/g, ' ')
