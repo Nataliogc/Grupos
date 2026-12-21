@@ -2,7 +2,7 @@
  * ═════════════════════════════════════════════════════════════════════════════
  * SERCOTEL GUADIANA — PAGO WEB NORMAL (TPV VIRTUAL POR REDIRECCIÓN)
  * ═════════════════════════════════════════════════════════════════════════════
- * Página: https://nataliogc.github.io/Grupos/tienda-guadiana.html
+ * Página: https://hotel-guadiana.github.io (futuro: https://tienda.hotelguadiana.es)
  * Comercio 168381036 · terminal 001 (Eurocaja Rural). Operación tipo 0 (autorización normal).
  *
  * Existe para que Eurocaja/Redsys validen el TPV virtual (carrito → página de tarjeta).
@@ -27,7 +27,13 @@ if (!admin.apps.length) admin.initializeApp();
 const db = admin.firestore();
 const redsysSecretGuadiana = defineSecret("REDSYS_SECRET_KEY_GUADIANA");
 
-const PAGE_URL = "https://nataliogc.github.io/Grupos/tienda-guadiana.html";
+// Páginas de la tienda. La vuelta (URL OK/KO) va a la página desde la que se pagó.
+const PAGE_URLS = {
+    "https://hotel-guadiana.github.io": "https://hotel-guadiana.github.io/",
+    "https://tienda.hotelguadiana.es": "https://tienda.hotelguadiana.es/",
+    "https://nataliogc.github.io": "https://nataliogc.github.io/Grupos/tienda-guadiana.html"
+};
+const DEFAULT_PAGE = "https://hotel-guadiana.github.io/";
 const SELF_URL = "https://us-central1-gest-grupos-hotel.cloudfunctions.net/guadianaWebPay";
 const PAY_URLS = {
     test: "https://sis-t.redsys.es:25443/sis/realizarPago",
@@ -119,6 +125,7 @@ async function handleCheckout(req, res) {
     }
     if (!orderId) return res.status(500).json({ error: "No se pudo crear el pedido. Inténtalo de nuevo." });
 
+    const page = PAGE_URLS[String(req.get("origin") || "").replace(/\/$/, "")] || DEFAULT_PAGE;
     const description = plain(lines.map(l => `${l.qty} x ${l.name}`).join(", ")).slice(0, 125);
     const params = {
         DS_MERCHANT_AMOUNT: String(totalCents),
@@ -128,8 +135,8 @@ async function handleCheckout(req, res) {
         DS_MERCHANT_TRANSACTIONTYPE: "0",
         DS_MERCHANT_TERMINAL: cfg.terminal,
         DS_MERCHANT_MERCHANTURL: SELF_URL,
-        DS_MERCHANT_URLOK: `${PAGE_URL}?pago=ok&pedido=${orderId}`,
-        DS_MERCHANT_URLKO: `${PAGE_URL}?pago=ko&pedido=${orderId}`,
+        DS_MERCHANT_URLOK: `${page}?pago=ok&pedido=${orderId}`,
+        DS_MERCHANT_URLKO: `${page}?pago=ko&pedido=${orderId}`,
         DS_MERCHANT_MERCHANTNAME: "Sercotel Guadiana",
         DS_MERCHANT_PRODUCTDESCRIPTION: description,
         DS_MERCHANT_TITULAR: name,
