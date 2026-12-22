@@ -18,7 +18,7 @@ function fixture(options={}) {
     localStorage:{setItem:(key,value)=>{if(options.storageBlocked)throw Error('quota');store.set(key,value);}},
     CustomEvent:function(){},setTimeout:(fn,ms)=>timers.push({fn,ms}),clearTimeout:id=>{if(timers[id-1])timers[id-1].cancelled=true;},sdk};
   vm.createContext(context);
-  vm.runInContext(source.replace("import('./capaSuiteSession.mjs?v=1')",'Promise.resolve(sdk)'),context);
+  vm.runInContext(source.replace("import('./capaSuiteSession.mjs?v=2')",'Promise.resolve(sdk)'),context);
   return {service:context.window.CapaSuiteCalendarSync,handlers,callbacks,store,timers,auth:user=>auth(user),connection:value=>connection(value),get reads(){return reads;}};
 }
 function payload(price) {return {compData:JSON.stringify({data:[{dateISO:'2027-09-04',hotels:{Cumbria:{price}}}]}),hotelData:'{}',customEvents:'[]'};}
@@ -57,7 +57,7 @@ test('retries when loading the SDK fails',async()=>{
   f.service=null;
   const timers=[];
   const context={window:{addEventListener(){},dispatchEvent(){}},CustomEvent:function(){},setTimeout:(fn,ms)=>timers.push({fn,ms})};
-  vm.runInNewContext(source.replace("import('./capaSuiteSession.mjs?v=1')","Promise.reject(new Error('offline'))"),context);
+  vm.runInNewContext(source.replace("import('./capaSuiteSession.mjs?v=2')","Promise.reject(new Error('offline'))"),context);
   await assert.rejects(context.window.CapaSuiteCalendarSync.start());
   assert.equal(timers[0].ms,5000);
   assert.match(context.window.CapaSuiteCalendarSync.state.status,/No se pudo conectar/);

@@ -75,7 +75,7 @@
     }
     function start() {
         if (ready) return ready;
-        ready = import('./capaSuiteSession.mjs?v=1').then(function (sdk) {
+        ready = import('./capaSuiteSession.mjs?v=2').then(function (sdk) {
             session = sdk.createSession();
             stopConnection = session.observeConnection(function (connected) {
                 state.connected = connected;
