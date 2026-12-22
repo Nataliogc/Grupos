@@ -452,12 +452,17 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
                           var terms = (_parentData$seriesOpe = parentData.seriesOperationalTerms) === null || _parentData$seriesOpe === void 0 ? void 0 : _parentData$seriesOpe[contractKey];
                           if (terms) {
                             childData.operationalTerms = terms;
+                            // Estancia sin release: no hereda la fecha de la serie
+                            if (terms.noRelease) childData.Com_Vencimiento_Rel = "";
                             var arrival = new Date(seg.in + "T00:00:00Z");
                             if (Number.isFinite(terms.release) && !Number.isNaN(arrival.getTime())) {
                               arrival.setUTCDate(arrival.getUTCDate() - terms.release);
                               childData.Com_Vencimiento_Rel = arrival.toISOString().slice(0, 10);
                             }
                           }
+                        } else if (parentData.operationalTerms && parentData.operationalTerms.noRelease) {
+                          childData.operationalTerms = parentData.operationalTerms;
+                          childData.Com_Vencimiento_Rel = "";
                         }
                         childData.tracking = JSON.stringify([{
                           id: Date.now(),

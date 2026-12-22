@@ -36,6 +36,34 @@
     return ({ confirmation, hold }[phase] || quote).map(clause => ({ ...clause }));
   }
 
+  // Grupo marcado «Sin release» en sus condiciones (en series con pagos independientes, todas las estancias)
+  function hasNoRelease(group) {
+    if (!group) return false;
+    const stays = group.seriesPaymentMode === "independent" ? Object.values(group.seriesOperationalTerms || {}) : [];
+    return stays.length ? stays.every(terms => Boolean(terms && terms.noRelease))
+      : Boolean(group.operationalTerms && group.operationalTerms.noRelease);
+  }
+
+  // Retira el release de los textos conocidos; las demás condiciones de pago y cancelación no cambian
+  function textWithoutRelease(text) {
+    return String(text || "")
+      .replace(/\s*La \*{0,2}fecha de release coincide con la del depósito\*{0,2}:[^.]*\.(?:\s*Las fechas concretas de cada grupo o estancia figuran en Release y plazos operativos\.)?/gi, "")
+      .replace(/\s*Cuando se haya fijado un release,[^.]*\./gi, "")
+      .replace(/\s*Las habitaciones liberadas expresamente dentro de ese plazo[^.]*\./gi, "")
+      .replace(/\s*El vencimiento por sí solo no cancela ni libera habitaciones\./gi, "")
+      .replace(/-\s*\*{0,2}Hasta la fecha de release:\*{0,2}\s*sin gastos\.(?:\s*En esa fecha,[^.]*\.)?\s*/gi, "")
+      .replace(/Desde la fecha de release hasta/gi, "Hasta")
+      .replace(/\s*\(antes o después de la fecha de release\)/gi, "")
+      .replace(/Tras el plazo de release, si lo hay, se/gi, "Se")
+      .replace(/Una vez superada la fecha de release, se/gi, "Se")
+      .replace(/, fecha de release,/gi, ",")
+      .replace(/condiciones de pago, depósito y release/gi, "condiciones de pago y depósito")
+      .replace(/pago, release y plazos operativos/gi, "pago y plazos operativos")
+      .replace(/pago, cancelación, release y/gi, "pago, cancelación y")
+      .replace(/, pagos y release/gi, " y pagos")
+      .replace(/Release y plazos operativos/gi, "Plazos operativos");
+  }
+
   function resolveReferences(body, { hasPayments, credit, hasOperationalTerms, releaseDate }) {
     const payment = hasPayments ? "véase el apartado Condiciones de pago"
       : credit ? "se aplican las condiciones de crédito acordadas por escrito"
@@ -67,11 +95,13 @@
       || Object.entries(group.dailyConfig || {}).some(([date, day]) => (!iso || date >= iso) && isMealBoard(day && day.board))
       || (group.extraCharges || []).some(extra => /almuerzo|cena|comida|men[uú]|c[oó]ctel|coffee|restaura/i.test(
         [extra && extra.commissionService, extra && extra.concept, extra && extra.description].filter(Boolean).join(" ")));
+    const noRelease = hasNoRelease(group);
     for (const [key, label] of [
       ["release", "Release de habitaciones"],
       ["rooming", "Rooming list"],
       ["menus", "Menús, alergias e intolerancias"]
     ]) {
+      if (noRelease && key === "release") continue;
       if (!hasMeals && (key === "menus" || key === "allergies")) continue;
       const explicit = key === "release" ? String(group.Com_Vencimiento_Rel || "") : "";
       if (/^\d{4}-\d{2}-\d{2}$/.test(explicit)) {
@@ -85,7 +115,7 @@
     return lines;
   }
 
-  const api = { version, clausesForPhase, resolveReferences, isCredit, operationalSummary, phaseForGroup };
+  const api = { version, clausesForPhase, resolveReferences, isCredit, operationalSummary, phaseForGroup, hasNoRelease, textWithoutRelease };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.NexusContractClauses = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

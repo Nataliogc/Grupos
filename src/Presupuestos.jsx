@@ -1624,15 +1624,16 @@
     };
 
     // Coherencia: el release (confirmación del cupo definitivo) nunca puede ser posterior al depósito.
+    // «Sin release» (noRelease) es propio de cada grupo o estancia y no tiene fecha.
     const coherentTerms = terms => terms ? {
       ...terms,
-      release: terms.agreedRelease ? terms.release : Math.max(Number(terms.release) || 0, Number(terms.deposit) || 0)
+      release: terms.noRelease ? null : terms.agreedRelease ? terms.release : Math.max(Number(terms.release) || 0, Number(terms.deposit) || 0)
     } : terms;
 
     // El release no puede quedar en una fecha ya pasada (llegada a menos días que el release):
     // en ese caso coincide con el depósito, como dicen las cláusulas.
     const releaseNotPast = (terms, groupData) => {
-      if (!terms) return terms;
+      if (!terms || terms.noRelease) return terms;
       const date = getPaymentLimitDate(groupData || {}, terms.release);
       const today = new Date().toISOString().slice(0, 10);
       if (!date || date >= today) return terms;
@@ -3393,15 +3394,20 @@
 
         // Release del grupo = el de sus condiciones operativas (en series, el de la primera estancia)
         let releaseDate = "";
-        if (operationalTerms && paymentScopes.length === 1 && !paymentScopes[0].key) {
+        const noRelease = window.NexusContractClauses.hasNoRelease(normalizedFormData);
+        if (noRelease) {
+          releaseDate = "";
+        } else if (operationalTerms && paymentScopes.length === 1 && !paymentScopes[0].key) {
           releaseDate = getPaymentLimitDate(normalizedFormData, operationalTerms.release);
         } else if (paymentScopes[0]?.key && normalizedFormData.seriesOperationalTerms) {
           releaseDate = paymentScopes
-            .map(scope => getPaymentLimitDate(scope.data, (normalizedFormData.seriesOperationalTerms[scope.key] || defaultOperationalTerms()).release))
+            .map(scope => ({ scope, terms: normalizedFormData.seriesOperationalTerms[scope.key] || defaultOperationalTerms() }))
+            .filter(({ terms }) => !terms.noRelease)
+            .map(({ scope, terms }) => getPaymentLimitDate(scope.data, terms.release))
             .filter(Boolean).sort()[0] || "";
         }
-        if (!releaseDate) releaseDate = normalizedFormData.Com_Vencimiento_Rel || "";
-        if (!releaseDate && entrada) {
+        if (!releaseDate && !noRelease) releaseDate = normalizedFormData.Com_Vencimiento_Rel || "";
+        if (!releaseDate && !noRelease && entrada) {
           releaseDate = getPaymentLimitDate({ Entrada: entrada }, defaultOperationalTerms().release);
         }
 
@@ -4068,7 +4074,7 @@ ${emailContent}`;
               || sourceGroup.operationalTerms || defaultOperationalTerms();
             // El release no puede ser posterior al depósito: se confirma el cupo cuando se paga
             const stayTerms = coherentTerms({ deposit: 60, ...rawTerms });
-            const releaseDate = getPaymentLimitDate({ Entrada: row.in }, stayTerms.release ?? 60)
+            const releaseDate = stayTerms.noRelease ? "" : getPaymentLimitDate({ Entrada: row.in }, stayTerms.release ?? 60)
               || sourceGroup.Com_Vencimiento_Rel || "";
 
             const habitacionesResumen = Object.entries(normalizedRoomCounts)
@@ -7077,6 +7083,12 @@ ${emailContent}`;
                           const next = { ...current, [key]: days, ...(key === 'menus' ? { allergies: days } : {}) };
                           return scope.key ? { ...prev, seriesOperationalTerms: { ...prev.seriesOperationalTerms, [scope.key]: next } } : { ...prev, operationalTerms: next };
                         });
+                        // «Sin release» solo para este grupo o estancia; al desmarcarlo vuelve al plazo del depósito
+                        const toggleNoRelease = checked => setFormData(prev => {
+                          const current = scope.key ? prev.seriesOperationalTerms?.[scope.key] || defaultOperationalTerms(linkedAgreement) : operationalTermsForForm(prev, linkedAgreement) || defaultOperationalTerms();
+                          const next = { ...current, noRelease: checked, release: checked ? null : (linkedAgreement?.releaseDays ?? terms?.deposit ?? 60) };
+                          return scope.key ? { ...prev, seriesOperationalTerms: { ...prev.seriesOperationalTerms, [scope.key]: next } } : { ...prev, operationalTerms: next };
+                        });
                         if (!terms) return (
                           <button type="button" className="rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700" onClick={() => setTerm("release", 60)}>Aplicar plazos predeterminados</button>
                         );
@@ -7087,7 +7099,21 @@ ${emailContent}`;
                             <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
                               {rows.map(([key, label]) => {
                                 const date = getPaymentLimitDate(data, terms[key]);
-                                return (
+                                const noReleaseToggle = key === "release" && (
+                                  <label className="flex items-center gap-1.5 text-[10px] font-bold text-slate-600 cursor-pointer select-none"
+                                    title="Solo para este grupo: quita el release del presupuesto, de la confirmación y de los avisos">
+                                    <input type="checkbox" className="accent-indigo-600" checked={!!terms.noRelease} onChange={event => toggleNoRelease(event.target.checked)} />
+                                    Sin release
+                                  </label>
+                                );
+                                if (key === "release" && terms.noRelease) return (
+                                  <div key={key} className="flex flex-col gap-1.5 rounded-lg border border-amber-200 bg-white px-3 py-2">
+                                    <span className="text-[11px] font-bold text-slate-700">{label}</span>
+                                    <span className="text-[11px] text-slate-500">Este grupo no tiene release</span>
+                                    {noReleaseToggle}
+                                  </div>
+                                );
+                                const field = (
                                   <label key={key} className="flex flex-col gap-1.5 rounded-lg border border-amber-200 bg-white px-3 py-2">
                                     <span className="text-[11px] font-bold text-slate-700">{label}</span>
                                     <span className="flex items-center gap-1.5 text-[11px] text-slate-500">
@@ -7118,6 +7144,7 @@ ${emailContent}`;
                                     </span>
                                   </label>
                                 );
+                                return key === "release" ? <div key={key} className="flex flex-col gap-1.5">{field}{noReleaseToggle}</div> : field;
                               })}
                             </div>
                             {(() => {
@@ -7125,7 +7152,7 @@ ${emailContent}`;
                               if (!raw || Number(raw.release) === Number(terms.release)) return null;
                               return <p className="mt-1 rounded-md bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-800"><i className="fas fa-triangle-exclamation mr-1"></i>La llegada está a menos de {raw.release} días: el release de {raw.release} días quedaría en una fecha pasada, así que coincide con el depósito ({terms.release} días).</p>;
                             })()}
-                            {planLinked && <p className="mt-1 text-[10px] text-slate-500">El depósito y el pago restante son los «Días antes» de los plazos de pago de arriba. El release no puede ser posterior al depósito ni quedar en una fecha pasada.</p>}
+                            {planLinked && <p className="mt-1 text-[10px] text-slate-500">El depósito y el pago restante son los «Días antes» de los plazos de pago de arriba.{terms.noRelease ? "" : " El release no puede ser posterior al depósito ni quedar en una fecha pasada."}</p>}
                           </div>
                         );
                       })()}
@@ -7796,6 +7823,8 @@ ${emailContent}`;
             g.Es_Credito ? [] : resolvePaymentDates(g.PaymentPlan_JSON, scope.data).filter(row => scope.key ? row.stayId === scope.key : true))), scope.data)
         }));
         const independentConditions = documentPaymentScopes.some(scope => scope.key);
+        const noReleaseInDoc = window.NexusContractClauses.hasNoRelease(g);
+        const clauseTitle = title => noReleaseInDoc ? window.NexusContractClauses.textWithoutRelease(title) : title;
         // Opción del presupuesto: sin condiciones de pago ni release (la confirmación las muestra siempre).
         const hidePaymentsInDoc = docMode === 'presupuesto' && !!g.hidePaymentInQuote;
 
@@ -8005,13 +8034,17 @@ ${emailContent}`;
             return date ? date.split("-").reverse().join("/") : "Pendiente de fijar";
           };
 
-          parsed = parsed.replace(/{RELEASE_30}/g, getRelDate(coherentTerms(g.operationalTerms || { release: 60 }).release));
+          parsed = parsed.replace(/{RELEASE_30}/g, noReleaseInDoc ? "la fecha acordada por escrito" : getRelDate(coherentTerms(g.operationalTerms || { release: 60 }).release));
           parsed = parsed.replace(/{RELEASE_15}/g, getRelDate(15));
           parsed = parsed.replace(/{RELEASE_7}/g, getRelDate(7));
           return parsed;
         };
         // Sin condiciones de pago en el presupuesto: las cláusulas no remiten a un apartado que no aparece.
         const parseClauseVariables = (text, title = "") => {
+          const parsed = parseClauseVariablesWithPayments(text, title);
+          return noReleaseInDoc ? window.NexusContractClauses.textWithoutRelease(parsed) : parsed;
+        };
+        const parseClauseVariablesWithPayments = (text, title = "") => {
           const base = parseClauseVariablesBase(text, title);
           if (!hidePaymentsInDoc || !base) return base;
           const cleanTitle = String(title || "").trim();
@@ -8907,9 +8940,9 @@ ${emailContent}`;
                           )}
                           {scope.terms && (
                             <div className="quote-terms space-y-1">
-                              <h4 className="text-[10px] font-black uppercase">Release y plazos operativos</h4>
+                              <h4 className="text-[10px] font-black uppercase">{scope.terms.noRelease ? "Plazos operativos" : "Release y plazos operativos"}</h4>
                               <ul className="grid grid-cols-2 gap-1 text-[9px]">
-                                {operationalTermsFor(g).map(([key, label]) => {
+                                {operationalTermsFor(g).filter(([key]) => !(key === "release" && scope.terms.noRelease)).map(([key, label]) => {
                                   const date = getPaymentLimitDate(scope.data, scope.terms[key]);
                                   return <li key={key}>{label} · {date ? formatDate(date) : "Entrada pendiente"}</li>;
                                 })}
@@ -8927,6 +8960,9 @@ ${emailContent}`;
                       )}
 
                       <div id="quote-clauses" className="quote-clauses space-y-8 print:space-y-4">
+                        {noReleaseInDoc && (applyAgreementTerms(getEffectiveClauses()) || []).some(c => /release/i.test(clauseTitle(c.title) + " " + parseClauseVariables(c.body, c.title))) && (
+                          <p className="no-print rounded-md bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-800"><i className="fas fa-triangle-exclamation mr-1"></i>Este grupo está marcado «Sin release», pero alguna de sus cláusulas todavía lo menciona. Revísala antes de enviar el documento.</p>
+                        )}
                         <div className="flex items-center justify-between no-print mb-4 bg-slate-50 p-2 rounded-2xl border border-slate-100">
                           <div className="flex gap-1">
                             <button onClick={() => setDocMode('presupuesto')} className={`px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${docMode === 'presupuesto' ? 'bg-indigo-600 text-white shadow-lg' : 'bg-white text-slate-400 hover:text-slate-600'}`}>Vista Presupuesto</button>
@@ -9018,7 +9054,7 @@ ${emailContent}`;
                                     return (
                                       <div key={i} className={`border-l-2 ${isCumbria ? 'border-blue-200' : 'border-orange-100'} pl-3 print:pl-2 py-1`}>
                                         <p className="text-[10px] print:text-[7.5px] font-black uppercase tracking-wider mb-0.5 text-slate-800">
-                                          <span className="text-slate-400 mr-1">{i + 1}.</span>{c.title}
+                                          <span className="text-slate-400 mr-1">{i + 1}.</span>{clauseTitle(c.title)}
                                         </p>
                                         <div className="text-[9.5px] print:text-[7px] text-slate-500 leading-snug">{renderClauseText(parseClauseVariables(c.body, c.title))}</div>
                                       </div>
@@ -9117,7 +9153,7 @@ ${emailContent}`;
                                     return (
                                       <div key={i} className="border-l-2 border-emerald-100 pl-3 print:pl-2 py-1">
                                         <p className="text-[10px] print:text-[7.5px] font-black uppercase tracking-wider mb-0.5 text-emerald-900">
-                                          <span className="text-emerald-700 mr-1">{i + 1}.</span>{c.title}
+                                          <span className="text-emerald-700 mr-1">{i + 1}.</span>{clauseTitle(c.title)}
                                         </p>
                                         <div className="text-[9.5px] print:text-[7px] text-slate-500 leading-snug">{renderClauseText(parseClauseVariables(c.body, c.title))}</div>
                                       </div>
