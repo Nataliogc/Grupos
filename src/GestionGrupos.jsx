@@ -1871,7 +1871,7 @@
                             d.setHours(0, 0, 0, 0);
                             return d;
                           };
-                          const followUp = toLocalDay(budget.Com_Seguimiento || budget.Contacto_Fecha);
+                          const followUp = toLocalDay(budget.Com_Seguimiento ?? budget.Contacto_Fecha);
                           let deadline = followUp;
                           if (!deadline) {
                             const created = toLocalDay(budget.Fecha_Emision || budget.createdAt);
@@ -13955,6 +13955,10 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
           typeof fieldOrUpdates === "object"
             ? { ...fieldOrUpdates }
             : { [fieldOrUpdates]: valueIfSingle };
+        // La fecha de seguimiento se guarda en dos campos: al cambiarla o quitarla se actualizan ambos.
+        if (updates["Com_Seguimiento"] !== undefined && updates["Contacto_Fecha"] === undefined) {
+          updates["Contacto_Fecha"] = updates["Com_Seguimiento"];
+        }
         const normTargetId = normalizeId(resId);
         const currentGroupRows = (data || []).filter(
           (r) =>
@@ -24440,7 +24444,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                     <label className="text-[9px] font-black text-slate-400 uppercase">
                                       Próx. Seg.
                                     </label>
-                                    {selectedGroupFicha.records[0]?.["Com_Seguimiento"] && (
+                                    {(selectedGroupFicha.records[0]?.["Com_Seguimiento"] ?? selectedGroupFicha.records[0]?.["Contacto_Fecha"]) && (
                                       <button
                                         type="button"
                                         onClick={() => {
@@ -24470,11 +24474,9 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                   <div className="flex items-center gap-1.5">
                                     <input
                                       type="date"
-                                      className={`flex-1 min-w-0 h-9 px-2 text-[10px] font-black rounded-xl border ${selectedGroupFicha.records[0]?.["Com_Seguimiento"] && new Date(selectedGroupFicha.records[0]?.["Com_Seguimiento"]) <= new Date() ? "border-blue-300 bg-blue-50 text-blue-700" : "border-slate-200 bg-slate-50 text-slate-600"} outline-none focus:border-blue-500 transition-all`}
+                                      className={`flex-1 min-w-0 h-9 px-2 text-[10px] font-black rounded-xl border ${(selectedGroupFicha.records[0]?.["Com_Seguimiento"] ?? selectedGroupFicha.records[0]?.["Contacto_Fecha"]) && new Date((selectedGroupFicha.records[0]?.["Com_Seguimiento"] ?? selectedGroupFicha.records[0]?.["Contacto_Fecha"])) <= new Date() ? "border-blue-300 bg-blue-50 text-blue-700" : "border-slate-200 bg-slate-50 text-slate-600"} outline-none focus:border-blue-500 transition-all`}
                                       value={
-                                        selectedGroupFicha.records[0]?.[
-                                        "Com_Seguimiento"
-                                        ] || ""
+                                        (selectedGroupFicha.records[0]?.["Com_Seguimiento"] ?? selectedGroupFicha.records[0]?.["Contacto_Fecha"]) || ""
                                       }
                                       onChange={(e) => {
                                         const newVal = e.target.value;
@@ -24494,7 +24496,7 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
                                       }}
                                     />
 
-                                    {selectedGroupFicha.records[0]?.["Com_Seguimiento"] && (
+                                    {(selectedGroupFicha.records[0]?.["Com_Seguimiento"] ?? selectedGroupFicha.records[0]?.["Contacto_Fecha"]) && (
                                       <button
                                         type="button"
                                         onClick={() => {

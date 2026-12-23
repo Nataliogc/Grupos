@@ -606,6 +606,7 @@ var Dashboard = function Dashboard(_ref) {
   //  · Tentativas: llegada en < 20 días            · Datos faltantes: confirmados con llegada en ≤ 15 días
   //  · Seguimientos CRM: fecha de seguimiento en ≤ 15 días o pasada (también presupuestos)
   var buildGroupAlerts = function buildGroupAlerts(g, startOfToday) {
+    var _g$Com_Seguimiento;
     var fiveDaysFromNow = new Date(startOfToday);
     fiveDaysFromNow.setDate(fiveDaysFromNow.getDate() + 5);
     var fifteenDaysFromNow = new Date(startOfToday);
@@ -728,7 +729,8 @@ var Dashboard = function Dashboard(_ref) {
     }
 
     // 5. CRM Tasks / Seguimientos
-    var dFollow = parseDate(g.Com_Seguimiento || g.Contacto_Fecha);
+    // Com_Seguimiento vacío ("") = seguimiento quitado a propósito: no se recurre a Contacto_Fecha.
+    var dFollow = parseDate((_g$Com_Seguimiento = g.Com_Seguimiento) !== null && _g$Com_Seguimiento !== void 0 ? _g$Com_Seguimiento : g.Contacto_Fecha);
     var followDay = dFollow && new Date(dFollow.getFullYear(), dFollow.getMonth(), dFollow.getDate());
     if (followDay && followDay <= fifteenDaysFromNow) {
       var isPastDue = dFollow < startOfToday;
@@ -3696,7 +3698,7 @@ var Dashboard = function Dashboard(_ref) {
     className: "text-center py-12"
   }, /*#__PURE__*/React.createElement("p", {
     className: "text-[9px] font-black text-slate-300 uppercase tracking-[0.5em]"
-  }, "Nexus Gold Edition V2.5.348 \u2022 System Normal \u2022 Refreshed at", " ", new Date().toLocaleTimeString())));
+  }, "Nexus Gold Edition V2.5.349 \u2022 System Normal \u2022 Refreshed at", " ", new Date().toLocaleTimeString())));
 };
 var GroupsManager = function GroupsManager(_ref8) {
   var data = _ref8.data,

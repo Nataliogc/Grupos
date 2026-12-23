@@ -667,7 +667,8 @@
         }
 
         // 5. CRM Tasks / Seguimientos
-        const dFollow = parseDate(g.Com_Seguimiento || g.Contacto_Fecha);
+        // Com_Seguimiento vacío ("") = seguimiento quitado a propósito: no se recurre a Contacto_Fecha.
+        const dFollow = parseDate(g.Com_Seguimiento ?? g.Contacto_Fecha);
         const followDay = dFollow && new Date(dFollow.getFullYear(), dFollow.getMonth(), dFollow.getDate());
         if (followDay && followDay <= fifteenDaysFromNow) {
           const isPastDue = dFollow < startOfToday;
@@ -3994,7 +3995,7 @@ ${comercial}`;
 
           <footer className="text-center py-12">
             <p className="text-[9px] font-black text-slate-300 uppercase tracking-[0.5em]">
-              Nexus Gold Edition V2.5.348 • System Normal • Refreshed at{" "}
+              Nexus Gold Edition V2.5.349 • System Normal • Refreshed at{" "}
               {new Date().toLocaleTimeString()}
             </p>
           </footer>

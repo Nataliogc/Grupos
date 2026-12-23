@@ -5,7 +5,7 @@
     const db = window.db;
 
     const ContactFollowUp = ({ group }) => {
-      const savedDate = toInputDate(group.Com_Seguimiento || group.Contacto_Fecha || "");
+      const savedDate = toInputDate(group.Com_Seguimiento ?? group.Contacto_Fecha ?? "");
       const [date, setDate] = useState(savedDate);
       const [saving, setSaving] = useState(false);
       const [message, setMessage] = useState("");
@@ -4437,7 +4437,7 @@ ${emailContent}`;
                               const part = type => parts.find(p => p.type === type).value;
                               return `${part('year')}-${part('month')}-${part('day')}`;
                             };
-                            const followUpDate = toInputDate(g.Com_Seguimiento || g.Contacto_Fecha || "");
+                            const followUpDate = toInputDate(g.Com_Seguimiento ?? g.Contacto_Fecha ?? "");
                             let deadline = followUpDate;
                             if (!deadline) {
                               const rawIssued = g.Fecha_Emision || g.createdAt;
