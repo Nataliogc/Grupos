@@ -286,7 +286,7 @@
               const lineTotal = payingRooms * price * (1 - discount / 100);
               segmentTotal += lineTotal;
 
-              const paxPerRoom = type.toLowerCase().includes("individual") ? 1 : 2;
+              const paxPerRoom = /individual/i.test(type) ? 1 : /cu[aá]druple/i.test(type) ? 4 : /supl|triple/i.test(type) ? 3 : 2;
 
               if (payingRooms > 0) {
                 segmentRoomingList.push({

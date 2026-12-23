@@ -36,6 +36,44 @@
     return ({ confirmation, hold }[phase] || quote).map(clause => ({ ...clause }));
   }
 
+  const isOn = value => value === true || value === "true";
+  const plain = clause => [clause && clause.title, clause && clause.body]
+    .map(text => String(text || "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim().toLowerCase()).join("|");
+  const sameClauses = (a, b) => a.length === b.length && a.every((clause, i) => plain(clause) === plain(b[i]));
+
+  // Cláusulas pactadas en el presupuesto llevadas a la confirmación (o al bloqueo provisional).
+  // Solo se retiran las que dejan de tener sentido al aceptar la oferta: su validez, el aviso de que
+  // no hay reserva y los textos generales de oferta que nadie ha modificado.
+  function clausesFromBudget(clauses, phase) {
+    const untouched = new Set(budget.map(plain));
+    const agreed = clauses.filter(clause => clause && (clause.title || clause.body)
+      && !/^\s*(?:\d+[.)]\s*)?(?:validez de la oferta|disponibilidad y bloqueo)\s*$/i.test(String(clause.title || ""))
+      && !untouched.has(plain(clause)));
+    // Las remisiones entre cláusulas («conforme a la cláusula 7») siguen la nueva numeración
+    const renumber = (match, label, number) => {
+      const position = agreed.indexOf(clauses[Number(number) - 1]);
+      return position < 0 ? match : label + (position + 2);
+    };
+    return [clausesForPhase(phase)[0], ...agreed.map(clause => ({
+      ...clause, body: String(clause.body || "")
+        .replace(/condiciones de pago del (?:presente )?presupuesto/gi, "condiciones de pago del documento")
+        .replace(/(cl[aá]usula\s+)(\d{1,2})(?!\d)/gi, renumber)
+    }))];
+  }
+
+  // Cláusulas propias del grupo para un documento, o null si se aplican las generales.
+  // Orden: personalizadas de la confirmación, pactadas en el presupuesto, generales.
+  function agreedClauses(group, phase) {
+    if (!group) return null;
+    const custom = isOn(group.hasCustomClauses) && Array.isArray(group.clauses) && group.clauses.length
+      && !sameClauses(group.clauses, quote) ? group.clauses : null;
+    if (phase === "budget") return custom;
+    const own = isOn(group.hasCustomClausesConf) && Array.isArray(group.clauses_conf) ? group.clauses_conf : null;
+    // Una copia sin cambios de las generales no anula lo pactado en el presupuesto
+    if (own && !(custom && sameClauses(own, clausesForPhase(phase)))) return own;
+    return custom ? clausesFromBudget(custom, phase) : null;
+  }
+
   // Grupo marcado «Sin release» en sus condiciones (en series con pagos independientes, todas las estancias)
   function hasNoRelease(group) {
     if (!group) return false;
@@ -115,7 +153,7 @@
     return lines;
   }
 
-  const api = { version, clausesForPhase, resolveReferences, isCredit, operationalSummary, phaseForGroup, hasNoRelease, textWithoutRelease };
+  const api = { version, clausesForPhase, agreedClauses, resolveReferences, isCredit, operationalSummary, phaseForGroup, hasNoRelease, textWithoutRelease };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.NexusContractClauses = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

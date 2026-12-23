@@ -110,7 +110,7 @@ var buildRoomingList = function buildRoomingList(group) {
             discount = parseFloat(config[_tk].discount || 0);
           }
         }
-        var paxPerRoom = type.toLowerCase().includes('ind') || type.toLowerCase().includes('dui') ? 1 : type.toLowerCase().includes('tri') ? 3 : 2;
+        var paxPerRoom = type.toLowerCase().includes('ind') || type.toLowerCase().includes('dui') ? 1 : /tri|supl/i.test(type) ? 3 : 2;
         var payingRooms = Math.max(0, count - gratuities);
         var match = existingList.find(function (item) {
           return item.dateIn === date && item.type === type && !item.isService;

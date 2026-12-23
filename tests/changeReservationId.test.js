@@ -40,7 +40,7 @@ require('node:test').test('reservation ID changes preserve linked records', asyn
     assert.equal(conflict.data.size, 2);
   }
   // Test Presupuesto_Origen preservation
-  const budgetData = new Map([['PRES-123', { Reserva: 'PRES-123', tracking: '[]' }]]);
+  const budgetData = new Map([['PRES-123', { Reserva: 'PRES-123', Presupuesto_Origen: 'PRES-OLD', sourceQuoteId: 'PRES-OLD', tracking: '[]' }]]);
   const budgetDb = {
     collection: () => ({ doc: id => ({ id }), get: async () => ({ docs: [...budgetData.keys()].map(id => ({ id, ref: { id }, exists: budgetData.has(id), data: () => budgetData.get(id) })) }) }),
     runTransaction: async fn => {

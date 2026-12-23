@@ -85,7 +85,7 @@
                             }
                         }
 
-                        const paxPerRoom = type.toLowerCase().includes('ind') || type.toLowerCase().includes('dui') ? 1 : type.toLowerCase().includes('tri') ? 3 : 2;
+                        const paxPerRoom = type.toLowerCase().includes('ind') || type.toLowerCase().includes('dui') ? 1 : /tri|supl/i.test(type) ? 3 : 2;
                         const payingRooms = Math.max(0, count - gratuities);
 
                         const match = existingList.find(item => 

@@ -2537,6 +2537,7 @@
 
       const processedGroups = useMemo(() => {
         const todayStr = new Date().toISOString().split('T')[0];
+        const convertedBudgetIds = window.NexusBudgetStatus.convertedBudgetIds(groups);
 
         return groups
           .map(rawG => {
@@ -2545,6 +2546,11 @@
             return { ...g, _totalAmount: totalAmount };
           })
           .filter(g => {
+            // El presupuesto ya convertido en reserva es solo histórico: se ve la reserva (y él, si se busca por su número)
+            const ownId = String(g.Reserva || g.uid || "").trim();
+            if (/^(PRES|COT)-/i.test(ownId) && convertedBudgetIds.has(ownId.toUpperCase())
+              && !(debouncedSearchTerm && ownId.toLowerCase().includes(debouncedSearchTerm.trim().toLowerCase()))) return false;
+
             const intEst = (g.Com_Estado_Interno || "").toUpperCase().trim();
             const extEst = (g.Estado || "").toUpperCase().trim();
 
@@ -7425,7 +7431,8 @@ ${emailContent}`;
 
                   const confClausesList = formData.hasCustomClausesConf
                     ? (formData.clauses_conf || [])
-                    : defaultConf;
+                    : (window.NexusContractClauses.agreedClauses(formData,
+                        window.NexusContractClauses.phaseForGroup(formData) === "hold" ? "hold" : "confirmation") || defaultConf);
 
                   return (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -7847,7 +7854,13 @@ ${emailContent}`;
           const isCustom = docMode === 'confirmacion' ? isCustomConf : isCustomBudget;
           // Las cláusulas personalizadas del grupo mandan siempre, también en grupos con plantilla contractual
           if (isCustom && Array.isArray(g[groupKey])) {
-            return g[groupKey];
+            const agreed = docMode === 'confirmacion' && window.NexusContractClauses.agreedClauses(g, isHoldDoc ? "hold" : "confirmation");
+            return agreed || g[groupKey];
+          }
+          // Sin cláusulas propias de confirmación se aplican las pactadas en el presupuesto
+          if (docMode === 'confirmacion') {
+            const agreed = window.NexusContractClauses.agreedClauses(g, isHoldDoc ? "hold" : "confirmation");
+            if (agreed) return agreed;
           }
           return getGeneralClauses(docMode);
         };
@@ -8075,7 +8088,9 @@ ${emailContent}`;
         activeRooms.forEach(([type, c]) => {
           const t = type.toUpperCase();
           let multiplier = 2;
-          if (t.includes('INDIVIDUAL') || t.includes('DUI') || t.includes('SINGLE')) multiplier = 1;
+          if (PAX_PER_ROOM[type] || PAX_PER_ROOM[t]) multiplier = PAX_PER_ROOM[type] || PAX_PER_ROOM[t];
+          else if (t.includes('SUPL')) multiplier = 3;
+          else if (t.includes('INDIVIDUAL') || t.includes('DUI') || t.includes('SINGLE')) multiplier = 1;
           else if (t.includes('TRIPLE')) multiplier = 3;
           else if (t.includes('CUADRUPLE') || t.includes('CUÁDRUPLE') || t.includes('FAMILIAR')) multiplier = 4;
           else if (t.includes('QUINTUPLE')) multiplier = 5;

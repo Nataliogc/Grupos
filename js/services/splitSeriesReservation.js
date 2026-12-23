@@ -365,7 +365,7 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
                               var payingRooms = Math.max(0, count - gratuities);
                               var lineTotal = payingRooms * price * (1 - discount / 100);
                               segmentTotal += lineTotal;
-                              var paxPerRoom = type.toLowerCase().includes("individual") ? 1 : 2;
+                              var paxPerRoom = /individual/i.test(type) ? 1 : /cu[aá]druple/i.test(type) ? 4 : /supl|triple/i.test(type) ? 3 : 2;
                               if (payingRooms > 0) {
                                 segmentRoomingList.push({
                                   id: Date.now() + Math.random() + index,

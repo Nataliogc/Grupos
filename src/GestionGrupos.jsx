@@ -9611,6 +9611,19 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
           proformaData["Pax."] = String(group.totalPax);
         }
 
+        // Cláusulas pactadas en el presupuesto de esta reserva, si la reserva no las lleva (datos ya cargados, sin lecturas extra)
+        if (!proformaData.hasCustomClauses && !proformaData.hasCustomClausesConf) {
+          const ownId = normalizeId(proformaData["Reserva"] || group.id);
+          const originId = normalizeId(proformaData["Presupuesto_Origen"] || proformaData["sourceQuoteId"] || "");
+          const quotes = (data || []).filter(r => r && /^(PRES|COT)-/i.test(String(r["Reserva"] || "")));
+          const quote = quotes.find(r => ownId && normalizeId(r.convertedToReservation || r.targetReservationId || "") === ownId)
+            || quotes.find(r => originId && normalizeId(r["Reserva"]) === originId);
+          if (quote && quote.hasCustomClauses && Array.isArray(quote.clauses) && quote.clauses.length > 0) {
+            proformaData.clauses = quote.clauses;
+            proformaData.hasCustomClauses = true;
+          }
+        }
+
         // Evitar reutilizar una proforma antigua si el mapeo actual falla o descuadra.
         delete proformaData["ProformaItems"];
         delete proformaData["ProformaSourceTotal"];
@@ -13407,7 +13420,8 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
             const isOldBudget = String(oldId).toUpperCase().startsWith("PRES-") ||
                                 String(row["Estado"] || "").toUpperCase().includes("PRESUP") ||
                                 String(row["Com_Estado_Interno"] || "").toUpperCase().includes("PRESUP");
-            const origBudget = row["Presupuesto_Origen"] || row["sourceQuoteId"] || (isOldBudget ? (row["Reserva"] || oldId) : null);
+            const origBudget = /^(PRES|COT)-/i.test(String(oldId)) ? oldId
+              : row["Presupuesto_Origen"] || row["sourceQuoteId"] || (isOldBudget ? (row["Reserva"] || oldId) : null);
 
             const mergedExtras = (Array.isArray(row.extraCharges) && row.extraCharges.length > 0)
               ? row.extraCharges

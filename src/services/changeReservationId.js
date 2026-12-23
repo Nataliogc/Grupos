@@ -38,8 +38,10 @@
                              String(docData.Estado || "").toUpperCase().includes("PRESUP") ||
                              String(docData.Com_Estado_Interno || "").toUpperCase().includes("PRESUP");
         if (isPrevBudget && !String(next).toUpperCase().startsWith("PRES-")) {
-          payload.Presupuesto_Origen = payload.Presupuesto_Origen || docData.Presupuesto_Origen || docData.Reserva || previous;
-          payload.sourceQuoteId = payload.sourceQuoteId || docData.sourceQuoteId || docData.Reserva || previous;
+          // El origen es el presupuesto que se convierte, no el anterior del que se duplicó
+          const ownQuote = /^(PRES|COT)-/i.test(String(previous)) ? previous : null;
+          payload.Presupuesto_Origen = ownQuote || payload.Presupuesto_Origen || docData.Presupuesto_Origen || docData.Reserva || previous;
+          payload.sourceQuoteId = ownQuote || payload.sourceQuoteId || docData.sourceQuoteId || docData.Reserva || previous;
           if (payload.Com_Estado_Interno === "PRESUPUESTO" || !payload.Com_Estado_Interno) {
             payload.Com_Estado_Interno = "CONFIRMADO";
           }

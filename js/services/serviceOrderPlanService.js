@@ -13,7 +13,7 @@
       if (!item || isServiceItem(item)) return;
       const name = String(item.type || item.roomType || '').toUpperCase();
       const qty = Number(item.qty ?? item.quantity ?? item.cantidad ?? 1);
-      const perRoom = Number(item.pax) || (/IND|DUI|SGL|SINGLE/.test(name) ? 1 : /TRI|TPL/.test(name) ? 3 : /CUA|QUAD/.test(name) ? 4 : /DOB|DBL|TWIN|MATRI/.test(name) ? 2 : 0);
+      const perRoom = Number(item.pax) || (/IND|DUI|SGL|SINGLE/.test(name) ? 1 : /TRI|TPL|SUPLET/.test(name) ? 3 : /CUA|QUAD/.test(name) ? 4 : /DOB|DBL|TWIN|MATRI/.test(name) ? 2 : 0);
       const date = toDate(item.dateIn || item.date || item.fecha);
       if (!date || !Number.isFinite(qty) || qty <= 0 || perRoom <= 0) return;
       const nights = Math.min(366, Math.max(1, parseInt(item.nights,10) || 1));

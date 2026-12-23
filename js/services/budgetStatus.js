@@ -42,5 +42,28 @@
         }
         return !departure || departure >= today;
     }
-    window.NexusBudgetStatus = {isActiveBudget, isLockedBudget, isBudgetRecord};
+    // Presupuestos cuya reserva definitiva ya está en la lista: no deben contarse ni verse dos veces
+    function convertedBudgetIds(groups) {
+        const idOf = g => String(g.Reserva || g.uid || g.id || "").trim().toUpperCase();
+        const isQuote = id => /^(PRES|COT)-/.test(id);
+        const reservations = groups.filter(g => idOf(g) && !isQuote(idOf(g)));
+        const reservationIds = new Set(reservations.map(idOf));
+        const origins = new Set();
+        const converted = new Set();
+        reservations.forEach(g => [g.Presupuesto_Origen, g.sourceQuoteId].forEach(id => {
+            const origin = String(id || "").trim().toUpperCase();
+            if (isQuote(origin)) origins.add(origin);
+        }));
+        groups.forEach(g => {
+            const id = idOf(g);
+            if (!isQuote(id)) return;
+            const linked = [g.convertedToReservation, g.targetReservationId]
+                .some(res => res && reservationIds.has(String(res).trim().toUpperCase()));
+            // Sin marca de conversión solo se oculta si está confirmado o en tentativa; ofertas abiertas y series siguen visibles
+            const status = String(g.Com_Estado_Interno || g.Estado || "").toUpperCase();
+            if (linked || (origins.has(id) && /CONFIRM|TENTA/.test(status))) converted.add(id);
+        });
+        return converted;
+    }
+    window.NexusBudgetStatus = {convertedBudgetIds, isActiveBudget, isLockedBudget, isBudgetRecord};
 })();
