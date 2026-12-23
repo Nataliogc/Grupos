@@ -7830,7 +7830,8 @@ ${emailContent}`;
             g.Es_Credito ? [] : resolvePaymentDates(g.PaymentPlan_JSON, scope.data).filter(row => scope.key ? row.stayId === scope.key : true))), scope.data)
         }));
         const independentConditions = documentPaymentScopes.some(scope => scope.key);
-        const noReleaseInDoc = window.NexusContractClauses.hasNoRelease(g);
+        const noReleaseInDoc = window.NexusContractClauses.hasNoRelease(g)
+          || (isConfirmationDoc && window.NexusContractClauses.usesBudgetTerms(g, "confirmation") && window.NexusContractClauses.releaseIsSettled(g));
         const clauseTitle = title => noReleaseInDoc ? window.NexusContractClauses.textWithoutRelease(title) : title;
         // Opción del presupuesto: sin condiciones de pago ni release (la confirmación las muestra siempre).
         const hidePaymentsInDoc = docMode === 'presupuesto' && !!g.hidePaymentInQuote;
@@ -8955,9 +8956,9 @@ ${emailContent}`;
                           )}
                           {scope.terms && (
                             <div className="quote-terms space-y-1">
-                              <h4 className="text-[10px] font-black uppercase">{scope.terms.noRelease ? "Plazos operativos" : "Release y plazos operativos"}</h4>
+                              <h4 className="text-[10px] font-black uppercase">{scope.terms.noRelease || noReleaseInDoc ? "Plazos operativos" : "Release y plazos operativos"}</h4>
                               <ul className="grid grid-cols-2 gap-1 text-[9px]">
-                                {operationalTermsFor(g).filter(([key]) => !(key === "release" && scope.terms.noRelease)).map(([key, label]) => {
+                                {operationalTermsFor(g).filter(([key]) => !(key === "release" && (scope.terms.noRelease || noReleaseInDoc))).map(([key, label]) => {
                                   const date = getPaymentLimitDate(scope.data, scope.terms[key]);
                                   return <li key={key}>{label} · {date ? formatDate(date) : "Entrada pendiente"}</li>;
                                 })}
@@ -9170,7 +9171,7 @@ ${emailContent}`;
                                         <p className="text-[10px] print:text-[7.5px] font-black uppercase tracking-wider mb-0.5 text-emerald-900">
                                           <span className="text-emerald-700 mr-1">{i + 1}.</span>{clauseTitle(c.title)}
                                         </p>
-                                        <div className="text-[9.5px] print:text-[7px] text-slate-500 leading-snug">{renderClauseText(parseClauseVariables(c.body, c.title))}</div>
+                                        <div className="text-[9.5px] print:text-[7px] text-slate-500 leading-snug whitespace-pre-line">{renderClauseText(parseClauseVariables(c.body, c.title))}</div>
                                       </div>
                                     );
                                   });

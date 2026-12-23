@@ -29,23 +29,48 @@ const custom = [
   { title: 'Rooming list', body: 'No se contemplan gratuidades, conforme a la cláusula 5.' }
 ];
 
-test('la confirmación recoge lo pactado y retira lo que solo vale para una oferta', () => {
-  const group = { hasCustomClauses: true, clauses: custom };
-  const result = contract.agreedClauses(group, 'confirmation');
-  assert.deepEqual(result.map(c => c.title),
-    ['Alcance de la confirmación', 'Paso a confirmación', 'Depósito, pagos y release', 'Rooming list']);
-  assert.match(result[1].body, /123/);
-  assert.match(result[2].body, /condiciones de pago del documento/);
-  assert.match(result[3].body, /cláusula 3\./);
-  assert.equal(contract.agreedClauses(group, 'hold')[0].title, 'Alcance del bloqueo');
-  assert.equal(contract.agreedClauses(group, 'budget'), custom);
+const reservation = {
+  hasCustomClauses: true, clauses: custom, Entrada: '26/02/2027', Salida: '2027-02-28', Com_Vencimiento_Rel: '2026-12-28',
+  operationalTerms: { release: 60, rooming: 7 },
+  PaymentPlan_JSON: JSON.stringify([{ percent: '30.00', amount: '1238.63', date: '2026-12-28' }, { percent: 70, amount: 2890.13, date: '2027-02-19' }])
+};
+const context = { pax: 45, drivers: 1, rooms: [{ type: 'DOBLE', count: 10 }, { type: 'DOBLE + SUPLETORIA', count: 8 }, { type: 'HAB. DOBLE USO INDIVIDUAL', count: 1 }] };
+
+test('la confirmación describe la reserva firme, sin restos de la oferta', () => {
+  const result = contract.agreedClauses(reservation, 'confirmation', context);
+  assert.deepEqual(result.map(c => c.title), ['Alcance de la confirmación', 'Servicios y precio', 'Condiciones de la reserva',
+    'Depósito y condiciones de pago', 'Rooming list', 'Modificaciones de la reserva']);
+  assert.match(result[0].body, /19 habitaciones para 45 personas \(44 participantes y 1 chófer\), distribuidas en 10 habitaciones dobles, 8 habitaciones dobles con cama supletoria y 1 habitación de uso individual, para la estancia del 26 al 28 de febrero de 2027\./);
+  assert.match(result[3].body, /Anticipo del 30 %: 1\.238,63 €, con fecha límite 28\/12\/2026/);
+  assert.match(result[3].body, /Pago del 70 % restante: 2\.890,13 €, con fecha límite 19\/02\/2027/);
+  assert.match(result[4].body, /cláusula 4\./);
+  assert.match(result[5].body, /siete días antes.*19\/02\/2027/);
+  assert.doesNotMatch(result.map(c => c.body).join(' '), /oferta|release|reserva 123|no reembolsable/i);
+  assert.deepEqual(contract.confirmedSummary(reservation).map(l => l.label),
+    ['Anticipo', 'Rooming list definitiva', 'Pago restante', 'Fecha límite de modificaciones']);
+});
+
+test('un release distinto del anticipo y otros pactos de pago se conservan', () => {
+  const clauses = custom.map(c => /^Depósito/.test(c.title) ? { ...c, body: 'Recargo pactado del 2 %. Cuando se haya fijado un release, el cliente avisará.' } : c);
+  const group = { ...reservation, clauses, Com_Vencimiento_Rel: '2027-01-15' };
+  const deposit = contract.agreedClauses(group, 'confirmation')[3];
+  assert.match(deposit.body, /Recargo pactado del 2 %/);
+  assert.match(deposit.body, /release/);
+  assert.ok(contract.confirmedSummary(group).some(l => /Release/.test(l.label)));
+});
+
+test('bloqueo provisional y presupuesto conservan sus textos', () => {
+  const hold = contract.agreedClauses(reservation, 'hold');
+  assert.equal(hold[0].title, 'Alcance del bloqueo');
+  assert.match(hold[1].body, /123/);
+  assert.equal(contract.agreedClauses(reservation, 'budget'), custom);
 });
 
 test('prioridad: confirmación propia, presupuesto, generales', () => {
   const own = [{ title: 'Propia', body: 'X' }];
   assert.equal(contract.agreedClauses({ hasCustomClauses: true, clauses: custom, hasCustomClausesConf: true, clauses_conf: own }, 'confirmation'), own);
   const copy = contract.clausesForPhase('confirmation');
-  assert.equal(contract.agreedClauses({ hasCustomClauses: true, clauses: custom, hasCustomClausesConf: true, clauses_conf: copy }, 'confirmation').length, 4);
+  assert.equal(contract.agreedClauses({ hasCustomClauses: true, clauses: custom, hasCustomClausesConf: true, clauses_conf: copy }, 'confirmation')[2].title, 'Condiciones de la reserva');
   assert.equal(contract.agreedClauses({ clauses: custom }, 'confirmation'), null);
   assert.equal(contract.agreedClauses({ hasCustomClauses: true, clauses: contract.clausesForPhase('budget') }, 'confirmation'), null);
 });
