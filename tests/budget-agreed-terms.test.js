@@ -30,6 +30,7 @@ const custom = [
 ];
 
 const reservation = {
+  contractClauseVersion: 1,
   hasCustomClauses: true, clauses: custom, Entrada: '26/02/2027', Salida: '2027-02-28', Com_Vencimiento_Rel: '2026-12-28',
   operationalTerms: { release: 60, rooming: 7 },
   PaymentPlan_JSON: JSON.stringify([{ percent: '30.00', amount: '1238.63', date: '2026-12-28' }, { percent: 70, amount: 2890.13, date: '2027-02-19' }])
@@ -71,8 +72,6 @@ test('prioridad: confirmación propia, presupuesto, generales', () => {
   assert.equal(contract.agreedClauses({ hasCustomClauses: true, clauses: custom, hasCustomClausesConf: true, clauses_conf: own }, 'confirmation'), own);
   const copy = contract.clausesForPhase('confirmation');
   assert.equal(contract.agreedClauses({ hasCustomClauses: true, clauses: custom, hasCustomClausesConf: true, clauses_conf: copy }, 'confirmation')[2].title, 'Condiciones de la reserva');
-  assert.equal(contract.agreedClauses({ clauses: custom }, 'confirmation'), null);
-  assert.equal(contract.agreedClauses({ hasCustomClauses: true, clauses: contract.clausesForPhase('budget') }, 'confirmation'), null);
   assert.equal(contract.agreedClauses({ contractClauseVersion: 1, hasCustomClausesConf: true, clauses_conf: own }, 'confirmation'), own);
 });
 
@@ -107,7 +106,6 @@ test('la misma redacción sirve para grupos con cláusulas generales, crédito, 
   assert.match(credit, /release/);
   const template = contract.agreedClauses(general, 'confirmation', { ...one, rooms: [], template: true }).map(c => c.body).join(' ');
   assert.doesNotMatch(template, /90,00|21\/05\/2027|01\/04\/2027/);
-  assert.equal(contract.agreedClauses({ Entrada: '2027-05-31' }, 'confirmation', one), null);
 });
 
 test('cláusula 09 habla del importe de la reserva', () => {
@@ -143,13 +141,16 @@ test('los pagos del calendario no se devuelven y solo se reclama la diferencia',
 });
 
 test('términos de pago: no reembolsable expreso y adaptado al plan de cada grupo', () => {
-  const [first, second] = contract.paymentTerms(reservation);
-  assert.match(first, /tendrán carácter no reembolsable/);
-  assert.match(second, /^Deberá abonarse el anticipo del 30 %, como máximo el 28\/12\/2026; y el 70 % restante, como máximo el 19\/02\/2027\. /);
-  assert.match(contract.paymentTerms({}, { payments: [{ percent: 100, date: '2027-04-01' }] })[1], /^Deberá abonarse el pago del 100 %, como máximo el 01\/04\/2027\./);
+  const [first, second] = contract.paymentTerms({ contractClauseVersion: 1, PaymentPlan_JSON: reservation.PaymentPlan_JSON });
+  assert.match(first, /tendrá carácter no reembolsable desde el momento de su recepción/);
+  assert.equal(second, 'Deberá abonarse el anticipo del 30 %, como máximo el 28/12/2026; y el 70 % restante, como máximo el 19/02/2027.');
+  assert.match(contract.paymentTerms({}, { payments: [{ percent: 100, date: '2027-04-01' }] })[1], /^Deberá abonarse el pago del 100 %, como máximo el 01\/04\/2027\.$/);
   assert.match(contract.paymentTerms({}, { payments: [{ percent: 30, date: '2026-12-28', status: 'Cobrado' }, { percent: 70, date: '2027-02-19' }] })[1], /^Deberá abonarse el 70 % restante, como máximo/);
-  assert.match(contract.paymentTerms({}, { payments: [{ amount: 50, status: 'Cobrado' }] })[1], /^El carácter/);
+  assert.equal(contract.paymentTerms({}, { payments: [{ amount: 50, status: 'Cobrado' }] }).length, 1);
   assert.equal(contract.paymentTerms({ Es_Credito: true }).length, 1);
+  // Con cláusulas propias de confirmación no se afirma una escala que el documento no lleva
+  const own = { contractClauseVersion: 1, hasCustomClausesConf: true, clauses_conf: [{ title: 'Propia', body: 'X' }] };
+  assert.match(contract.paymentTerms(own, { payments: [{ percent: 100, date: '2027-04-01' }] })[1], /El carácter no reembolsable.*porcentajes de cancelación/);
   const base = { contractClauseVersion: 1, Entrada: '2027-02-26', Salida: '2027-02-28' };
   const paid = contract.agreedClauses({ ...base, PaymentPlan_JSON: reservation.PaymentPlan_JSON }, 'confirmation');
   assert.match(paid[5].body, /tendrán carácter no reembolsable/);
@@ -204,4 +205,34 @@ test('la tarifa media del presupuesto pasa a la confirmación con su estancia m�
   assert.equal(contract.withStayRate(contract.withStayRate(own, group), group).length, 2);
   assert.equal(contract.withStayRate(own, reservation), own);
   assert.match(contract.stayRate({ ...group, isMultiSegment: true, segments: [{ in: 'a', out: 'b' }, { in: 'c', out: 'd' }] }).text, /estancias completas indicadas/);
+});
+
+test('grupos antiguos confirmados: criterio actual con los pagos de la ficha, no el texto congelado', () => {
+  const saved = [{ title: 'Depósito, pagos y release', body: 'Anticipo 30 % (952,65 EUR) y Resto 70 % (2.222,85 EUR) antes del 12/09/2027. Total 1.278,00 EUR.' }];
+  const old = { Estado: 'Confirmado', Entrada: '2027-09-19', Salida: '2027-09-20', ProformaCustomFields: { confirmationClauses: saved },
+    PaymentPlan_JSON: JSON.stringify([{ percent: 100, amount: 1278, date: '2027-09-12' }]) };
+  const ctx = { today: '2026-12-23', pax: 18, rooms: [{ type: 'HAB. USO INDIVIDUAL', count: 18 }], total: 1278 };
+  const result = contract.agreedClauses(old, 'confirmation', ctx);
+  assert.equal(result.length, 10);
+  assert.match(result[0].body, /18 habitaciones para 18 personas, distribuidas en 18 habitaciones de uso individual/);
+  assert.match(result[3].body, /Pago del 100 %: 1\.278,00 €, con fecha límite 12\/09\/2027/);
+  assert.match(result[4].body, /Antes del 12\/09\/2027/);
+  assert.doesNotMatch(result.map(c => c.body).join(' '), /952,65|2\.222,85|release|75 %/i);
+  assert.deepEqual(contract.confirmedSummary(old, ctx).map(l => l.label), ['Pago', 'Rooming list definitiva', 'Fecha límite de modificaciones']);
+  assert.deepEqual(contract.staleAmounts(saved, old, ctx), ['952,65', '2.222,85']);
+  assert.equal(contract.agreedClauses({ ...old, ProformaCustomFields: { confirmationClauses: saved, clausesDecision: 'guardadas' } }, 'confirmation', ctx), null);
+  assert.equal(contract.agreedClauses({ ...old, Estado: 'Tentativa' }, 'confirmation', ctx), null);
+  const extra = contract.agreedClauses({ ...old, hasCustomClauses: true, clauses: [{ title: 'Validez de la oferta', body: 'x' }, { title: 'Parking', body: 'Incluido.' }] }, 'confirmation', ctx);
+  assert.ok(extra.some(c => c.title === 'Parking') && extra.some(c => /Cancelaciones/.test(c.title)) && !extra.some(c => /Validez/.test(c.title)));
+});
+
+test('el acuerdo comercial de la agencia manda sobre el criterio general', () => {
+  const group = { contractClauseVersion: 1, Entrada: '2027-09-19', Salida: '2027-09-20', PaymentPlan_JSON: JSON.stringify([{ percent: 100, amount: 100, date: '2027-09-12' }]),
+    agreementTerms: { agency: 'Olympia', year: 2027, cancellationTiers: [{ days: 3, percent: 50 }], gratuityUnit: 'personas', gratuityEvery: 25, tiers: [] } };
+  const result = contract.agreedClauses(group, 'confirmation', { today: '2026-12-23' });
+  const cancel = result.find(c => /cancelación/i.test(c.title));
+  assert.match(cancel.body, /acuerdo comercial 2027 con Olympia\.\n.*cancelación gratuita[\s\S]*50 %/);
+  assert.ok(result.some(c => c.title === 'Gratuidades'));
+  assert.doesNotMatch(result.map(c => c.body).join(' '), /no reembolsable|penalización del 100 %|Si el pago restante/);
+  assert.doesNotMatch(contract.paymentTerms(group).join(' '), /no reembolsable/);
 });

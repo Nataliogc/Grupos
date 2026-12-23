@@ -7911,7 +7911,10 @@ ${emailContent}`;
           if (terms.cancellation && !cancellationDone) result.push({ title: 'Condiciones de cancelación', body: 'Según el ' + source.replace(/^según el /, '') + '.\n' + terms.cancellation });
           return result;
         };
-        const effectiveClauses = applyAgreementTerms(getEffectiveClauses());
+        // La confirmación redactada desde la ficha ya trae las condiciones del acuerdo
+        const documentClauses = () => docMode === 'confirmacion' && !isHoldDoc && window.NexusContractClauses.usesBudgetTerms(g, 'confirmation')
+          ? getEffectiveClauses() : documentClauses();
+        const effectiveClauses = documentClauses();
 
         const handleSaveDocClauses = async (mode = 'presupuesto') => {
           const isBudget = mode === 'presupuesto';
@@ -8987,7 +8990,7 @@ ${emailContent}`;
                       )}
 
                       <div id="quote-clauses" className="quote-clauses space-y-8 print:space-y-4">
-                        {noReleaseInDoc && (applyAgreementTerms(getEffectiveClauses()) || []).some(c => /release/i.test(clauseTitle(c.title) + " " + parseClauseVariables(c.body, c.title))) && (
+                        {noReleaseInDoc && (documentClauses() || []).some(c => /release/i.test(clauseTitle(c.title) + " " + parseClauseVariables(c.body, c.title))) && (
                           <p className="no-print rounded-md bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-800"><i className="fas fa-triangle-exclamation mr-1"></i>Este grupo está marcado «Sin release», pero alguna de sus cláusulas todavía lo menciona. Revísala antes de enviar el documento.</p>
                         )}
                         <div className="flex items-center justify-between no-print mb-4 bg-slate-50 p-2 rounded-2xl border border-slate-100">
