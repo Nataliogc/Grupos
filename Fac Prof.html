@@ -1107,7 +1107,7 @@
     <script src="js/firebase-config.js"></script>
     <!-- Módulos Compartidos -->
     <script src="js/incentives-core.js?v=2.5.304"></script>
-    <script src="js/services/contractClauses.js?v=2.5.347"></script>
+    <script src="js/services/contractClauses.js?v=2.5.348"></script>
     <script src="js/utils.js?v=2.5.274"></script>
     <script src="js/gemini.js"></script>
     <script src="js/vendor/firebase-auth-9.22.1-compat.js"></script>
@@ -3021,16 +3021,14 @@
                 const context = stayContext();
                 const usesBudgetTerms = contract.usesBudgetTerms(groupObjTemp, phase);
                 // Textos redactados desde la ficha: no se editan ni se congelan al guardar
-                const keepsSaved = groupObjTemp.ProformaCustomFields?.clausesDecision === 'guardadas';
-                const legacyHold = !currentClauses && phase === 'hold' && !keepsSaved;
-                const closedClauses = Boolean(currentClauses || usesBudgetTerms || legacyHold);
-                window.clausesFromFicha = usesBudgetTerms || legacyHold;
                 document.getElementById('choferes-box').classList.remove('hidden');
                 const { pax, drivers } = context;
                 document.getElementById('personas-detalle').textContent = drivers > 0 && drivers < pax
                     ? ` (${pax - drivers} ${pax - drivers === 1 ? 'participante' : 'participantes'} + ${drivers} ${drivers === 1 ? 'chófer' : 'chóferes'})` : '';
                 document.getElementById('nif-aviso').classList.toggle('hidden', !!document.getElementById('client-nif-1').innerText.trim());
                 const groupConfClauses = contract.agreedClauses(groupObjTemp, phase, context);
+                const closedClauses = Boolean(currentClauses || groupConfClauses);
+                window.clausesFromFicha = Boolean(groupConfClauses);
                 let allC = groupConfClauses ? groupConfClauses
                     : currentClauses ? contract.clausesForPhase(phase)
                     : (customC && customC.length > 0 ? customC : (hotelClauses.length > 0 ? hotelClauses : commonClauses));

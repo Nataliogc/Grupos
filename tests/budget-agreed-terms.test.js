@@ -61,18 +61,18 @@ test('un release distinto del anticipo y otros pactos de pago se conservan', () 
 });
 
 test('bloqueo provisional y presupuesto conservan sus textos', () => {
-  const hold = contract.agreedClauses(reservation, 'hold');
+  const hold = contract.agreedClauses({ ...reservation, Com_Estado_Interno: 'TENTATIVA' }, 'hold');
   assert.equal(hold[0].title, 'Alcance del bloqueo');
-  assert.match(hold[1].body, /123/);
+  assert.ok(hold.some(c => /cancelar la reserva 123/.test(c.body)), 'conserva la condición pactada');
   assert.equal(contract.agreedClauses(reservation, 'budget'), custom);
 });
 
 test('prioridad: confirmación propia, presupuesto, generales', () => {
   const own = [{ title: 'Propia', body: 'X' }];
-  assert.equal(contract.agreedClauses({ hasCustomClauses: true, clauses: custom, hasCustomClausesConf: true, clauses_conf: own }, 'confirmation'), own);
+  assert.deepEqual(contract.agreedClauses({ hasCustomClauses: true, clauses: custom, hasCustomClausesConf: true, clauses_conf: own }, 'confirmation'), own);
   const copy = contract.clausesForPhase('confirmation');
   assert.equal(contract.agreedClauses({ hasCustomClauses: true, clauses: custom, hasCustomClausesConf: true, clauses_conf: copy }, 'confirmation')[2].title, 'Condiciones de la reserva');
-  assert.equal(contract.agreedClauses({ contractClauseVersion: 1, hasCustomClausesConf: true, clauses_conf: own }, 'confirmation'), own);
+  assert.deepEqual(contract.agreedClauses({ contractClauseVersion: 1, hasCustomClausesConf: true, clauses_conf: own }, 'confirmation'), own);
 });
 
 test('el presupuesto convertido no se lista junto a su reserva', () => {
@@ -243,4 +243,42 @@ test('el acuerdo comercial de la agencia manda sobre el criterio general', () =>
   assert.ok(result.some(c => c.title === 'Gratuidades'));
   assert.doesNotMatch(result.map(c => c.body).join(' '), /no reembolsable|penalización del 100 %|Si el pago restante/);
   assert.doesNotMatch(contract.paymentTerms(group).join(' '), /no reembolsable/);
+});
+
+test('la escala antigua no aparece en ningún documento de la ficha con pagos fechados', () => {
+  const general = contract.clausesForPhase('confirmation');
+  const edited = general.map(c => /Rooming/.test(c.title) ? { ...c, body: 'Rooming a medida.' } : c);
+  const touched = general.map(c => /Cancelaciones/.test(c.title) ? { ...c, body: c.body + ' Nota.' } : c);
+  const base = { Reserva: '80753', Entrada: '2027-02-26', Salida: '2027-02-28', Com_Vencimiento_Rel: '2026-12-28', operationalTerms: { release: 60, rooming: 7 }, PaymentPlan_JSON: reservation.PaymentPlan_JSON };
+  const variants = { general: {}, presupuesto: { hasCustomClauses: true, clauses: [...contract.clausesForPhase('budget').slice(0, 9), { title: 'Cambios', body: 'A medida.' }] },
+    propias: { hasCustomClausesConf: true, clauses_conf: edited }, retocada: { hasCustomClausesConf: true, clauses_conf: touched },
+    bloqueoGuardado: { hasCustomClausesConf: true, clauses_conf: contract.clausesForPhase('hold') } };
+  for (const [name, extra] of Object.entries(variants)) for (const version of [1, undefined])
+    for (const status of ['CONFIRMADO', 'TENTATIVA', 'PENDIENTE', 'SEGUIMIENTO', '']) {
+      const group = { ...base, ...extra, contractClauseVersion: version, Com_Estado_Interno: status, Estado: 'Confirmada' };
+      const phase = contract.documentPhase(group), label = [name, version, status].join('/');
+      assert.equal(phase, status === 'TENTATIVA' ? 'hold' : 'confirmation', label);
+      const text = contract.agreedClauses(group, phase, context).map(c => c.body).join('\n');
+      assert.doesNotMatch(text, /75 %|15 días o más|7 días o menos/, label);
+      assert.match(text, /Antes del 19\/02\/2027:[\s\S]*Desde el 19\/02\/2027, inclusive:/, label);
+      assert.match(contract.paymentTerms(group, context)[0], phase === 'hold' ? /bloqueo provisional.*no reembolsable desde su recepción/ : /no reembolsable desde el momento de su recepción/, label);
+      if (name === 'propias' && phase !== 'hold') assert.match(text, /Rooming a medida\./, label);
+      if (phase === 'hold') assert.doesNotMatch(text, /esta confirmación|quedan reservados/, label);
+    }
+  assert.equal(contract.documentPhase({ contractClauseVersion: 1, Reserva: 'PRES-1', Com_Estado_Interno: 'ENVIADO' }), 'budget');
+});
+
+test('bloqueo provisional: plazo y confirmación, sin penalizar mientras no sea firme', () => {
+  const group = { contractClauseVersion: 1, Reserva: '1', Com_Estado_Interno: 'TENTATIVA', Entrada: '2027-02-26', Salida: '2027-02-28',
+    Com_Vencimiento_Rel: '2027-01-07', operationalTerms: { rooming: 7 }, PaymentPlan_JSON: reservation.PaymentPlan_JSON };
+  const clauses = contract.agreedClauses(group, 'hold', context);
+  assert.deepEqual(clauses.map(c => c.title), ['Alcance del bloqueo', 'Plazo del bloqueo y release', 'Paso a reserva confirmada', 'Condiciones de pago al confirmar',
+    'Cancelación', 'No presentación y salidas anticipadas', 'Rooming list y restauración', 'Cambios e incumplimiento']);
+  assert.match(clauses[1].body, /hasta el 07\/01\/2027, inclusive.*sin gastos/);
+  assert.match(clauses[4].body, /^Mientras el bloqueo sea provisional[^\n]*no se aplicarán gastos[^\n]*\nUna vez confirmada/);
+  assert.match(clauses[5].body, /^Una vez confirmada/);
+  assert.equal(contract.confirmedSummary(group, context)[0].label, 'Release de habitaciones');
+  assert.ok(!contract.confirmedSummary(group, context).some(l => /modificaciones/.test(l.label)));
+  assert.match(contract.agreedClauses({ ...group, Com_Vencimiento_Rel: '', operationalTerms: { noRelease: true } }, 'hold', context)[1].body, /plazo que el hotel comunique/);
+  assert.match(contract.agreedClauses({ ...group, PaymentPlan_JSON: '[]' }, 'hold', context)[3].body, /se concretarán en la confirmación/);
 });

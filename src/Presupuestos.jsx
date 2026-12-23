@@ -7912,7 +7912,7 @@ ${emailContent}`;
           return result;
         };
         // La confirmación redactada desde la ficha ya trae las condiciones del acuerdo
-        const documentClauses = () => docMode === 'confirmacion' && !isHoldDoc && window.NexusContractClauses.usesBudgetTerms(g, 'confirmation')
+        const documentClauses = () => docMode === 'confirmacion' && window.NexusContractClauses.usesBudgetTerms(g, isHoldDoc ? 'hold' : 'confirmation')
           ? getEffectiveClauses() : documentClauses();
         const effectiveClauses = documentClauses();
 

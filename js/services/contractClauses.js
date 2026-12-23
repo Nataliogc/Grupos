@@ -41,26 +41,6 @@
     .map(text => String(text || "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim().toLowerCase()).join("|");
   const sameClauses = (a, b) => a.length === b.length && a.every((clause, i) => plain(clause) === plain(b[i]));
 
-  // Cláusulas pactadas en el presupuesto llevadas a la confirmación (o al bloqueo provisional).
-  // Solo se retiran las que dejan de tener sentido al aceptar la oferta: su validez, el aviso de que
-  // no hay reserva y los textos generales de oferta que nadie ha modificado.
-  function clausesFromBudget(clauses, phase) {
-    const untouched = new Set(budget.map(plain));
-    const agreed = clauses.filter(clause => clause && (clause.title || clause.body)
-      && !/^\s*(?:\d+[.)]\s*)?(?:validez de la oferta|disponibilidad y bloqueo)\s*$/i.test(String(clause.title || ""))
-      && !untouched.has(plain(clause)));
-    // Las remisiones entre cláusulas («conforme a la cláusula 7») siguen la nueva numeración
-    const renumber = (match, label, number) => {
-      const position = agreed.indexOf(clauses[Number(number) - 1]);
-      return position < 0 ? match : label + (position + 2);
-    };
-    return [clausesForPhase(phase)[0], ...agreed.map(clause => ({
-      ...clause, body: String(clause.body || "")
-        .replace(/condiciones de pago del (?:presente )?presupuesto/gi, "condiciones de pago del documento")
-        .replace(/(cl[aá]usula\s+)(\d{1,2})(?!\d)/gi, renumber)
-    }))];
-  }
-
   const isoDate = value => {
     const text = String(value || "").trim();
     const local = text.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
@@ -94,10 +74,14 @@
   function releaseIsSettled(group, context) {
     if (hasNoRelease(group)) return true;
     const first = paymentRows(group, context)[0];
-    const days = (group.operationalTerms || {}).release, arrival = isoDate(group.Entrada);
-    const release = isoDate(group.Com_Vencimiento_Rel) || (Number.isInteger(days) && arrival ? daysBefore(arrival, days) : "");
+    const release = releaseDate(group);
     // Sin ninguna fecha de release no hay plazo al que remitir
     return !release || Boolean(first && isoDate(first.date) === release);
+  }
+
+  function releaseDate(group) {
+    const days = (group.operationalTerms || {}).release, arrival = isoDate(group.Entrada);
+    return hasNoRelease(group) ? "" : isoDate(group.Com_Vencimiento_Rel) || (Number.isInteger(days) && arrival ? daysBefore(arrival, days) : "");
   }
 
   // El plazo de cambios es el de la rooming list; si ya ha vencido no se ofrece
@@ -192,19 +176,27 @@
     return "Si el pago restante no se recibe en su fecha límite, el hotel podrá requerir su abono y, en caso de incumplimiento, adoptar las medidas correspondientes conforme a las condiciones de cancelación y a las obligaciones económicas asumidas por el cliente.";
   }
 
-  function paymentClause(clause, rows, settled, credit, template, unpaid) {
-    const lines = (template ? [] : rows).map((row, index) => {
+  function paymentLines(rows, template) {
+    return (template ? [] : rows).map((row, index) => {
       const percent = Number(row.percent) > 0 ? String(Number(Number(row.percent).toFixed(2))).replace(".", ",") + " %" : "";
       const last = index === rows.length - 1;
       const name = index === 0 && !last ? "Anticipo" : "Pago";
       const paid = /^(cobrado|pagado)$/i.test(String(row.status || "")) ? ", abonado" : isoDate(row.date) ? `, con fecha límite ${shortDate(isoDate(row.date))}` : "";
       return `- ${name}${percent ? ` del ${percent}` : ""}${last && index > 0 ? " restante" : ""}${Number(row.amount) > 0 ? `: ${euros(row.amount)}` : ""}${paid}.`;
     });
-    // Se rehacen con la ficha los plazos e importes; lo demás que se pactara en la cláusula se conserva
+  }
+
+  // Se rehacen con la ficha los plazos e importes; lo demás que se pactara en la cláusula se conserva
+  function keptPaymentText(body, settled) {
     const isRelease = s => /release|habitaciones liberadas|El vencimiento por sí solo/i.test(s);
-    const kept = sentences(clause.body).filter(s => !/^Los importes y (?:las )?fechas límite/i.test(s)
+    return sentences(body).filter(s => !/^Los importes y (?:las )?fechas límite/i.test(s)
       && !/^(?:Para esta (?:contratación|reserva) se establecen|(?:Primer|Segundo|Tercer|Último) pago|(?:Ambos|Todos los) pagos)/i.test(s)
-      && !/^Si se ha concedido crédito/i.test(s) && !(settled && isRelease(s)));
+      && !/^Si se ha concedido crédito/i.test(s) && !(settled && isRelease(s))).join(" ");
+  }
+
+  function paymentClause(clause, rows, settled, credit, template, unpaid) {
+    const lines = paymentLines(rows, template);
+    const kept = keptPaymentText(clause.body, settled);
     return { ...clause, title: !rows.length && settled ? "Condiciones de pago" : settled ? "Depósito y condiciones de pago" : "Depósito, pagos y release", body: [
       rows.length ? "Los importes y fechas límite de pago son los indicados en el apartado de condiciones de pago de esta confirmación."
         : credit ? "La reserva se abonará según las condiciones de crédito acordadas por escrito."
@@ -212,7 +204,7 @@
       ...(lines.length ? ["Para esta reserva se establecen las siguientes condiciones particulares:", ...lines] : []),
       ...(rows.length ? ["Los pagos anticipados a cuenta se aplicarán a las penalizaciones que correspondan conforme a las condiciones de cancelación recogidas en este documento."] : []),
       ...(unpaid ? [unpaid] : []),
-      ...(kept.length ? [kept.join(" ")] : [])
+      ...(kept ? [kept] : [])
     ].join("\n") };
   }
 
@@ -223,7 +215,7 @@
   // Otras escalas o devoluciones pactadas se respetan tal cual.
   function usesStandardScale(group, context) {
     if ((agreementFor(group) || {}).cancellation) return false;
-    const source = usesBudgetTerms(group, "confirmation") && paymentRows(group, context).length ? confirmationSource(group) : null;
+    const source = paymentRows(group, context).length ? confirmationSource(group) || ownClauses(group) : null;
     const bodies = (source || []).map(clause => String((clause && clause.body) || ""));
     return Boolean(source && source.some(isApplicationClause)
       && bodies.some(body => /15 días o más[^.;]*pérdida de los pagos a cuenta/i.test(body) && /14 y 8 días[^.;]*75 %/i.test(body) && /7 días o menos[^.;]*100 %/i.test(body))
@@ -287,6 +279,10 @@
       return `${name}, como máximo el ${shortDate(isoDate(row.date))}`;
     });
     const due = parts.length ? "Deberá abonarse " + (parts.length > 1 ? parts.slice(0, -1).join("; ") + "; y " + parts[parts.length - 1] : parts[0]) + ". " : "";
+    if (documentPhase(group) === "hold" && usesBudgetTerms(group, "hold")) return [
+      "Este documento es un bloqueo provisional: el siguiente calendario se aplicará al confirmarse la reserva. Cada pago realizado será no reembolsable desde su recepción por el hotel, conforme a las condiciones de cancelación.",
+      ...(due ? [due.trim()] : [])
+    ];
     if (usesBudgetTerms(group, "confirmation") && (agreementFor(group) || {}).cancellation) return [
       "Los pagos a cuenta se aplicarán conforme a las condiciones de cancelación del acuerdo comercial, recogidas en las cláusulas de esta confirmación.",
       ...(due ? [due.trim()] : [])
@@ -325,7 +321,7 @@
   }
 
   // Presupuesto con cláusulas propias ya confirmado: los apartados de oferta pasan a describir la reserva firme
-  function confirmedClauses(clauses, source, context) {
+  function buildClauses(clauses, source, context) {
     const group = withDefaultTerms(source);
     const agreement = agreementFor(group);
     const rows = paymentRows(group, context);
@@ -337,10 +333,13 @@
     const kept = clauses.filter(clause => clause && (clause.title || clause.body)
       && !/^(?:validez de la oferta|disponibilidad y bloqueo|servicios y precio|paso a confirmaci[oó]n)$/i.test(titleOf(clause)));
     const deposit = kept.find(clause => /^dep[oó]sito|^forma de pago|^condiciones de pago/i.test(titleOf(clause)));
-    const result = [
+    const head = [
       { title: "Alcance de la confirmación", body: "La presente confirmación corresponde exclusivamente a las estancias y servicios identificados en este documento, conforme a las fechas, distribución de habitaciones, ocupación y regímenes indicados." + distributionText(group, context) },
       { title: "Servicios y precio", body: "El importe confirmado corresponde exclusivamente a las estancias y servicios detallados en este documento. El precio se calcula atendiendo al número de personas efectivamente contratado, la distribución de las habitaciones y los regímenes indicados.\nCualquier modificación de fechas, cantidad o tipo de habitaciones, ocupación, régimen o servicios podrá requerir una valoración económica actualizada." + (rate && rate.matches ? "\n" + rate.text : "") },
-      { title: "Condiciones de la reserva", body: "Las habitaciones y servicios incluidos en esta confirmación quedan reservados conforme al alcance indicado en el documento.\nCualquier reducción o modificación de los servicios contratados deberá comunicarse por escrito y estará sujeta a las condiciones de modificación y cancelación establecidas en estas cláusulas." },
+      { title: "Condiciones de la reserva", body: "Las habitaciones y servicios incluidos en esta confirmación quedan reservados conforme al alcance indicado en el documento.\nCualquier reducción o modificación de los servicios contratados deberá comunicarse por escrito y estará sujeta a las condiciones de modificación y cancelación establecidas en estas cláusulas." }
+    ];
+    const result = [
+      ...head.map(clause => ({ ...clause, source: "head" })),
       ...kept.map(clause => clause === deposit ? { ...paymentClause(clause, rows, settled, isCredit(group), context && context.template, [unpaidText(group, rows), unpaidRestText(rows, standard)].filter(Boolean).join("\n")), source: clause }
         : { ...clause, title: settled ? textWithoutRelease(clause.title) : clause.title, body: rows.length && /cancelaci/i.test(titleOf(clause)) ? cancelText(continuingText(clause.body, settled))
           : standard && isApplicationClause(clause) ? applicationText(continuingText(clause.body, settled), group, rows, context && context.template) : continuingText(clause.body, settled), source: clause })
@@ -367,50 +366,126 @@
         if (at >= 0) result[at] = clause; else result.push(clause);
       }
     }
-    return result.map(({ source, ...clause }) => ({ ...clause, body: clause.body.replace(/(cl[aá]usula\s+)(\d{1,2})(?!\d)/gi, (match, label, number) => {
-      const target = clauses[Number(number) - 1];
-      const position = target ? result.findIndex(item => item.source === target) : -1;
-      return position < 0 ? match : label + (position + 1);
-    }) }));
+    return result.map(clause => ({ ...clause, body: clause.body
+      .replace(/(cl[aá]usula\s+)(\d{1,2})(?!\d)/gi, (match, label, number) => {
+        const target = clauses[Number(number) - 1];
+        const position = target ? result.findIndex(item => item.source === target) : -1;
+        return position < 0 ? match : label + (position + 1);
+      }) }));
+  }
+
+  // Bloqueo provisional: aún no hay reserva en firme. Se regula el plazo, cómo se confirma y, solo para cuando
+  // se confirme, el mismo calendario de pagos y cancelación que llevará la confirmación.
+  function holdClauses(clauses, source, context) {
+    const group = withDefaultTerms(source);
+    const rows = paymentRows(group, context);
+    const agreement = agreementFor(group);
+    const standard = usesStandardScale(group, context);
+    const template = context && context.template;
+    const release = releaseDate(group);
+    const until = release && !template ? `hasta el ${shortDate(release)}, inclusive` : "hasta la fecha de release comunicada por el hotel";
+    const untouched = new Set(budget.map(plain));
+    const titleOf = clause => String(clause.title || "").replace(/^\s*\d+[.)]\s*/, "").trim();
+    const kept = clauses.filter(clause => clause && (clause.title || clause.body)
+      && !/^(?:validez de la oferta|disponibilidad y bloqueo)$/i.test(titleOf(clause)) && !untouched.has(plain(clause)));
+    const text = body => textWithoutRelease(continuingText(body, true)).replace(/(de|en) esta confirmación/g, "$1 este documento");
+    const result = [
+      { title: "Alcance del bloqueo", body: "Este documento recoge un bloqueo provisional, no una reserva en firme. Se limita a las estancias y servicios indicados."
+        + distributionText(group, context).replace("La reserva comprende", "El bloqueo comprende") },
+      { title: "Plazo del bloqueo y release", body: (release
+        ? `Las habitaciones se mantienen bloqueadas ${until}. Dentro de ese plazo el cliente deberá comunicar por escrito cuáles confirma, y podrá reducir o anular el resto sin gastos.\nSi termina el plazo sin confirmación, el hotel podrá liberar las habitaciones, comunicándolo por escrito, sin cargo para el cliente.`
+        : "Las habitaciones se mantienen bloqueadas durante el plazo que el hotel comunique por escrito. Mientras dure, el cliente podrá reducirlas o anularlas sin gastos.\nPara liberarlas, el hotel lo comunicará por escrito, sin cargo para el cliente.") },
+      { title: "Paso a reserva confirmada", body: "La reserva será firme cuando el cliente acepte por escrito las habitaciones, servicios y condiciones, y el hotel lo confirme expresamente."
+        + (rows.length ? " El pago realizado por el cliente equivale a su aceptación." : "") }
+    ];
+    for (const clause of kept) {
+      const title = titleOf(clause), general = common.some(item => plain(item) === plain(clause));
+      if (/^dep[oó]sito|^forma de pago|^condiciones de pago/i.test(title)) {
+        const lines = paymentLines(rows, template);
+        const extra = general ? "" : keptPaymentText(clause.body, true);
+        result.push({ title: "Condiciones de pago al confirmar", body: [
+          rows.length ? "Al confirmarse la reserva se aplicará el siguiente calendario de pagos:" : isCredit(group) ? "Al confirmarse la reserva se aplicarán las condiciones de crédito acordadas por escrito." : "Las condiciones de pago se concretarán en la confirmación.",
+          ...(lines.length ? lines : rows.length ? ["- Los importes y fechas límite indicados en el apartado de condiciones de pago."] : []),
+          ...(rows.length ? ["Cada pago realizado conforme a ese calendario será no reembolsable desde su recepción por el hotel, conforme a las condiciones de cancelación."] : []),
+          ...(extra ? [text(extra)] : [])].join("\n") });
+      } else if (/cancelaci/i.test(title)) {
+        const body = agreement && agreement.cancellation ? agreement.source + "\n" + agreement.cancellation
+          : text(standard ? calendarText(continuingText(clause.body, true), group, rows, template) : continuingText(clause.body, true));
+        result.push({ title: "Cancelación", body: "Mientras el bloqueo sea provisional y no se haya realizado ningún pago, no se aplicarán gastos de cancelación.\nUna vez confirmada la reserva se aplicarán estas condiciones:\n" + body });
+      } else if (isApplicationClause(clause) && (general || standard)) {
+        continue; // ya queda recogido en el calendario de pagos y en la cancelación
+      } else if (/no present|no show/i.test(title) && general) {
+        result.push({ ...clause, body: "Una vez confirmada la reserva, en caso de no presentación o salida anticipada se aplicará el 100 % del importe de los servicios afectados, salvo acuerdo escrito con el hotel." });
+      } else result.push({ title: clause.title, body: text(clause.body) });
+    }
+    for (const clause of agreement ? [...agreement.stay, ...(agreement.gratuity ? [{ title: "Gratuidades", body: agreement.source + " " + agreement.gratuity }] : [])] : []) result.push(clause);
+    return withStayRate(result, group);
+  }
+
+  const confirmedClauses = (...args) => buildClauses(...args).map(({ source, ...clause }) => clause);
+
+  // Cláusulas propias del grupo: lo escrito a mano se respeta, pero lo que siga siendo texto general
+  // (también la escala general de cancelación) se redacta con el criterio vigente y los pagos de la ficha
+  function refreshedOwnClauses(own, group, context) {
+    const current = buildClauses(quote, group, context);
+    const rows = paymentRows(group, context);
+    const settled = releaseIsSettled(group, context);
+    const standard = usesStandardScale(group, context);
+    return own.map(clause => {
+      const general = common.find(item => plain(item) === plain(clause));
+      const updated = plain(clause) === plain(confirmation[0]) ? current[0] : general && current.find(item => item.source === general);
+      if (updated) return { title: updated.title, body: updated.body };
+      if (standard && /cancelaci/i.test(clause.title || "")) return { ...clause, body: calendarText(continuingText(clause.body, settled), group, rows, context && context.template) };
+      if (standard && isApplicationClause(clause)) return { ...clause, body: applicationText(continuingText(clause.body, settled), group, rows, context && context.template) };
+      return clause;
+    });
   }
 
   // Fechas de la cabecera de cláusulas cuando la confirmación nace de un presupuesto con cláusulas propias
   function confirmedSummary(source, context) {
     const group = withDefaultTerms(source);
     const rows = paymentRows(group, context).filter(row => isoDate(row.date));
-    const settled = releaseIsSettled(group, context);
+    const settled = documentPhase(group) === "hold" ? !releaseDate(group) : releaseIsSettled(group, context);
     const operational = operationalSummary(group).filter(line => !(settled && /^Release/.test(line.label)))
       .map(line => line.label === "Rooming list" ? { ...line, label: "Rooming list definitiva" } : line);
     const pay = rows.map((row, i) => ({ date: shortDate(isoDate(row.date)),
       label: i === 0 && rows.length > 1 ? "Anticipo" : i > 0 && i === rows.length - 1 ? "Pago restante" : "Pago" }));
-    const deadline = changesDeadline(group, context);
+    const deadline = documentPhase(group) === "hold" ? null : changesDeadline(group, context);
+    if (documentPhase(group) === "hold") return [...operational.filter(line => /^Release/.test(line.label)), ...pay, ...operational.filter(line => !/^Release/.test(line.label))];
     return [...pay.slice(0, 1), ...operational, ...pay.slice(1),
       ...(deadline ? [{ label: "Fecha límite de modificaciones", date: deadline.date }] : [])];
   }
 
   // Cláusulas de partida de una confirmación: las pactadas en el presupuesto o, si no se tocaron, las generales.
   // null si el grupo tiene unas propias de confirmación o es anterior a la plantilla contractual.
+  // Cláusulas de confirmación escritas a mano para el grupo
+  function ownClauses(group) {
+    return !(keepsSavedClauses(group) && !group.contractClauseVersion) && isOn(group.hasCustomClausesConf) && Array.isArray(group.clauses_conf)
+      && !sameClauses(group.clauses_conf, clausesForPhase("confirmation")) ? group.clauses_conf : null;
+  }
+
   function confirmationSource(group) {
     const custom = isOn(group.hasCustomClauses) && Array.isArray(group.clauses) && group.clauses.length > 0 && !sameClauses(group.clauses, quote);
-    const own = isOn(group.hasCustomClausesConf) && Array.isArray(group.clauses_conf) && !sameClauses(group.clauses_conf, clausesForPhase("confirmation"));
-    if (own) return null;
+    // Unas cláusulas escritas para la confirmación no valen para un bloqueo
+    if (ownClauses(group) && documentPhase(group) !== "hold") return null;
     if (group.contractClauseVersion) return custom ? group.clauses : quote;
     return legacySource(group, custom);
   }
 
   const keepsSavedClauses = group => (group.ProformaCustomFields || {}).clausesDecision === "guardadas";
 
-  // Fase del documento que sale de la ficha. En los grupos antiguos solo el bloqueo provisional se distingue:
+  // Fase del documento que sale de la ficha. Una oferta es la que aún tiene número de presupuesto:
   // un estado interno «Pendiente» o «Seguimiento» no convierte en oferta una reserva con número propio.
   function documentPhase(group) {
-    if (group.contractClauseVersion) return phaseForGroup(group);
-    return phaseForGroup(group) === "hold" ? "hold" : "confirmation";
+    const phase = phaseForGroup(group);
+    const isQuote = /^(PRES|COT)-/i.test(String(group.Reserva || group.id || ""));
+    return phase === "hold" ? "hold" : phase === "budget" && isQuote ? "budget" : "confirmation";
   }
 
   // Grupos anteriores a la plantilla contractual, una vez confirmados: cláusulas generales más lo que se personalizara en su
   // presupuesto. Se respeta el texto guardado en el documento solo si se decide mantenerlo (clausesDecision).
   function legacySource(group, custom) {
-    if (keepsSavedClauses(group) || documentPhase(group) !== "confirmation") return null;
+    if (keepsSavedClauses(group)) return null;
     const title = clause => String((clause && clause.title) || "");
     const agreed = custom ? group.clauses.filter(clause => clause && (clause.title || clause.body)
       && !/validez|disponibilidad|servicios y precio|paso a confirmaci|confirmaci[oó]n definitiva|^\s*modificaciones\s*$/i.test(title(clause))) : [];
@@ -441,22 +516,18 @@
   }
 
   function usesBudgetTerms(group, phase) {
-    return Boolean(group && phase === "confirmation" && confirmationSource(group));
+    return Boolean(group && (phase === "confirmation" || phase === "hold") && confirmationSource(group));
   }
 
   // Cláusulas propias del grupo para un documento, o null si se aplican las generales.
   // Orden: personalizadas de la confirmación, pactadas en el presupuesto, generales.
   function agreedClauses(group, phase, context) {
     if (!group) return null;
-    if (usesBudgetTerms(group, phase)) return confirmedClauses(confirmationSource(group), group, context);
-    const custom = isOn(group.hasCustomClauses) && Array.isArray(group.clauses) && group.clauses.length
+    if (usesBudgetTerms(group, phase)) return phase === "hold" ? holdClauses(confirmationSource(group), group, context) : confirmedClauses(confirmationSource(group), group, context);
+    if (phase === "budget") return isOn(group.hasCustomClauses) && Array.isArray(group.clauses) && group.clauses.length
       && !sameClauses(group.clauses, quote) ? group.clauses : null;
-    if (phase === "budget") return custom;
-    const own = isOn(group.hasCustomClausesConf) && Array.isArray(group.clauses_conf) ? group.clauses_conf : null;
-    // Una copia sin cambios de las generales no anula lo pactado en el presupuesto
-    if (own && !(custom && sameClauses(own, clausesForPhase(phase)))) return own;
-    if (custom) return clausesFromBudget(custom, phase);
-    return phase === "hold" && !group.contractClauseVersion && !keepsSavedClauses(group) ? clausesForPhase("hold") : null;
+    const own = ownClauses(group);
+    return own ? refreshedOwnClauses(own, group, context) : null;
   }
 
   // Grupo marcado «Sin release» en sus condiciones (en series con pagos independientes, todas las estancias)
