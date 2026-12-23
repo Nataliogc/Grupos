@@ -630,7 +630,7 @@
                     <h4 class="text-[10px] font-normal text-gray-400 uppercase mb-1">Datos de facturación</h4>
                     <div class="text-xs space-y-0.5">
                         <p class="editable font-bold text-slate-800 uppercase leading-tight" id="solicitante-org-1" contenteditable="true">---</p>
-                        <p class="text-slate-600"><span class="text-slate-500">NIF / CIF:</span> <span class="editable font-semibold" id="client-nif-1" contenteditable="true"></span></p>
+                        <p class="text-slate-600"><span class="text-slate-500">NIF / CIF:</span> <span class="editable font-semibold" id="client-nif-1" contenteditable="true"></span><span id="nif-aviso" class="no-print hidden text-[9px] text-amber-600 font-bold ml-1">Falta: pídelo al cliente</span></p>
                         <p class="editable text-slate-600" id="client-address-1" contenteditable="true"></p>
                         <p class="editable text-slate-600" id="client-city-1" contenteditable="true"></p>
                     </div>
@@ -648,8 +648,8 @@
                 <div class="border-l-4 border-[#eab308] pl-4">
                     <h4 class="text-[10px] font-normal text-gray-400 uppercase mb-1">Reserva</h4>
                     <div class="text-xs" style="display:grid; grid-template-columns:auto 1fr; column-gap:8px; row-gap:2px;">
-                        <span class="text-gray-500">Personas:</span> <span class="editable font-normal" id="reserva-personas-1" contenteditable="true">---</span>
-                        <label id="choferes-box" class="no-print hidden text-[9px] text-gray-500 ml-2" title="Cuántas de estas personas son chóferes. Se detalla en la cláusula 01. Pulsa Guardar para conservarlo.">Chóferes: <input id="choferes" type="number" min="0" value="0" onchange="updateDrivers(this.value)" class="w-10 border border-gray-300 rounded px-1"></label>
+                        <span class="text-gray-500">Personas:</span> <span><span class="editable font-normal" id="reserva-personas-1" contenteditable="true">---</span><span id="personas-detalle"></span>
+                        <label id="choferes-box" class="no-print hidden text-[9px] text-gray-500 ml-2" title="Cuántas de estas personas son chóferes. Se detalla junto a las personas y en la cláusula 01. Pulsa Guardar para conservarlo.">Chóferes: <input id="choferes" type="number" min="0" value="0" onchange="updateDrivers(this.value)" class="w-10 border border-gray-300 rounded px-1"></label></span>
                         <span class="text-gray-500">Entrada:</span> <span class="editable font-normal" id="reserva-entrada-1" contenteditable="true">---</span>
                         <span class="text-gray-500">Salida:</span> <span class="editable font-normal" id="reserva-salida-1" contenteditable="true">---</span>
                     </div>
@@ -1056,7 +1056,7 @@
     <!-- Configuración Centralizada -->
     <script src="js/firebase-config.js"></script>
     <!-- Módulos Compartidos -->
-    <script src="js/services/contractClauses.js?v=2.5.332"></script>
+    <script src="js/services/contractClauses.js?v=2.5.333"></script>
     <script src="js/utils.js?v=2.5.274"></script>
     <script src="js/gemini.js"></script>
     <script src="js/vendor/firebase-auth-9.22.1-compat.js"></script>
@@ -2871,7 +2871,11 @@
                 // Si no las hay, se aplican las pactadas en el presupuesto
                 const context = stayContext();
                 const usesBudgetTerms = contract.usesBudgetTerms(groupObjTemp, phase);
-                document.getElementById('choferes-box').classList.toggle('hidden', !usesBudgetTerms);
+                document.getElementById('choferes-box').classList.remove('hidden');
+                const { pax, drivers } = context;
+                document.getElementById('personas-detalle').textContent = drivers > 0 && drivers < pax
+                    ? ` (${pax - drivers} ${pax - drivers === 1 ? 'participante' : 'participantes'} + ${drivers} ${drivers === 1 ? 'chófer' : 'chóferes'})` : '';
+                document.getElementById('nif-aviso').classList.toggle('hidden', !!document.getElementById('client-nif-1').innerText.trim());
                 const groupConfClauses = contract.agreedClauses(groupObjTemp, phase, context);
                 let allC = groupConfClauses ? groupConfClauses
                     : currentClauses ? contract.clausesForPhase(phase)

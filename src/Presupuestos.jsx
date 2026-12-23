@@ -7432,7 +7432,7 @@ ${emailContent}`;
                   const confClausesList = formData.hasCustomClausesConf
                     ? (formData.clauses_conf || [])
                     : (window.NexusContractClauses.agreedClauses(formData,
-                        window.NexusContractClauses.phaseForGroup(formData) === "hold" ? "hold" : "confirmation") || defaultConf);
+                        window.NexusContractClauses.phaseForGroup(formData) === "hold" ? "hold" : "confirmation", { template: true }) || defaultConf);
 
                   return (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-8">

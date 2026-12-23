@@ -34,7 +34,7 @@ const reservation = {
   operationalTerms: { release: 60, rooming: 7 },
   PaymentPlan_JSON: JSON.stringify([{ percent: '30.00', amount: '1238.63', date: '2026-12-28' }, { percent: 70, amount: 2890.13, date: '2027-02-19' }])
 };
-const context = { pax: 45, drivers: 1, rooms: [{ type: 'DOBLE', count: 10 }, { type: 'DOBLE + SUPLETORIA', count: 8 }, { type: 'HAB. DOBLE USO INDIVIDUAL', count: 1 }] };
+const context = { today: '2026-12-23', pax: 45, drivers: 1, rooms: [{ type: 'DOBLE', count: 10 }, { type: 'DOBLE + SUPLETORIA', count: 8 }, { type: 'HAB. DOBLE USO INDIVIDUAL', count: 1 }] };
 
 test('la confirmación describe la reserva firme, sin restos de la oferta', () => {
   const result = contract.agreedClauses(reservation, 'confirmation', context);
@@ -46,7 +46,7 @@ test('la confirmación describe la reserva firme, sin restos de la oferta', () =
   assert.match(result[4].body, /cláusula 4\./);
   assert.match(result[5].body, /siete días antes.*19\/02\/2027/);
   assert.doesNotMatch(result.map(c => c.body).join(' '), /oferta|release|reserva 123|no reembolsable/i);
-  assert.deepEqual(contract.confirmedSummary(reservation).map(l => l.label),
+  assert.deepEqual(contract.confirmedSummary(reservation, context).map(l => l.label),
     ['Anticipo', 'Rooming list definitiva', 'Pago restante', 'Fecha límite de modificaciones']);
 });
 
@@ -73,6 +73,7 @@ test('prioridad: confirmación propia, presupuesto, generales', () => {
   assert.equal(contract.agreedClauses({ hasCustomClauses: true, clauses: custom, hasCustomClausesConf: true, clauses_conf: copy }, 'confirmation')[2].title, 'Condiciones de la reserva');
   assert.equal(contract.agreedClauses({ clauses: custom }, 'confirmation'), null);
   assert.equal(contract.agreedClauses({ hasCustomClauses: true, clauses: contract.clausesForPhase('budget') }, 'confirmation'), null);
+  assert.equal(contract.agreedClauses({ contractClauseVersion: 1, hasCustomClausesConf: true, clauses_conf: own }, 'confirmation'), own);
 });
 
 test('el presupuesto convertido no se lista junto a su reserva', () => {
@@ -84,4 +85,25 @@ test('el presupuesto convertido no se lista junto a su reserva', () => {
     { Reserva: 'PRES-164935', Com_Estado_Interno: 'ENVIADO' }]), ['PRES-457727']);
   assert.deepEqual(ids([{ Reserva: 'PRES-457727', convertedToReservation: '82119' }]), []);
   assert.deepEqual(ids([reservation, { Reserva: 'PRES-164935', Com_Estado_Interno: 'DESGLOSADO' }]), []);
+});
+
+test('la misma redacción sirve para grupos con cláusulas generales, crédito, un pago y plazos vencidos', () => {
+  const general = { contractClauseVersion: 1, Entrada: '2027-05-31', Salida: '2027-06-02', Com_Vencimiento_Rel: '2027-04-01',
+    operationalTerms: { release: 60, rooming: 10 }, PaymentPlan_JSON: JSON.stringify([{ percent: 100, amount: 90, date: '2027-04-01' }]) };
+  const one = { today: '2027-01-01', pax: 2, rooms: [{ type: 'DOBLE', count: 1 }] };
+  const result = contract.agreedClauses(general, 'confirmation', one);
+  assert.equal(result.length, 10);
+  assert.match(result[0].body, /1 habitación para 2 personas, distribuida en 1 habitación doble, para la estancia del 31 de mayo al 2 de junio de 2027/);
+  assert.match(result[3].body, /- Pago del 100 %: 90,00 €, con fecha límite 01\/04\/2027/);
+  assert.match(result[4].body, /\n- Con 15 días.*\n- Entre 14 y 8 días.*\n- Con 7 días o menos, 100 %\.\n/);
+  assert.match(result[8].body, /diez días/);
+  assert.doesNotMatch(result.map(c => c.body).join(' '), /oferta|release|undefined|NaN/i);
+  assert.equal(contract.agreedClauses(general, 'confirmation', { ...one, today: '2027-05-30' }).length, 9);
+  const credit = contract.agreedClauses({ ...general, Es_Credito: true, PaymentPlan_JSON: '[]' }, 'confirmation', one)[3].body;
+  assert.match(credit, /condiciones de crédito acordadas/);
+  assert.doesNotMatch(credit, /anticipados|apartado/);
+  assert.match(credit, /release/);
+  const template = contract.agreedClauses(general, 'confirmation', { ...one, rooms: [], template: true }).map(c => c.body).join(' ');
+  assert.doesNotMatch(template, /90,00|21\/05\/2027/);
+  assert.equal(contract.agreedClauses({ Entrada: '2027-05-31' }, 'confirmation', one), null);
 });
