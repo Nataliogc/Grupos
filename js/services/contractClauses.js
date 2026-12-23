@@ -181,26 +181,49 @@
 
   const isApplicationClause = clause => /aplicaci[oó]n de los pagos/i.test(String((clause && clause.title) || ""));
 
-  // Política del hotel: lo ya pagado no se devuelve aunque supere el porcentaje de penalización.
-  // No se aplica sin pagos anticipados ni si lo pactado en el presupuesto prevé alguna devolución.
-  function keepsExcess(group, context) {
+  // Escala general (pagos a cuenta / 75 % / 100 %) con pagos anticipados: norma del hotel: los pagos del calendario
+  // ya realizados no se devuelven si cancela el cliente; se descuentan de la penalización y solo se reclama lo que falte.
+  // Otras escalas o devoluciones pactadas se respetan tal cual.
+  function usesStandardScale(group, context) {
     const source = usesBudgetTerms(group, "confirmation") && paymentRows(group, context).length ? confirmationSource(group) : null;
+    const bodies = (source || []).map(clause => String((clause && clause.body) || ""));
     return Boolean(source && source.some(isApplicationClause)
-      && !source.some(clause => /devolver|devoluci[oó]n|reintegr|(?<!no )reembolsar/i.test(String((clause && clause.body) || ""))));
+      && bodies.some(body => /15 días o más[^.;]*pérdida de los pagos a cuenta/i.test(body) && /14 y 8 días[^.;]*75 %/i.test(body) && /7 días o menos[^.;]*100 %/i.test(body))
+      && !bodies.some(body => /devolver|devoluci[oó]n|reintegr|(?<!no )reembolsar/i.test(body)));
   }
 
-  function nonRefundableTiers(body) {
+  function scaleText(body) {
     return body
       .replace(/(15 días o más de antelación(?: a la llegada)?)\s*[:,]\s*pérdida de los pagos a cuenta correspondientes a los servicios cancelados/gi,
-        "$1: los pagos a cuenta realizados que correspondan a los servicios cancelados tendrán carácter no reembolsable")
+        "$1: pérdida de los pagos del calendario ya realizados que correspondan a los servicios cancelados")
       .replace(/(14 y 8 días(?: antes de la llegada)?)\s*[:,]\s*(?:penalización del )?75 % de su importe/gi, "$1: penalización del 75 % del importe de los servicios cancelados")
       .replace(/(7 días o menos(?: de antelación)?)\s*[:,]\s*(?:penalización del )?100 %(?: de su importe)?/gi, "$1: penalización del 100 % del importe de los servicios cancelados");
   }
 
+  // Fecha límite de cancelación: la del pago final (nunca posterior a la llegada)
+  function finalPaymentDate(group, rows) {
+    const last = rows.length ? isoDate(rows[rows.length - 1].date) : "", arrival = isoDate(group.Entrada);
+    return last && arrival && last > arrival ? arrival : last;
+  }
+
+  // La escala general por días se sustituye por el calendario de pagos del grupo; sin fecha de pago final se deja la escala
+  function calendarText(body, group, rows, template) {
+    const limit = finalPaymentDate(group, rows);
+    const scaled = scaleText(body);
+    if (!limit) return scaled;
+    const date = template ? "" : ` (${shortDate(limit)})`;
+    const single = rows.length === 1;
+    const exception = single && unpaidText(group, rows) ? ", salvo lo previsto para el impago en las condiciones de pago" : "";
+    return scaled.replace(/- Con 15 días[^\n]*\n- Entre 14 y 8 días[^\n]*\n- Con 7 días[^\n]*/i, [
+      `- Antes de la fecha límite del ${single ? "pago" : "pago final"}${date}: pérdida de los pagos ya realizados que correspondan a los servicios cancelados, sin ningún otro coste.`,
+      `- Desde esa fecha, inclusive: 100 % del importe de los servicios cancelados${exception}.`
+    ].join("\n"));
+  }
+
   function applicationText(body) {
     const kept = sentences(body).filter(s => !/se (?:descontarán|descuentan)|carácter no reembolsable|diferencia pendiente/i.test(s));
-    return ["Los pagos a cuenta realizados que correspondan a los servicios cancelados tendrán carácter no reembolsable y se imputarán a la penalización aplicable conforme a las condiciones de cancelación.",
-      "Cuando la penalización aplicable sea superior a los importes abonados, el hotel podrá reclamar la diferencia pendiente. Cuando los importes abonados superen la penalización aplicable, el exceso no será objeto de devolución, conforme al carácter no reembolsable de los pagos anticipados.",
+    return ["Los pagos realizados conforme al calendario de pagos no se devolverán en caso de cancelación por parte del cliente, en la parte que corresponda a los servicios cancelados.",
+      "Esos pagos se descontarán del importe que corresponda por la cancelación. Si ese importe supera lo abonado, el hotel podrá reclamar únicamente la diferencia; si es igual o inferior, no habrá ningún cargo adicional ni devolución.",
       ...(kept.length ? [kept.join(" ")] : [])].join("\n");
   }
 
@@ -217,10 +240,13 @@
       return `${name}, como máximo el ${shortDate(isoDate(row.date))}`;
     });
     const due = parts.length ? "Deberá abonarse " + (parts.length > 1 ? parts.slice(0, -1).join("; ") + "; y " + parts[parts.length - 1] : parts[0]) + ". " : "";
+    if (usesStandardScale(group, context)) return [
+      "Los pagos realizados conforme al calendario de pagos no se devolverán en caso de cancelación por parte del cliente. Se descontarán del importe que corresponda según las cláusulas de esta confirmación.",
+      ...(due ? [due.trim()] : [])
+    ];
     return [
       "Los pagos a cuenta realizados tendrán carácter no reembolsable y se aplicarán a las penalizaciones que correspondan conforme a las condiciones de cancelación de esta confirmación.",
-      due + (keepsExcess(group, context) ? "Los importes abonados no se devolverán aunque superen la penalización aplicable, según se detalla en las cláusulas de esta confirmación."
-        : "El carácter no reembolsable de los importes abonados se aplicará conforme a las condiciones y porcentajes de cancelación establecidos en este documento.")
+      due + "El carácter no reembolsable de los importes abonados se aplicará conforme a las condiciones y porcentajes de cancelación establecidos en este documento."
     ];
   }
 
@@ -251,8 +277,8 @@
   function confirmedClauses(clauses, group, context) {
     const rows = paymentRows(group, context);
     const settled = releaseIsSettled(group, context);
-    const excess = keepsExcess(group, context);
-    const cancelText = text => withNonRefundable(excess ? nonRefundableTiers(text) : text);
+    const standard = usesStandardScale(group, context);
+    const cancelText = text => standard ? calendarText(text, group, rows, context && context.template) : withNonRefundable(text);
     const titleOf = clause => String(clause.title || "").replace(/^\s*\d+[.)]\s*/, "").trim();
     const kept = clauses.filter(clause => clause && (clause.title || clause.body)
       && !/^(?:validez de la oferta|disponibilidad y bloqueo|servicios y precio|paso a confirmaci[oó]n)$/i.test(titleOf(clause)));
@@ -263,7 +289,7 @@
       { title: "Condiciones de la reserva", body: "Las habitaciones y servicios incluidos en esta confirmación quedan reservados conforme al alcance indicado en el documento.\nCualquier reducción o modificación de los servicios contratados deberá comunicarse por escrito y estará sujeta a las condiciones de modificación y cancelación establecidas en estas cláusulas." },
       ...kept.map(clause => clause === deposit ? { ...paymentClause(clause, rows, settled, isCredit(group), context && context.template, unpaidText(group, rows)), source: clause }
         : { ...clause, title: settled ? textWithoutRelease(clause.title) : clause.title, body: rows.length && /cancelaci/i.test(titleOf(clause)) ? cancelText(continuingText(clause.body, settled))
-          : excess && isApplicationClause(clause) ? applicationText(continuingText(clause.body, settled)) : continuingText(clause.body, settled), source: clause })
+          : standard && isApplicationClause(clause) ? applicationText(continuingText(clause.body, settled)) : continuingText(clause.body, settled), source: clause })
     ];
     const deadline = changesDeadline(group, context);
     if (deadline && !kept.some(clause => /modificaci/i.test(titleOf(clause)))) {
