@@ -1065,7 +1065,7 @@
     <!-- Configuración Centralizada -->
     <script src="js/firebase-config.js"></script>
     <!-- Módulos Compartidos -->
-    <script src="js/services/contractClauses.js?v=2.5.342"></script>
+    <script src="js/services/contractClauses.js?v=2.5.343"></script>
     <script src="js/utils.js?v=2.5.274"></script>
     <script src="js/gemini.js"></script>
     <script src="js/vendor/firebase-auth-9.22.1-compat.js"></script>
@@ -2730,7 +2730,7 @@
                         <div class="mb-4 rounded-2xl bg-white shadow-sm border border-slate-200 overflow-hidden flex relative">
                             <div class="w-1.5" style="background: linear-gradient(to bottom, ${currentHotel === 'cumbria' ? '#0f172a, #334155' : '#16a34a, #14532d'});"></div>
                             <div class="flex-1 px-8 py-4 flex justify-between items-center bg-gradient-to-r from-slate-50/40 to-white">
-                                <div><span class="text-[8px] font-black uppercase tracking-[0.25em] text-slate-400 block mb-1">Total Presupuestado</span><div class="flex items-baseline gap-1"><span class="tabular-nums" style="font-size: 20px; font-weight: 900; color: #0f172a;">${formatNum(totalNetoPagar)}</span><span class="font-bold text-slate-400" style="font-size: 11px;"> EUR</span></div></div>
+                                <div><span class="text-[8px] font-black uppercase tracking-[0.25em] text-slate-400 block mb-1">${!groupData.contractClauseVersion || window.NexusContractClauses.phaseForGroup(groupData) === 'confirmation' ? 'Total de la reserva' : 'Total Presupuestado'}</span><div class="flex items-baseline gap-1"><span class="tabular-nums" style="font-size: 20px; font-weight: 900; color: #0f172a;">${formatNum(totalNetoPagar)}</span><span class="font-bold text-slate-400" style="font-size: 11px;"> EUR</span></div></div>
                                 ${overpaidBadgeHtml}
                             </div>
                         </div>

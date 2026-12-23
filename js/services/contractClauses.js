@@ -85,7 +85,9 @@
     if (!rows) {
       try { rows = typeof group.PaymentPlan_JSON === "string" ? JSON.parse(group.PaymentPlan_JSON || "[]") : group.PaymentPlan_JSON; } catch (_) { rows = []; }
     }
-    return (Array.isArray(rows) ? rows : []).filter(row => row && (Number(row.amount) > 0 || Number(row.percent) > 0));
+    // Por fecha, no por el orden en que se añadieron: el primero es el anticipo y el último marca la fecha límite del 100 %
+    return (Array.isArray(rows) ? rows : []).filter(row => row && (Number(row.amount) > 0 || Number(row.percent) > 0))
+      .sort((a, b) => (isoDate(a.date) || "9999").localeCompare(isoDate(b.date) || "9999"));
   }
 
   // En una reserva confirmada el release sobra si vence el mismo día que el anticipo: ese pago ya fija las habitaciones
@@ -226,10 +228,20 @@
     ].join("\n"));
   }
 
-  function applicationText(body) {
+  // Misma frontera que la cláusula de cancelaciones: antes del pago final no se reclama nada más
+  function applicationText(body, group, rows, template) {
+    const limit = finalPaymentDate(group, rows);
     const kept = sentences(body).filter(s => !/se (?:descontarán|descuentan)|carácter no reembolsable|diferencia pendiente/i.test(s));
-    return ["Los pagos realizados conforme al calendario de pagos no se devolverán en caso de cancelación por parte del cliente, en la parte que corresponda a los servicios cancelados.",
-      "Esos pagos se descontarán del importe que corresponda por la cancelación. Si ese importe supera lo abonado, el hotel podrá reclamar únicamente la diferencia; si es igual o inferior, no habrá ningún cargo adicional ni devolución.",
+    const exception = rows.length === 1 && unpaidText(group, rows) ? ", salvo lo previsto para el impago en las condiciones de pago" : "";
+    const single = rows.length === 1 ? "pago" : "pago final";
+    return [...(limit ? [
+      "Los pagos realizados conforme al calendario establecido tendrán carácter no reembolsable y se aplicarán a las cantidades correspondientes por cancelación.",
+      `Cuando la cancelación se produzca antes ${template ? `de la fecha límite del ${single}` : `del ${shortDate(limit)}`}, el hotel retendrá los importes efectivamente abonados correspondientes a los servicios cancelados, sin reclamar cantidades adicionales por los pagos todavía no vencidos.`,
+      `Cuando la cancelación se produzca desde ${template ? "esa fecha" : `el ${shortDate(limit)}`}, inclusive, se aplicará la penalización del 100 % del importe de los servicios cancelados${exception}. Los pagos ya realizados que correspondan a esos servicios se descontarán de dicha penalización y el hotel podrá reclamar únicamente la diferencia pendiente.`
+    ] : [
+      "Los pagos realizados conforme al calendario de pagos no se devolverán en caso de cancelación por parte del cliente, en la parte que corresponda a los servicios cancelados.",
+      "Esos pagos se descontarán del importe que corresponda por la cancelación. Si ese importe supera lo abonado, el hotel podrá reclamar únicamente la diferencia; si es igual o inferior, no habrá ningún cargo adicional ni devolución."
+    ]),
       ...(kept.length ? [kept.join(" ")] : [])].join("\n");
   }
 
@@ -295,7 +307,7 @@
       { title: "Condiciones de la reserva", body: "Las habitaciones y servicios incluidos en esta confirmación quedan reservados conforme al alcance indicado en el documento.\nCualquier reducción o modificación de los servicios contratados deberá comunicarse por escrito y estará sujeta a las condiciones de modificación y cancelación establecidas en estas cláusulas." },
       ...kept.map(clause => clause === deposit ? { ...paymentClause(clause, rows, settled, isCredit(group), context && context.template, [unpaidText(group, rows), unpaidRestText(rows, standard)].filter(Boolean).join("\n")), source: clause }
         : { ...clause, title: settled ? textWithoutRelease(clause.title) : clause.title, body: rows.length && /cancelaci/i.test(titleOf(clause)) ? cancelText(continuingText(clause.body, settled))
-          : standard && isApplicationClause(clause) ? applicationText(continuingText(clause.body, settled)) : continuingText(clause.body, settled), source: clause })
+          : standard && isApplicationClause(clause) ? applicationText(continuingText(clause.body, settled), group, rows, context && context.template) : continuingText(clause.body, settled), source: clause })
     ];
     const deadline = changesDeadline(group, context);
     if (deadline && !kept.some(clause => /modificaci/i.test(titleOf(clause)))) {

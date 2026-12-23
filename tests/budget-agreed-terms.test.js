@@ -97,6 +97,7 @@ test('la misma redacción sirve para grupos con cláusulas generales, crédito, 
   assert.match(result[3].body, /- Pago del 100 %: 90,00 €, con fecha límite 01\/04\/2027/);
   assert.match(result[4].body, /\n- Antes del 01\/04\/2027: .*\n- Desde el 01\/04\/2027, inclusive: .*100 % .*, salvo lo previsto para el impago en las condiciones de pago\.\n/);
   assert.doesNotMatch(result[3].body, /pago restante/);
+  assert.match(result[5].body, /salvo lo previsto para el impago/);
   assert.match(result[8].body, /diez días/);
   assert.doesNotMatch(result.map(c => c.body).join(' '), /oferta|release|undefined|NaN/i);
   assert.equal(contract.agreedClauses(general, 'confirmation', { ...one, today: '2027-05-30' }).length, 9);
@@ -124,7 +125,8 @@ test('los pagos del calendario no se devuelven y solo se reclama la diferencia',
   assert.match(contract.agreedClauses(undated, 'confirmation')[4].body, /75 %/);
   const late = { ...plan, PaymentPlan_JSON: JSON.stringify([{ percent: 30, date: '2026-12-28' }, { percent: 70, date: '2027-03-15' }]) };
   assert.match(contract.agreedClauses(late, 'confirmation')[4].body, /Antes del 26\/02\/2027:/);
-  assert.match(apply.body, /^Los pagos realizados conforme al calendario de pagos no se devolverán en caso de cancelación por parte del cliente.*\n.*únicamente la diferencia; .*ni devolución\.$/);
+  assert.match(apply.body, /^Los pagos realizados conforme al calendario establecido tendrán carácter no reembolsable.*\nCuando la cancelación se produzca antes del 19\/02\/2027,.*sin reclamar cantidades adicionales.*\nCuando la cancelación se produzca desde el 19\/02\/2027, inclusive, .*100 %.*únicamente la diferencia pendiente\.$/);
+  assert.match(contract.agreedClauses({ ...plan, PaymentPlan_JSON: JSON.stringify([{ percent: 30, amount: 30 }]) }, 'confirmation')[5].body, /no se devolverán/);
   assert.doesNotMatch(apply.body, /penalización adicional/);
   assert.match(contract.paymentTerms(plan)[0], /no reembolsable desde el momento de su recepción/);
   const deposit = contract.agreedClauses(plan, 'confirmation')[3].body;
@@ -150,7 +152,7 @@ test('términos de pago: no reembolsable expreso y adaptado al plan de cada grup
   assert.equal(contract.paymentTerms({ Es_Credito: true }).length, 1);
   const base = { contractClauseVersion: 1, Entrada: '2027-02-26', Salida: '2027-02-28' };
   const paid = contract.agreedClauses({ ...base, PaymentPlan_JSON: reservation.PaymentPlan_JSON }, 'confirmation');
-  assert.match(paid[5].body, /no se devolverán/);
+  assert.match(paid[5].body, /tendrán carácter no reembolsable/);
   assert.doesNotMatch(contract.agreedClauses({ ...base, Es_Credito: true }, 'confirmation')[4].body, /no reembolsable/);
 });
 
@@ -162,4 +164,27 @@ test('impago del anticipo: aviso y 48 horas solo cuando procede', () => {
   assert.doesNotMatch(clause([{ percent: 100, amount: 100, date: '2027-02-12' }]), /48 horas/);
   assert.doesNotMatch(clause([{ percent: 30, amount: 30, date: '2026-12-28', status: 'Cobrado' }, rest]), /48 horas/);
   assert.doesNotMatch(clause([]), /48 horas/);
+});
+
+test('coherencia entre 04, 05, 06 y primera página en cualquier calendario', () => {
+  const row = (percent, date) => ({ percent, amount: percent * 10, date, status: 'Pendiente' });
+  const plans = [
+    { rows: [row(30, '2026-12-28'), row(70, '2027-02-19')], limit: '19/02/2027' },
+    { rows: [row(70, '2027-02-19'), row(30, '2026-12-28')], limit: '19/02/2027' },
+    { rows: [row(30, '28/12/2026'), row(40, '2027-02-19'), row(30, '2027-01-28')], limit: '19/02/2027' },
+    { rows: [row(100, '2027-01-26')], limit: '26/01/2027' },
+    { rows: [row(30, '2026-12-28'), row(70, '2027-03-15')], limit: '26/02/2027' }
+  ];
+  for (const { rows, limit } of plans) {
+    const group = { contractClauseVersion: 1, Entrada: '2027-02-26', Salida: '2027-02-28', PaymentPlan_JSON: JSON.stringify(rows) };
+    const [, , , deposit, cancel, apply] = contract.agreedClauses(group, 'confirmation').map(c => c.body);
+    assert.ok(cancel.includes(`Antes del ${limit}:`) && cancel.includes(`Desde el ${limit}, inclusive:`), cancel);
+    assert.ok(apply.includes(`antes del ${limit},`) && apply.includes(`desde el ${limit}, inclusive,`), apply);
+    // La diferencia solo puede reclamarse en el párrafo posterior a la fecha límite
+    const [, before, after] = apply.split('\n');
+    assert.doesNotMatch(before, /podrá reclamar/);
+    assert.match(after, /podrá reclamar/);
+    assert.doesNotMatch([cancel, apply].join(' '), /75 %|devolverá el exceso/);
+    if (rows.length > 1) assert.match(deposit, /- Anticipo del 30 %: 300,00 €, con fecha límite 28\/12\/2026/);
+  }
 });
