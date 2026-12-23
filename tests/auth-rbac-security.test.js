@@ -299,15 +299,16 @@ test('Functions manifest omits syncGroupMail and MAIL_IMAP_CONFIG unless MAIL_IM
   `], { cwd: path.join(root, 'functions'), env: { ...process.env, ...envExtra }, encoding: 'utf8' }));
 
   const disabled = inspect({ MAIL_IMAP_ENABLED: 'false' });
-  assert.equal(disabled.exports.length, 13);
+  // Lista completa: una función nueva o desaparecida debe revisarse antes de desplegar
+  const expected = ['analizarGruposIA', 'controlCancelInvite', 'controlInviteExternalUser', 'controlMfaEnroll', 'controlMfaStatus',
+    'controlMfaVerify', 'controlOverview', 'controlSetExternalUser', 'controlSetPaymentScopes', 'controlSetSwitch', 'controlSyncMesaChefLinks',
+    'createPayGold', 'guadianaWebPay', 'internalPaymentDispatch', 'mailDetail', 'mailInbox', 'mailUpdate', 'nexusCreateUser', 'nexusLinkUser',
+    'nexusListUsers', 'nexusResetUser', 'nexusUpdateUser', 'redsysWebhook', 'scheduledRetryWorker'];
+  assert.deepEqual(disabled.exports, expected);
   assert.ok(!disabled.exports.includes('syncGroupMail'));
   assert.ok(!disabled.declaredParams.includes('MAIL_IMAP_CONFIG'));
-  for (const name of ['nexusListUsers', 'nexusCreateUser', 'nexusLinkUser', 'nexusUpdateUser', 'nexusResetUser', 'analizarGruposIA', 'mailInbox', 'mailDetail', 'mailUpdate', 'createPayGold', 'redsysWebhook', 'internalPaymentDispatch', 'scheduledRetryWorker']) {
-    assert.ok(disabled.exports.includes(name), `Missing export ${name}`);
-  }
-
   const enabled = inspect({ MAIL_IMAP_ENABLED: 'true' });
-  assert.equal(enabled.exports.length, 14);
+  assert.deepEqual(enabled.exports, [...expected, 'syncGroupMail'].sort());
   assert.ok(enabled.exports.includes('syncGroupMail'));
   assert.ok(enabled.declaredParams.includes('MAIL_IMAP_CONFIG'));
 });

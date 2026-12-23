@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync(require('node:path').join(__dirname, '../src/GestionGrupos.jsx'), 'utf8');
 const start = source.indexOf('      const [fichaReturnUrl]');
-const end = source.indexOf('      const [isEditingGroupName', start);
+// Solo el retorno de la ficha: lo que venga después en el componente no forma parte de esta prueba
+const end = source.indexOf('\n      };', source.indexOf('const closeGroupFicha =', start)) + '\n      };'.length;
 function close(search, referrer = '') {
   const actions = [];
   const context = {URL, URLSearchParams, document: {referrer}, useState: fn => [fn()],

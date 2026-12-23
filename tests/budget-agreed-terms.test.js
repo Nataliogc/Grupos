@@ -95,7 +95,8 @@ test('la misma redacción sirve para grupos con cláusulas generales, crédito, 
   assert.equal(result.length, 10);
   assert.match(result[0].body, /1 habitación para 2 personas, distribuida en 1 habitación doble, para la estancia del 31 de mayo al 2 de junio de 2027/);
   assert.match(result[3].body, /- Pago del 100 %: 90,00 €, con fecha límite 01\/04\/2027/);
-  assert.match(result[4].body, /\n- Antes de la fecha límite del pago \(01\/04\/2027\): .*\n- Desde esa fecha, inclusive: 100 % .*, salvo lo previsto para el impago en las condiciones de pago\.\n/);
+  assert.match(result[4].body, /\n- Antes del 01\/04\/2027: .*\n- Desde el 01\/04\/2027, inclusive: .*100 % .*, salvo lo previsto para el impago en las condiciones de pago\.\n/);
+  assert.doesNotMatch(result[3].body, /pago restante/);
   assert.match(result[8].body, /diez días/);
   assert.doesNotMatch(result.map(c => c.body).join(' '), /oferta|release|undefined|NaN/i);
   assert.equal(contract.agreedClauses(general, 'confirmation', { ...one, today: '2027-05-30' }).length, 9);
@@ -117,15 +118,20 @@ test('cláusula 09 habla del importe de la reserva', () => {
 test('los pagos del calendario no se devuelven y solo se reclama la diferencia', () => {
   const plan = { contractClauseVersion: 1, Entrada: '2027-02-26', Salida: '2027-02-28', PaymentPlan_JSON: reservation.PaymentPlan_JSON };
   const [, , , , cancel, apply] = contract.agreedClauses(plan, 'confirmation');
-  assert.match(cancel.body, /- Antes de la fecha límite del pago final \(19\/02\/2027\): pérdida de los pagos ya realizados que correspondan a los servicios cancelados, sin ningún otro coste\.\n- Desde esa fecha, inclusive: 100 % del importe de los servicios cancelados\.\nSi la cancelación/);
+  assert.match(cancel.body, /- Antes del 19\/02\/2027: .*efectivamente abonados.*pagos todavía no vencidos\.\n- Desde el 19\/02\/2027, inclusive: .*100 % del importe de los servicios cancelados\.\nSi la cancelación/);
   assert.doesNotMatch(cancel.body, /75 %|15 días/);
   const undated = { ...plan, PaymentPlan_JSON: JSON.stringify([{ percent: 30, amount: 30 }]) };
   assert.match(contract.agreedClauses(undated, 'confirmation')[4].body, /75 %/);
   const late = { ...plan, PaymentPlan_JSON: JSON.stringify([{ percent: 30, date: '2026-12-28' }, { percent: 70, date: '2027-03-15' }]) };
-  assert.match(contract.agreedClauses(late, 'confirmation')[4].body, /pago final \(26\/02\/2027\)/);
+  assert.match(contract.agreedClauses(late, 'confirmation')[4].body, /Antes del 26\/02\/2027:/);
   assert.match(apply.body, /^Los pagos realizados conforme al calendario de pagos no se devolverán en caso de cancelación por parte del cliente.*\n.*únicamente la diferencia; .*ni devolución\.$/);
   assert.doesNotMatch(apply.body, /penalización adicional/);
-  assert.match(contract.paymentTerms(plan)[0], /no se devolverán en caso de cancelación/);
+  assert.match(contract.paymentTerms(plan)[0], /no reembolsable desde el momento de su recepción/);
+  const deposit = contract.agreedClauses(plan, 'confirmation')[3].body;
+  assert.match(deposit, /Si el anticipo no se recibe.*48 horas.*\nSi el pago restante no se recibe/);
+  assert.equal(deposit.match(/48 horas/g).length, 1);
+  const settled = JSON.stringify(JSON.parse(plan.PaymentPlan_JSON).map(p => ({ ...p, status: 'Cobrado' })));
+  assert.doesNotMatch(contract.agreedClauses({ ...plan, PaymentPlan_JSON: settled }, 'confirmation')[3].body, /no se recibe/);
   assert.match(contract.paymentTerms(plan)[1], /^Deberá abonarse el anticipo.*2027\.$/);
   assert.doesNotMatch([cancel.body, apply.body, ...contract.paymentTerms(plan)].join(' '), /devolverá (?:el exceso|la diferencia)|máximo del 75/);
   const other = { ...plan, hasCustomClauses: true, clauses: [{ title: 'Cancelaciones', body: 'Hasta 30 días antes, sin gastos.' }, { title: 'Aplicación de los pagos a cuenta', body: 'El exceso se devolverá en 15 días.' }] };

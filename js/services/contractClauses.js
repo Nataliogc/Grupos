@@ -155,6 +155,13 @@
     return `Si ${name} no se recibe en su fecha límite, el hotel lo comunicará por escrito al cliente y le concederá un plazo adicional de 48 horas desde esa comunicación. Transcurrido ese plazo sin recibir el pago, el hotel podrá cancelar la reserva y liberar las habitaciones, sin cargo para el cliente.`;
   }
 
+  // Impago del último tramo: sin otras 48 horas, porque desde ese vencimiento ya rige el 100 %
+  function unpaidRestText(rows, standard) {
+    const last = rows[rows.length - 1];
+    if (!standard || rows.length < 2 || !isoDate(last.date) || /^(cobrado|pagado)$/i.test(String(last.status || ""))) return "";
+    return "Si el pago restante no se recibe en su fecha límite, el hotel podrá requerir su abono y, en caso de incumplimiento, adoptar las medidas correspondientes conforme a las condiciones de cancelación y a las obligaciones económicas asumidas por el cliente.";
+  }
+
   function paymentClause(clause, rows, settled, credit, template, unpaid) {
     const lines = (template ? [] : rows).map((row, index) => {
       const percent = Number(row.percent) > 0 ? String(Number(Number(row.percent).toFixed(2))).replace(".", ",") + " %" : "";
@@ -211,12 +218,11 @@
     const limit = finalPaymentDate(group, rows);
     const scaled = scaleText(body);
     if (!limit) return scaled;
-    const date = template ? "" : ` (${shortDate(limit)})`;
     const single = rows.length === 1;
     const exception = single && unpaidText(group, rows) ? ", salvo lo previsto para el impago en las condiciones de pago" : "";
     return scaled.replace(/- Con 15 días[^\n]*\n- Entre 14 y 8 días[^\n]*\n- Con 7 días[^\n]*/i, [
-      `- Antes de la fecha límite del ${single ? "pago" : "pago final"}${date}: pérdida de los pagos ya realizados que correspondan a los servicios cancelados, sin ningún otro coste.`,
-      `- Desde esa fecha, inclusive: 100 % del importe de los servicios cancelados${exception}.`
+      `- Antes ${template ? `de la fecha límite del ${single ? "pago" : "pago final"}` : `del ${shortDate(limit)}`}: en caso de cancelación total o parcial, el hotel retendrá los importes efectivamente abonados correspondientes a los servicios cancelados, sin reclamar el importe de los pagos todavía no vencidos.`,
+      `- Desde ${template ? "esa fecha" : `el ${shortDate(limit)}`}, inclusive: en caso de cancelación total o parcial, se aplicará una penalización del 100 % del importe de los servicios cancelados${exception}.`
     ].join("\n"));
   }
 
@@ -241,7 +247,7 @@
     });
     const due = parts.length ? "Deberá abonarse " + (parts.length > 1 ? parts.slice(0, -1).join("; ") + "; y " + parts[parts.length - 1] : parts[0]) + ". " : "";
     if (usesStandardScale(group, context)) return [
-      "Los pagos realizados conforme al calendario de pagos no se devolverán en caso de cancelación por parte del cliente. Se descontarán del importe que corresponda según las cláusulas de esta confirmación.",
+      "Cada pago realizado conforme al calendario establecido tendrá carácter no reembolsable desde el momento de su recepción por el hotel. En caso de cancelación total o parcial por parte del cliente, los importes abonados correspondientes a los servicios cancelados no serán objeto de devolución y se aplicarán conforme a las condiciones de cancelación de esta confirmación.",
       ...(due ? [due.trim()] : [])
     ];
     return [
@@ -287,7 +293,7 @@
       { title: "Alcance de la confirmación", body: "La presente confirmación corresponde exclusivamente a las estancias y servicios identificados en este documento, conforme a las fechas, distribución de habitaciones, ocupación y regímenes indicados." + distributionText(group, context) },
       { title: "Servicios y precio", body: "El importe confirmado corresponde exclusivamente a las estancias y servicios detallados en este documento. El precio se calcula atendiendo al número de personas efectivamente contratado, la distribución de las habitaciones y los regímenes indicados.\nCualquier modificación de fechas, cantidad o tipo de habitaciones, ocupación, régimen o servicios podrá requerir una valoración económica actualizada." },
       { title: "Condiciones de la reserva", body: "Las habitaciones y servicios incluidos en esta confirmación quedan reservados conforme al alcance indicado en el documento.\nCualquier reducción o modificación de los servicios contratados deberá comunicarse por escrito y estará sujeta a las condiciones de modificación y cancelación establecidas en estas cláusulas." },
-      ...kept.map(clause => clause === deposit ? { ...paymentClause(clause, rows, settled, isCredit(group), context && context.template, unpaidText(group, rows)), source: clause }
+      ...kept.map(clause => clause === deposit ? { ...paymentClause(clause, rows, settled, isCredit(group), context && context.template, [unpaidText(group, rows), unpaidRestText(rows, standard)].filter(Boolean).join("\n")), source: clause }
         : { ...clause, title: settled ? textWithoutRelease(clause.title) : clause.title, body: rows.length && /cancelaci/i.test(titleOf(clause)) ? cancelText(continuingText(clause.body, settled))
           : standard && isApplicationClause(clause) ? applicationText(continuingText(clause.body, settled)) : continuingText(clause.body, settled), source: clause })
     ];
