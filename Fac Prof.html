@@ -447,6 +447,11 @@
     <!-- Panel de Control Superior (no-print) -->
     <div id="document-toolbar" class="w-full mb-5 no-print rounded-2xl overflow-hidden shadow-sm border border-slate-200 bg-white">
 
+        <div id="stale-clauses" class="hidden px-5 py-3 bg-rose-600 text-white text-sm font-bold" role="alert">
+            <span id="stale-clauses-text"></span>
+            <button id="stale-clauses-fix" onclick="decideSavedClauses('actuales')" class="ml-3 px-3 py-1 rounded-lg bg-white text-rose-700 text-xs font-black">Usar el criterio actual</button>
+        </div>
+
         <!-- Fila 1: Navegación y hotel -->
         <div class="flex items-center justify-between px-5 py-3 border-b border-slate-100">
             <div class="flex items-center gap-4">
@@ -1102,7 +1107,7 @@
     <script src="js/firebase-config.js"></script>
     <!-- Módulos Compartidos -->
     <script src="js/incentives-core.js?v=2.5.304"></script>
-    <script src="js/services/contractClauses.js?v=2.5.346"></script>
+    <script src="js/services/contractClauses.js?v=2.5.347"></script>
     <script src="js/utils.js?v=2.5.274"></script>
     <script src="js/gemini.js"></script>
     <script src="js/vendor/firebase-auth-9.22.1-compat.js"></script>
@@ -1859,6 +1864,15 @@
                 document.getElementById('document-notas-block-' + n).style.display = text ? 'block' : 'none';
                 document.getElementById('btn-document-notas-' + n).style.display = text ? 'none' : 'flex';
             });
+        }
+
+        // Último control, valga el grupo que valga: las cláusulas que se van a enviar no pueden citar importes de otra reserva
+        function showStaleAmounts(amounts, canSwitch) {
+            window.staleClauseAmounts = amounts;
+            document.getElementById('stale-clauses').classList.toggle('hidden', !amounts.length);
+            document.getElementById('stale-clauses-text').textContent = amounts.length
+                ? `Revisa antes de enviar: las cláusulas citan ${amounts.map(v => v + ' €').join(', ')}, que no coincide con el total, los pagos ni los precios de esta reserva.` : '';
+            document.getElementById('stale-clauses-fix').classList.toggle('hidden', !canSwitch);
         }
 
         // Devuelve true si queda la pregunta en pantalla (las observaciones esperan su turno)
@@ -2999,7 +3013,7 @@
                 const customC = groupObjTemp.ProformaCustomFields?.confirmationClauses;
                 const contract = window.NexusContractClauses;
                 const currentClauses = groupObjTemp.contractClauseVersion;
-                const phase = currentClauses ? contract.phaseForGroup(groupObjTemp) : "confirmation";
+                const phase = contract.documentPhase(groupObjTemp);
                 const phaseLabel = { budget: "Presupuesto", hold: "Bloqueo provisional", confirmation: "Confirmación" }[phase];
                 document.getElementById("doc-type-title").textContent = phaseLabel;
                 // Cláusulas de confirmación específicas del grupo (pestaña Cláusulas del presupuesto): mandan sobre las generales
@@ -3007,8 +3021,10 @@
                 const context = stayContext();
                 const usesBudgetTerms = contract.usesBudgetTerms(groupObjTemp, phase);
                 // Textos redactados desde la ficha: no se editan ni se congelan al guardar
-                const closedClauses = Boolean(currentClauses || usesBudgetTerms);
-                window.clausesFromFicha = usesBudgetTerms;
+                const keepsSaved = groupObjTemp.ProformaCustomFields?.clausesDecision === 'guardadas';
+                const legacyHold = !currentClauses && phase === 'hold' && !keepsSaved;
+                const closedClauses = Boolean(currentClauses || usesBudgetTerms || legacyHold);
+                window.clausesFromFicha = usesBudgetTerms || legacyHold;
                 document.getElementById('choferes-box').classList.remove('hidden');
                 const { pax, drivers } = context;
                 document.getElementById('personas-detalle').textContent = drivers > 0 && drivers < pax
@@ -3021,6 +3037,7 @@
                 if (!closedClauses && customC && customC.length > 0) allC = customC;
                 if (allC.length > 0) allC = contract.withStayRate(allC, groupObjTemp);
                 warnStayRate(groupObjTemp);
+                showStaleAmounts(contract.staleAmounts(allC, groupObjTemp, { payments: paymentPlan, total, prices: items.map(item => item.precio) }), Boolean(!closedClauses && customC?.length));
 
                 if (allC.length > 0) {
                     const totalNeto = total - totalComision;
@@ -3452,6 +3469,8 @@
             updatePaymentLink();
             renderSecondPagePolicies();
             if (!validateProformaAgainstSource({ block: true })) return;
+            if (currentTemplate === 'confirmacion' && window.staleClauseAmounts?.length
+                && !confirm(`Las cláusulas citan importes que no son de esta reserva: ${window.staleClauseAmounts.map(v => v + ' €').join(', ')}.\n\n¿Imprimir de todos modos?`)) return;
             const noPrints = Array.from(document.querySelectorAll('.no-print'));
             noPrints.forEach(el => { el._savedDisplay = el.style.display; el.style.setProperty('display', 'none', 'important'); });
             

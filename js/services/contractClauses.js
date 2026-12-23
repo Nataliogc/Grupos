@@ -398,12 +398,19 @@
     return legacySource(group, custom);
   }
 
+  const keepsSavedClauses = group => (group.ProformaCustomFields || {}).clausesDecision === "guardadas";
+
+  // Fase del documento que sale de la ficha. En los grupos antiguos solo el bloqueo provisional se distingue:
+  // un estado interno «Pendiente» o «Seguimiento» no convierte en oferta una reserva con número propio.
+  function documentPhase(group) {
+    if (group.contractClauseVersion) return phaseForGroup(group);
+    return phaseForGroup(group) === "hold" ? "hold" : "confirmation";
+  }
+
   // Grupos anteriores a la plantilla contractual, una vez confirmados: cláusulas generales más lo que se personalizara en su
   // presupuesto. Se respeta el texto guardado en el documento solo si se decide mantenerlo (clausesDecision).
   function legacySource(group, custom) {
-    const status = String(group.Com_Estado_Interno || group.Estado || "").toUpperCase();
-    if (/TENTAT|TANTEO|BLOQUE|OPCI|PRESUP|PROSP|PENDIENTE|ENVIAD|SEGUIM/.test(status)) return null;
-    if ((group.ProformaCustomFields || {}).clausesDecision === "guardadas") return null;
+    if (keepsSavedClauses(group) || documentPhase(group) !== "confirmation") return null;
     const title = clause => String((clause && clause.title) || "");
     const agreed = custom ? group.clauses.filter(clause => clause && (clause.title || clause.body)
       && !/validez|disponibilidad|servicios y precio|paso a confirmaci|confirmaci[oó]n definitiva|^\s*modificaciones\s*$/i.test(title(clause))) : [];
@@ -428,7 +435,7 @@
 
   // Importes citados en un texto guardado que ya no corresponden al total ni a los pagos de la reserva
   function staleAmounts(clauses, group, context) {
-    const valid = new Set([...(context && context.total ? [context.total] : []), ...paymentRows(group, context).map(row => Number(row.amount))].map(n => Number(n).toFixed(2)));
+    const valid = new Set([...(context && context.total ? [context.total] : []), ...((context && context.prices) || []), ...paymentRows(group, context).map(row => Number(row.amount))].map(n => Number(n).toFixed(2)));
     const found = (clauses || []).flatMap(clause => String((clause && clause.body) || "").match(/\d{1,3}(?:\.\d{3})*,\d{2}(?=\s*(?:EUR|€))/g) || []);
     return [...new Set(found)].filter(text => !valid.has(Number(text.replace(/\./g, "").replace(",", ".")).toFixed(2)));
   }
@@ -448,7 +455,8 @@
     const own = isOn(group.hasCustomClausesConf) && Array.isArray(group.clauses_conf) ? group.clauses_conf : null;
     // Una copia sin cambios de las generales no anula lo pactado en el presupuesto
     if (own && !(custom && sameClauses(own, clausesForPhase(phase)))) return own;
-    return custom ? clausesFromBudget(custom, phase) : null;
+    if (custom) return clausesFromBudget(custom, phase);
+    return phase === "hold" && !group.contractClauseVersion && !keepsSavedClauses(group) ? clausesForPhase("hold") : null;
   }
 
   // Grupo marcado «Sin release» en sus condiciones (en series con pagos independientes, todas las estancias)
@@ -530,7 +538,7 @@
     return lines;
   }
 
-  const api = { version, clausesForPhase, agreedClauses, usesBudgetTerms, staleAmounts, stayRate, withStayRate, paymentTerms, confirmedSummary, releaseIsSettled, resolveReferences, isCredit, operationalSummary, phaseForGroup, hasNoRelease, textWithoutRelease };
+  const api = { version, clausesForPhase, agreedClauses, usesBudgetTerms, documentPhase, staleAmounts, stayRate, withStayRate, paymentTerms, confirmedSummary, releaseIsSettled, resolveReferences, isCredit, operationalSummary, phaseForGroup, hasNoRelease, textWithoutRelease };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.NexusContractClauses = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

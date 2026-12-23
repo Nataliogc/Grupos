@@ -7,7 +7,7 @@
  * disponible cuando hay conexión y habilita la instalación PWA).
  */
 
-const CACHE_NAME = "nexus-groups-pwa-v2.5.346";
+const CACHE_NAME = "nexus-groups-pwa-v2.5.347";
 
 const PRECACHE_ASSETS = [
   "./",
@@ -100,7 +100,8 @@ self.addEventListener("fetch", (event) => {
 
   // Estrategia Network-First: priorizar red y actualizar caché; si falla la red, usar caché
   event.respondWith(
-    fetch(req)
+    // Revalidar siempre: sin esto el navegador puede servir hasta 10 minutos la versión anterior a la publicada
+    fetch(req, url.origin === self.location.origin ? { cache: "no-cache" } : undefined)
       .then((networkResp) => {
         if (networkResp && networkResp.status === 200 && networkResp.type === "basic") {
           const respClone = networkResp.clone();

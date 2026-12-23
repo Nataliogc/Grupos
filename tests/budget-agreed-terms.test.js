@@ -221,7 +221,15 @@ test('grupos antiguos confirmados: criterio actual con los pagos de la ficha, no
   assert.deepEqual(contract.confirmedSummary(old, ctx).map(l => l.label), ['Pago', 'Rooming list definitiva', 'Fecha límite de modificaciones']);
   assert.deepEqual(contract.staleAmounts(saved, old, ctx), ['952,65', '2.222,85']);
   assert.equal(contract.agreedClauses({ ...old, ProformaCustomFields: { confirmationClauses: saved, clausesDecision: 'guardadas' } }, 'confirmation', ctx), null);
-  assert.equal(contract.agreedClauses({ ...old, Estado: 'Tentativa' }, 'confirmation', ctx), null);
+  // El estado interno no puede devolver el texto congelado a una reserva con número propio
+  for (const status of ['PENDIENTE', 'SEGUIMIENTO', 'PROSPECTO', 'GRUPOS', '']) {
+    const group = { ...old, Com_Estado_Interno: status, Estado: 'Confirmada' };
+    assert.equal(contract.documentPhase(group), 'confirmation');
+    assert.doesNotMatch(contract.agreedClauses(group, contract.documentPhase(group), ctx).map(c => c.body).join(' '), /952,65/, status);
+  }
+  const hold = { ...old, Com_Estado_Interno: 'TENTATIVA' };
+  assert.equal(contract.documentPhase(hold), 'hold');
+  assert.equal(contract.agreedClauses(hold, 'hold', ctx)[0].title, 'Alcance del bloqueo');
   const extra = contract.agreedClauses({ ...old, hasCustomClauses: true, clauses: [{ title: 'Validez de la oferta', body: 'x' }, { title: 'Parking', body: 'Incluido.' }] }, 'confirmation', ctx);
   assert.ok(extra.some(c => c.title === 'Parking') && extra.some(c => /Cancelaciones/.test(c.title)) && !extra.some(c => /Validez/.test(c.title)));
 });
