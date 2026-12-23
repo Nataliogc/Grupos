@@ -45,7 +45,7 @@ test('la confirmación describe la reserva firme, sin restos de la oferta', () =
   assert.match(result[3].body, /Pago del 70 % restante: 2\.890,13 €, con fecha límite 19\/02\/2027/);
   assert.match(result[4].body, /cláusula 4\./);
   assert.match(result[5].body, /siete días antes.*19\/02\/2027/);
-  assert.doesNotMatch(result.map(c => c.body).join(' '), /oferta|release|reserva 123|no reembolsable/i);
+  assert.doesNotMatch(result.map(c => c.body).join(' '), /oferta|release|reserva 123/i);
   assert.deepEqual(contract.confirmedSummary(reservation, context).map(l => l.label),
     ['Anticipo', 'Rooming list definitiva', 'Pago restante', 'Fecha límite de modificaciones']);
 });
@@ -120,4 +120,19 @@ test('cláusulas 05 y 09: retención limitada a la penalización y cambios sobre
   assert.ok(general[4].body.includes(phrase));
   assert.match(general[8].body, /actualización del importe de la reserva\./);
   assert.doesNotMatch(general.map(c => c.body).join(' '), /presupuesto/i);
+});
+
+test('términos de pago: no reembolsable expreso y adaptado al plan de cada grupo', () => {
+  const [first, second] = contract.paymentTerms(reservation);
+  assert.match(first, /tendrán carácter no reembolsable/);
+  assert.match(second, /^Deberá abonarse el anticipo del 30 %, como máximo el 28\/12\/2026; y el 70 % restante, como máximo el 19\/02\/2027\. El carácter/);
+  assert.match(contract.paymentTerms({}, { payments: [{ percent: 100, date: '2027-04-01' }] })[1], /^Deberá abonarse el pago del 100 %, como máximo el 01\/04\/2027\./);
+  assert.match(contract.paymentTerms({}, { payments: [{ percent: 30, date: '2026-12-28', status: 'Cobrado' }, { percent: 70, date: '2027-02-19' }] })[1], /^Deberá abonarse el 70 % restante, como máximo/);
+  assert.match(contract.paymentTerms({}, { payments: [{ amount: 50, status: 'Cobrado' }] })[1], /^El carácter/);
+  assert.equal(contract.paymentTerms({ Es_Credito: true }).length, 1);
+  const base = { contractClauseVersion: 1, Entrada: '2027-02-26', Salida: '2027-02-28' };
+  const paid = contract.agreedClauses({ ...base, PaymentPlan_JSON: reservation.PaymentPlan_JSON }, 'confirmation');
+  assert.match(paid[4].body, /100 %\.\nLos pagos a cuenta realizados tendrán carácter no reembolsable.*\nSi la cancelación es parcial/);
+  assert.match(paid[5].body, /^Los pagos a cuenta realizados que correspondan a los servicios cancelados se descuentan/);
+  assert.doesNotMatch(contract.agreedClauses({ ...base, Es_Credito: true }, 'confirmation')[4].body, /no reembolsable/);
 });

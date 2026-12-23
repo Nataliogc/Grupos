@@ -169,6 +169,33 @@
     ].join("\n") };
   }
 
+  // «Términos de pago» de la primera página; los tramos y fechas salen del plan de pagos del grupo
+  function paymentTerms(group, context) {
+    const rows = paymentRows(group, context);
+    if (!rows.length) return ["Los pagos a cuenta que se realicen se imputarán a las penalizaciones que correspondan conforme a las condiciones de cancelación de esta confirmación."];
+    const pending = rows.map((row, index) => ({ row, index })).filter(({ row }) => isoDate(row.date) && !/^(cobrado|pagado)$/i.test(String(row.status || "")));
+    const parts = pending.map(({ row, index }) => {
+      const percent = Number(row.percent) > 0 ? String(Number(Number(row.percent).toFixed(2))).replace(".", ",") + " %" : "";
+      const last = index === rows.length - 1;
+      const name = index === 0 && !last ? `el anticipo${percent && ` del ${percent}`}`
+        : last && index > 0 ? (percent ? `el ${percent} restante` : "el pago restante") : `el pago${percent && ` del ${percent}`}`;
+      return `${name}, como máximo el ${shortDate(isoDate(row.date))}`;
+    });
+    const due = parts.length ? "Deberá abonarse " + (parts.length > 1 ? parts.slice(0, -1).join("; ") + "; y " + parts[parts.length - 1] : parts[0]) + ". " : "";
+    return [
+      "Los pagos a cuenta realizados tendrán carácter no reembolsable y se aplicarán a las penalizaciones que correspondan conforme a las condiciones de cancelación de esta confirmación.",
+      due + "El carácter no reembolsable de los importes abonados se aplicará conforme a las condiciones y porcentajes de cancelación establecidos en este documento."
+    ];
+  }
+
+  // Deja expreso en la cláusula de cancelaciones que los pagos hechos no se devuelven
+  function withNonRefundable(body) {
+    if (/no reembolsable/i.test(body)) return body;
+    const text = "Los pagos a cuenta realizados tendrán carácter no reembolsable y se imputarán a la penalización correspondiente, sin que puedan acumularse penalizaciones adicionales sobre los importes ya abonados.";
+    const at = body.search(/(?:En caso de cancelación parcial|Si la cancelación es parcial)/i);
+    return at < 0 ? body.trimEnd() + "\n" + text : body.slice(0, at).trimEnd() + "\n" + text + "\n" + body.slice(at);
+  }
+
   function continuingText(text, settled) {
     const body = String(text || "")
       .replace(/^\s*a rooming list/, "La rooming list")
@@ -177,6 +204,7 @@
         "$1 los servicios cancelados, sin superar el importe de la penalización que resulte aplicable")
       .replace(/\ben esta oferta\b/gi, "en esta confirmación")
       .replace(/(?:tendrán|tienen) carácter no reembolsable conforme a las condiciones de cancelación y se (descontarán|descuentan)/gi, "se $1")
+      .replace(/Los pagos a cuenta asociados a los servicios cancelados se (descontarán|descuentan) de la penalización aplicable/gi, "Los pagos a cuenta realizados que correspondan a los servicios cancelados se $1 de la penalización aplicable")
       .replace(/\s*Los pagos a cuenta ya realizados se imputarán a la penalización correspondiente, conforme a la cláusula \d+\./gi, "")
       .replace(/(sobre los servicios cancelados:)\s*(Con 15 días[^.]*\.)\s*(Entre 14 y 8 días[^.]*\.)\s*(Con 7 días[^.]*\.)\s*/i, "$1\n- $2\n- $3\n- $4\n")
       .replace(/(sobre los servicios cancelados:)\s*con (15 días[^;]*);\s*entre (14 y 8 días[^;]*);\s*con (7 días[^.]*)\.\s*/i, "$1\n- Con $2.\n- Entre $3.\n- Con $4.\n");
@@ -196,7 +224,7 @@
       { title: "Servicios y precio", body: "El importe confirmado corresponde exclusivamente a las estancias y servicios detallados en este documento. El precio se calcula atendiendo al número de personas efectivamente contratado, la distribución de las habitaciones y los regímenes indicados.\nCualquier modificación de fechas, cantidad o tipo de habitaciones, ocupación, régimen o servicios podrá requerir una valoración económica actualizada." },
       { title: "Condiciones de la reserva", body: "Las habitaciones y servicios incluidos en esta confirmación quedan reservados conforme al alcance indicado en el documento.\nCualquier reducción o modificación de los servicios contratados deberá comunicarse por escrito y estará sujeta a las condiciones de modificación y cancelación establecidas en estas cláusulas." },
       ...kept.map(clause => clause === deposit ? { ...paymentClause(clause, rows, settled, isCredit(group), context && context.template), source: clause }
-        : { ...clause, title: settled ? textWithoutRelease(clause.title) : clause.title, body: continuingText(clause.body, settled), source: clause })
+        : { ...clause, title: settled ? textWithoutRelease(clause.title) : clause.title, body: rows.length && /cancelaci/i.test(titleOf(clause)) ? withNonRefundable(continuingText(clause.body, settled)) : continuingText(clause.body, settled), source: clause })
     ];
     const deadline = changesDeadline(group, context);
     if (deadline && !kept.some(clause => /modificaci/i.test(titleOf(clause)))) {
@@ -333,7 +361,7 @@
     return lines;
   }
 
-  const api = { version, clausesForPhase, agreedClauses, usesBudgetTerms, confirmedSummary, releaseIsSettled, resolveReferences, isCredit, operationalSummary, phaseForGroup, hasNoRelease, textWithoutRelease };
+  const api = { version, clausesForPhase, agreedClauses, usesBudgetTerms, paymentTerms, confirmedSummary, releaseIsSettled, resolveReferences, isCredit, operationalSummary, phaseForGroup, hasNoRelease, textWithoutRelease };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.NexusContractClauses = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

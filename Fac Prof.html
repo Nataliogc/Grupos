@@ -1065,7 +1065,7 @@
     <!-- Configuración Centralizada -->
     <script src="js/firebase-config.js"></script>
     <!-- Módulos Compartidos -->
-    <script src="js/services/contractClauses.js?v=2.5.335"></script>
+    <script src="js/services/contractClauses.js?v=2.5.336"></script>
     <script src="js/utils.js?v=2.5.274"></script>
     <script src="js/gemini.js"></script>
     <script src="js/vendor/firebase-auth-9.22.1-compat.js"></script>
@@ -2690,7 +2690,7 @@
                         </svg>
                         <span class="text-slate-500 font-medium tracking-wide">
                             <strong>TÉRMINOS DE PAGO:</strong> ${currentTemplate === 'confirmacion'
-                                ? 'Los pagos anticipados a cuenta se imputarán a las penalizaciones que correspondan conforme a las condiciones de cancelación de esta confirmación.'
+                                ? window.NexusContractClauses.paymentTerms(groupData, { payments: paymentPlan }).join('<br>')
                                 : 'Todos los pagos anticipados a cuenta son <strong>No Reembolsables</strong>.'}
                         </span>
                     </div>
