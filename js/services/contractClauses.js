@@ -118,6 +118,32 @@
     return `, para la estancia del ${start} al ${d2} de ${months[m2 - 1]} de ${y2}`;
   }
 
+  // Tarifa media del presupuesto: el precio solo vale para la estancia completa con la que se calculó.
+  // matches=false si las fechas de la reserva ya no son las de ese cálculo (hay que revisar el precio).
+  function stayRate(group) {
+    const condition = group && group.averageStayCondition;
+    const nights = condition && Array.isArray(condition.dates) ? [...new Set(condition.dates.map(isoDate).filter(Boolean))].sort() : [];
+    if (nights.length < 2) return null;
+    const several = group.isMultiSegment && Array.isArray(group.segments) && group.segments.filter(s => s && s.in && s.out).length > 1;
+    const consecutive = nights.every((night, i) => i === 0 || night === daysBefore(nights[i - 1], -1));
+    const from = nights[0], to = daysBefore(nights[nights.length - 1], -1);
+    const quoted = consecutive ? `del ${shortDate(from)} al ${shortDate(to)}` : `noches del ${joinList(nights.map(shortDate))}`;
+    const recalculation = "Cualquier reducción de noches o cambio de fechas requerirá recalcular la tarifa. Ese recálculo afecta a las noches que se mantengan y es independiente de las condiciones de cancelación.";
+    return {
+      nights: nights.length, quoted,
+      matches: Boolean(several) || !consecutive || (isoDate(group.Entrada) === from && isoDate(group.Salida) === to),
+      text: several ? `El precio se ha calculado para las estancias completas indicadas. ${recalculation}`
+        : `El precio es una tarifa media calculada para la estancia completa de ${nights.length} noches (${quoted}), que es la estancia mínima exigida, y no se mantiene para una estancia diferente. ${recalculation}`
+    };
+  }
+
+  // Para cláusulas que no se redactan desde la ficha: añade la condición si no está ya recogida
+  function withStayRate(clauses, group) {
+    const rate = stayRate(group);
+    if (!rate || !rate.matches || clauses.some(clause => /tarifa media|estancia mínima|estancias completas/i.test([clause && clause.title, clause && clause.body].join(" ")))) return clauses;
+    return [...clauses, { title: "Tarifa y estancia mínima", body: rate.text }];
+  }
+
   const ROOM_LABELS = [
     [/individual|\bdui\b|single|\bsgl\b/i, "habitación de uso individual", "habitaciones de uso individual"],
     [/supl.*ni[nñ]o/i, "habitación doble con cama supletoria para niño", "habitaciones dobles con cama supletoria para niño"],
@@ -296,6 +322,7 @@
     const rows = paymentRows(group, context);
     const settled = releaseIsSettled(group, context);
     const standard = usesStandardScale(group, context);
+    const rate = stayRate(group);
     const cancelText = text => standard ? calendarText(text, group, rows, context && context.template) : withNonRefundable(text);
     const titleOf = clause => String(clause.title || "").replace(/^\s*\d+[.)]\s*/, "").trim();
     const kept = clauses.filter(clause => clause && (clause.title || clause.body)
@@ -303,7 +330,7 @@
     const deposit = kept.find(clause => /^dep[oó]sito|^forma de pago|^condiciones de pago/i.test(titleOf(clause)));
     const result = [
       { title: "Alcance de la confirmación", body: "La presente confirmación corresponde exclusivamente a las estancias y servicios identificados en este documento, conforme a las fechas, distribución de habitaciones, ocupación y regímenes indicados." + distributionText(group, context) },
-      { title: "Servicios y precio", body: "El importe confirmado corresponde exclusivamente a las estancias y servicios detallados en este documento. El precio se calcula atendiendo al número de personas efectivamente contratado, la distribución de las habitaciones y los regímenes indicados.\nCualquier modificación de fechas, cantidad o tipo de habitaciones, ocupación, régimen o servicios podrá requerir una valoración económica actualizada." },
+      { title: "Servicios y precio", body: "El importe confirmado corresponde exclusivamente a las estancias y servicios detallados en este documento. El precio se calcula atendiendo al número de personas efectivamente contratado, la distribución de las habitaciones y los regímenes indicados.\nCualquier modificación de fechas, cantidad o tipo de habitaciones, ocupación, régimen o servicios podrá requerir una valoración económica actualizada." + (rate && rate.matches ? "\n" + rate.text : "") },
       { title: "Condiciones de la reserva", body: "Las habitaciones y servicios incluidos en esta confirmación quedan reservados conforme al alcance indicado en el documento.\nCualquier reducción o modificación de los servicios contratados deberá comunicarse por escrito y estará sujeta a las condiciones de modificación y cancelación establecidas en estas cláusulas." },
       ...kept.map(clause => clause === deposit ? { ...paymentClause(clause, rows, settled, isCredit(group), context && context.template, [unpaidText(group, rows), unpaidRestText(rows, standard)].filter(Boolean).join("\n")), source: clause }
         : { ...clause, title: settled ? textWithoutRelease(clause.title) : clause.title, body: rows.length && /cancelaci/i.test(titleOf(clause)) ? cancelText(continuingText(clause.body, settled))
@@ -444,7 +471,7 @@
     return lines;
   }
 
-  const api = { version, clausesForPhase, agreedClauses, usesBudgetTerms, paymentTerms, confirmedSummary, releaseIsSettled, resolveReferences, isCredit, operationalSummary, phaseForGroup, hasNoRelease, textWithoutRelease };
+  const api = { version, clausesForPhase, agreedClauses, usesBudgetTerms, stayRate, withStayRate, paymentTerms, confirmedSummary, releaseIsSettled, resolveReferences, isCredit, operationalSummary, phaseForGroup, hasNoRelease, textWithoutRelease };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.NexusContractClauses = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

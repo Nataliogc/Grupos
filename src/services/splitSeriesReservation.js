@@ -386,6 +386,10 @@
           }
         }
 
+        // La tarifa media de la serie obliga a cada reserva a mantener su estancia completa
+        var stayNights = parentData.averageStayCondition ? generateDatesLocal(seg.in, seg.out) : [];
+        if (stayNights.length > 1) childData.averageStayCondition = { dates: stayNights, nights: stayNights.length };
+
         childData.tracking = JSON.stringify([
           {
             id: Date.now(),

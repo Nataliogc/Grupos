@@ -8100,9 +8100,20 @@ ${emailContent}`;
         const totalPax = calculatedPax > 0 ? calculatedPax : (g["Pax."] || 0);
         const lockedInfo = getBudgetLockedDetails(g);
         const isConfirmedBudget = lockedInfo.isLocked;
+        // La reserva puede haber cambiado en su ficha después de confirmar; este documento sale del presupuesto
+        const ficha = (g.convertedToReservation && groups.find(item => String(item.Reserva) === String(g.convertedToReservation)))
+          || groups.find(item => item.uid && item.uid === g.uid) || g;
+        const fichaTotal = NexusUtils.parseNum(ficha["Importe(*)"]);
+        const fichaDiffers = !/^(PRES|COT)-/i.test(String(ficha.Reserva || "")) && fichaTotal > 0 && Math.abs(fichaTotal - calculatedTotal) > 0.05;
 
         return (
           <div className="space-y-6 animate-fade-in w-full pb-10">
+            {isConfirmationDoc && fichaDiffers && (
+              <div className="no-print rounded-2xl border-2 border-rose-300 bg-rose-50 p-4 text-sm text-rose-900" role="alert">
+                <strong>No envíes esta confirmación.</strong> Aquí se ven los datos del presupuesto ({formatNum(calculatedTotal)} €), pero la reserva {ficha.Reserva} suma ahora {formatNum(fichaTotal)} €.{' '}
+                <a className="font-bold underline" href={`Gestion-de-Grupos.html?reserva=${encodeURIComponent(ficha.Reserva)}`}>Abre la ficha del grupo</a> y genera la confirmación desde allí.
+              </div>
+            )}
             {isConfirmedBudget && (
               <div className={`border-2 px-6 py-4 rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm print:hidden ${
                 lockedInfo.isTentativa ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-emerald-50 border-emerald-300 text-emerald-950'
@@ -8593,7 +8604,7 @@ ${emailContent}`;
                           </div>
                         ) : (
                           <div className="quote-stay-condition rounded-xl border border-amber-200 bg-amber-50 p-4 print:p-2 text-xs print:text-[9px] text-slate-800 break-inside-avoid">
-                            <strong>Oferta válida para una estancia mínima de {g.averageStayCondition.nights} noches.</strong> Tarifa media calculada para la estancia completa en las fechas {g.averageStayCondition.dates.map(formatDate).join(', ')}. Cualquier reducción o cambio de fechas requiere recalcular la tarifa; este precio medio no se mantiene para una estancia diferente.
+                            <strong>{isConfirmationDoc ? 'Precio confirmado' : 'Oferta válida'} para una estancia mínima de {g.averageStayCondition.nights} noches.</strong> Tarifa media calculada para la estancia completa en las fechas {g.averageStayCondition.dates.map(formatDate).join(', ')}. Cualquier reducción o cambio de fechas requiere recalcular la tarifa; este precio medio no se mantiene para una estancia diferente.
                           </div>
                         )
                       )}

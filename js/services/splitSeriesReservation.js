@@ -464,6 +464,10 @@ function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
                           childData.operationalTerms = parentData.operationalTerms;
                           childData.Com_Vencimiento_Rel = "";
                         }
+                        // La tarifa media de la serie obliga a cada reserva a mantener su estancia completa
+                        var stayNights = parentData.averageStayCondition ? generateDatesLocal(seg.in, seg.out) : [];
+                        if (stayNights.length > 1) childData.averageStayCondition = { dates: stayNights, nights: stayNights.length };
+
                         childData.tracking = JSON.stringify([{
                           id: Date.now(),
                           date: formattedDate,

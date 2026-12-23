@@ -188,3 +188,20 @@ test('coherencia entre 04, 05, 06 y primera página en cualquier calendario', ()
     if (rows.length > 1) assert.match(deposit, /- Anticipo del 30 %: 300,00 €, con fecha límite 28\/12\/2026/);
   }
 });
+
+test('la tarifa media del presupuesto pasa a la confirmación con su estancia mínima', () => {
+  const group = { ...reservation, averageStayCondition: { nights: 2, dates: ['2027-02-26', '2027-02-27'] } };
+  const price = contract.agreedClauses(group, 'confirmation', context)[1].body;
+  assert.match(price, /estancia completa de 2 noches \(del 26\/02\/2027 al 28\/02\/2027\), que es la estancia mínima exigida, y no se mantiene/);
+  assert.match(price, /recalcular la tarifa/);
+  assert.doesNotMatch(contract.agreedClauses(reservation, 'confirmation', context)[1].body, /tarifa media/);
+  const changed = { ...group, Salida: '2027-03-01' };
+  assert.equal(contract.stayRate(changed).matches, false);
+  assert.doesNotMatch(contract.agreedClauses(changed, 'confirmation', context)[1].body, /tarifa media/);
+  assert.equal(contract.stayRate({ averageStayCondition: { nights: 1, dates: ['2027-02-26'] } }), null);
+  const own = [{ title: 'Propia', body: 'X' }];
+  assert.deepEqual(contract.withStayRate(own, group).map(c => c.title), ['Propia', 'Tarifa y estancia mínima']);
+  assert.equal(contract.withStayRate(contract.withStayRate(own, group), group).length, 2);
+  assert.equal(contract.withStayRate(own, reservation), own);
+  assert.match(contract.stayRate({ ...group, isMultiSegment: true, segments: [{ in: 'a', out: 'b' }, { in: 'c', out: 'd' }] }).text, /estancias completas indicadas/);
+});

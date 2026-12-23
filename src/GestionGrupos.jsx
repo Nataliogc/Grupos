@@ -9612,13 +9612,16 @@ const [customBudgetIdInput, setCustomBudgetIdInput] = useState("");
         }
 
         // Cláusulas pactadas en el presupuesto de esta reserva, si la reserva no las lleva (datos ya cargados, sin lecturas extra)
-        if (!proformaData.hasCustomClauses && !proformaData.hasCustomClausesConf) {
+        // y la condición de tarifa media para la estancia completa
+        const needsClauses = !proformaData.hasCustomClauses && !proformaData.hasCustomClausesConf;
+        if (needsClauses || proformaData.averageStayCondition === undefined) {
           const ownId = normalizeId(proformaData["Reserva"] || group.id);
           const originId = normalizeId(proformaData["Presupuesto_Origen"] || proformaData["sourceQuoteId"] || "");
           const quotes = (data || []).filter(r => r && /^(PRES|COT)-/i.test(String(r["Reserva"] || "")));
           const quote = quotes.find(r => ownId && normalizeId(r.convertedToReservation || r.targetReservationId || "") === ownId)
             || quotes.find(r => originId && normalizeId(r["Reserva"]) === originId);
-          if (quote && quote.hasCustomClauses && Array.isArray(quote.clauses) && quote.clauses.length > 0) {
+          if (quote && proformaData.averageStayCondition === undefined && quote.averageStayCondition) proformaData.averageStayCondition = quote.averageStayCondition;
+          if (needsClauses && quote && quote.hasCustomClauses && Array.isArray(quote.clauses) && quote.clauses.length > 0) {
             proformaData.clauses = quote.clauses;
             proformaData.hasCustomClauses = true;
           }

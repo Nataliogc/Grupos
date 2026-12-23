@@ -1065,7 +1065,7 @@
     <!-- Configuración Centralizada -->
     <script src="js/firebase-config.js"></script>
     <!-- Módulos Compartidos -->
-    <script src="js/services/contractClauses.js?v=2.5.343"></script>
+    <script src="js/services/contractClauses.js?v=2.5.344"></script>
     <script src="js/utils.js?v=2.5.274"></script>
     <script src="js/gemini.js"></script>
     <script src="js/vendor/firebase-auth-9.22.1-compat.js"></script>
@@ -1803,6 +1803,15 @@
                 drivers: parseInt(document.getElementById('choferes')?.value, 10) || 0,
                 payments: paymentPlan
             };
+        }
+
+        // Aviso emergente (una vez por apertura) si la reserva ya no coincide con la estancia que dio precio a la tarifa media
+        let stayRateWarned = false;
+        function warnStayRate(group) {
+            const rate = window.NexusContractClauses.stayRate(group);
+            if (stayRateWarned || !rate || rate.matches) return;
+            stayRateWarned = true;
+            setTimeout(() => alert(`Revisa el precio antes de enviar la confirmación.\n\nLa tarifa media del presupuesto se calculó para ${rate.nights} noches (${rate.quoted}), pero la reserva tiene otras fechas. La condición de estancia mínima no se ha incluido en las cláusulas.`), 300);
         }
 
         function updateDrivers(value) {
@@ -2890,6 +2899,8 @@
                     : currentClauses ? contract.clausesForPhase(phase)
                     : (customC && customC.length > 0 ? customC : (hotelClauses.length > 0 ? hotelClauses : commonClauses));
                 if (!currentClauses && customC && customC.length > 0) allC = customC;
+                if (allC.length > 0) allC = contract.withStayRate(allC, groupObjTemp);
+                warnStayRate(groupObjTemp);
 
                 if (allC.length > 0) {
                     const totalNeto = total - totalComision;
@@ -3007,7 +3018,7 @@
                                 const clauseHtml = (c, i) => {
                                     const accentColor = currentHotel === 'cumbria' ? '#0f172a' : '#2d5a43';
                                     const numColor = currentHotel === 'cumbria' ? '#e2e8f0' : '#d1fae5';
-                                    return `<div data-group-clause style="border-left:3px solid ${accentColor}; padding-left:10px; padding-bottom:10px; page-break-inside:avoid; break-inside:avoid; display:block;">
+                                    return `<div data-group-clause style="border-left:3px solid ${accentColor}; padding-left:10px; padding-bottom:${currentClauses ? 2 : 10}px; page-break-inside:avoid; break-inside:avoid; display:block;">
                                         <div style="display:flex; align-items:baseline; gap:6px; padding-bottom:5px; margin-bottom:5px; border-bottom:1px solid #f1f5f9;">
                                             <span style="font-size:14px; font-weight:900; color:${numColor}; line-height:1; font-family:'Courier Prime',monospace; flex-shrink:0; -webkit-print-color-adjust:exact; print-color-adjust:exact;">${String(i + 1).padStart(2, '0')}</span>
                                             <p class="editable-clause" contenteditable="${!currentClauses}" style="font-size:8px; font-weight:800; text-transform:uppercase; color:${accentColor}; letter-spacing:0.12em; margin:0; line-height:1.3; font-family:'Montserrat',sans-serif;">${noRelease ? contract.textWithoutRelease(c.title) : c.title}</p>
@@ -3017,11 +3028,10 @@
                                         </p>
                                     </div>`;
                                 };
-                                // Con textos cerrados, cada columna fluye por su cuenta (01-03-05… y 02-04-06…) y no quedan huecos.
-                                // Los editables siguen en filas: al guardar se leen en el orden de la página.
+                                // Los editables van en filas: al guardar se leen en el orden de la página.
                                 if (!currentClauses) return `<div style="display:grid; grid-template-columns:1fr 1fr; gap:12px 28px;">${allC.map(clauseHtml).join('')}</div>`;
-                                const column = side => `<div style="flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:12px;">${allC.map((c, i) => i % 2 === side ? clauseHtml(c, i) : '').join('')}</div>`;
-                                return `<div style="display:flex; align-items:flex-start; gap:28px;">${column(0)}${column(1)}</div>`;
+                                // Con textos cerrados, dos columnas equilibradas (primero la izquierda y luego la derecha) para aprovechar la hoja
+                                return `<div style="column-count:2; column-gap:28px; column-fill:balance;">${allC.map((c, i) => `<div style="break-inside:avoid; page-break-inside:avoid; padding-bottom:9px;">${clauseHtml(c, i)}</div>`).join('')}</div>`;
                             })()}
                         </div>
                         
