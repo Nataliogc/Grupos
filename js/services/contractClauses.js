@@ -173,6 +173,8 @@
     const body = String(text || "")
       .replace(/^\s*a rooming list/, "La rooming list")
       .replace(/condiciones de pago del (?:presente )?presupuesto/gi, "condiciones de pago de esta confirmación")
+      .replace(/(pérdida de los pagos a cuenta correspondientes a) (?:esos|dichos|estos|los) servicios(?!(?: cancelados)?,? sin superar)(?: cancelados)?/gi,
+        "$1 los servicios cancelados, sin superar el importe de la penalización que resulte aplicable")
       .replace(/\ben esta oferta\b/gi, "en esta confirmación")
       .replace(/(?:tendrán|tienen) carácter no reembolsable conforme a las condiciones de cancelación y se (descontarán|descuentan)/gi, "se $1")
       .replace(/\s*Los pagos a cuenta ya realizados se imputarán a la penalización correspondiente, conforme a la cláusula \d+\./gi, "")
@@ -202,7 +204,7 @@
       const at = result.findIndex(clause => /^cambios/i.test(titleOf(clause)));
       result.splice(at < 0 ? result.length : at, 0, { title: "Modificaciones de la reserva", body:
         `Se admitirán solicitudes de modificación hasta ${words[deadline.days] || deadline.days + " días"} antes de la fecha de llegada${context && context.template ? "" : `, es decir, hasta el ${deadline.date}`}.\n`
-        + "Todas las modificaciones deberán comunicarse por escrito y estarán sujetas a disponibilidad. Los cambios que afecten al número de habitaciones, tipo de habitación, ocupación, régimen o servicios contratados podrán implicar una actualización del presupuesto.\n"
+        + "Todas las modificaciones deberán comunicarse por escrito y estarán sujetas a disponibilidad. Los cambios que afecten al número de habitaciones, tipo de habitación, ocupación, régimen o servicios contratados podrán implicar una actualización del importe de la reserva.\n"
         + "El plazo indicado permite solicitar modificaciones de la reserva, pero no supone una autorización automática de las mismas ni exime de las condiciones de cancelación aplicables a las reducciones de habitaciones o servicios. La aceptación estará sujeta a disponibilidad y confirmación expresa del hotel, por escrito." });
     }
     return result.map(({ source, ...clause }) => ({ ...clause, body: clause.body.replace(/(cl[aá]usula\s+)(\d{1,2})(?!\d)/gi, (match, label, number) => {

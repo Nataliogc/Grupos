@@ -107,3 +107,17 @@ test('la misma redacción sirve para grupos con cláusulas generales, crédito, 
   assert.doesNotMatch(template, /90,00|21\/05\/2027/);
   assert.equal(contract.agreedClauses({ Entrada: '2027-05-31' }, 'confirmation', one), null);
 });
+
+test('cláusulas 05 y 09: retención limitada a la penalización y cambios sobre el importe de la reserva', () => {
+  const base = { contractClauseVersion: 1, Entrada: '2027-02-26', Salida: '2027-02-28', operationalTerms: { rooming: 7 } };
+  const phrase = 'pérdida de los pagos a cuenta correspondientes a los servicios cancelados, sin superar el importe de la penalización que resulte aplicable.';
+  for (const words of ['esos servicios', 'dichos servicios', 'los servicios cancelados, sin superar el importe de la penalización que resulte aplicable']) {
+    const clauses = [{ title: 'Cancelaciones', body: `Con 15 días o más: pérdida de los pagos a cuenta correspondientes a ${words}.` }];
+    const body = contract.agreedClauses({ ...base, hasCustomClauses: true, clauses }, 'confirmation', { today: '2026-12-23' })[3].body;
+    assert.equal(body, 'Con 15 días o más: ' + phrase);
+  }
+  const general = contract.agreedClauses(base, 'confirmation', { today: '2026-12-23' });
+  assert.ok(general[4].body.includes(phrase));
+  assert.match(general[8].body, /actualización del importe de la reserva\./);
+  assert.doesNotMatch(general.map(c => c.body).join(' '), /presupuesto/i);
+});
